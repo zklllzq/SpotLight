@@ -67,3 +67,8 @@ openspec/knowledge/.rag/
 /UPGRADE.md
 /.req-deliver-state.json
 /.export.log
+
+# Extra public exclusions
+/jadx-tmp/
+/tmp_*.txt
+/tools/perf/bin/
