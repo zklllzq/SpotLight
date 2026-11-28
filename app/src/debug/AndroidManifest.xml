@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <permission android:name="com.xmankevin.lightspot.permission.DEBUG_CLI" android:protectionLevel="signature" />
+    <application>
+        <activity
+            android:name=".debug.cli.CliWarmActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+        <activity
+            android:name=".ui.screens.debug.HdrVerificationActivity"
+            android:exported="false"
+            android:theme="@style/Theme.LightSpot" />
+        <receiver
+            android:name=".debug.DebugTtsReceiver"
+            android:exported="true"
+            android:permission="com.xmankevin.lightspot.permission.DEBUG_CLI">
+            <intent-filter>
+                <action android:name="com.xmankevin.lightspot.action.DEBUG_TTS" />
+                <action android:name="com.xmankevin.lightspot.action.DEBUG_SYSTEM_TTS_PREGEN" />
+                <action android:name="com.xmankevin.lightspot.action.DEBUG_EXPORT_INFERENCE_LOG" />
+                <action android:name="com.xmankevin.lightspot.action.QA_ARM_EMBEDDED_VIDEO" />
+            </intent-filter>
+        </receiver>
+    </application>
+</manifest>

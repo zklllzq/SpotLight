@@ -1,0 +1,72 @@
+diff --git a/transformers/llm/engine/include/llm/llm.hpp b/transformers/llm/engine/include/llm/llm.hpp
+index b7a06db5..9ec5841c 100644
+--- a/transformers/llm/engine/include/llm/llm.hpp
++++ b/transformers/llm/engine/include/llm/llm.hpp
+@@ -169,6 +169,11 @@ public:
+     std::vector<int> generate(MNN::Express::VARP input_embeds, int max_tokens = -1);
+     bool stoped();
+     bool reuse_kv();
++    void setOpEncoderNumberForCommit(int value);
++    int getOpEncoderNumberForCommit() const;
++    int getValidLogitStart() const;
++    int getValidLogitSize() const;
++    void updateRuntimeCache();
+     // Prompt cache: call after decode completes to sync the cached text with the
+     // full conversation (including assistant response). Optional — the cache
+     // self-updates after generate(), but this allows callers with post-processed
+@@ -252,6 +257,7 @@ private:
+     int mCallIndex;
+     int mPrefixLength;
+     bool mIsPrefixFileExist = false;
++    int mOpEncoderNumberForCommit = 10;
+     void completePrefixWrite();
+     // Prompt cache state
+     std::string mCachedPromptText;
+diff --git a/transformers/llm/engine/src/llm.cpp b/transformers/llm/engine/src/llm.cpp
+index 2f163a49..38bd6119 100644
+--- a/transformers/llm/engine/src/llm.cpp
++++ b/transformers/llm/engine/src/llm.cpp
+@@ -495,11 +495,43 @@ void Llm::tuning(TuneType type, std::vector<int> candidates) {
+         }
+     }
+     mRuntimeManager->setHint(MNN::Interpreter::OP_ENCODER_NUMBER_FOR_COMMIT, prefer_candidate);
++    mOpEncoderNumberForCommit = prefer_candidate;
+     // clear dirty tuning kv history
+     setKVCacheInfo(0, getCurrentHistory());
+     reset();
+ }
+ 
++void Llm::setOpEncoderNumberForCommit(int value) {
++    mOpEncoderNumberForCommit = value;
++    if (mRuntimeManager) {
++        mRuntimeManager->setHint(MNN::Interpreter::OP_ENCODER_NUMBER_FOR_COMMIT, value);
++    }
++}
++
++int Llm::getOpEncoderNumberForCommit() const {
++    return mOpEncoderNumberForCommit;
++}
++
++int Llm::getValidLogitStart() const {
++    if (!mGenerateParam) {
++        return 0;
++    }
++    return mGenerateParam->validLogitStart;
++}
++
++int Llm::getValidLogitSize() const {
++    if (!mGenerateParam) {
++        return 0;
++    }
++    return mGenerateParam->validLogitSize;
++}
++
++void Llm::updateRuntimeCache() {
++    if (mRuntimeManager) {
++        mRuntimeManager->updateCache();
++    }
++}
++
+ void Llm::switchMode(Llm::Stage stage) {
+     // do nothing, only reserve api
+     return;

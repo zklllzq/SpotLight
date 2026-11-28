@@ -1,0 +1,48 @@
+<svg width="1024" height="1024" viewBox="0 0 1024 1024" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <!-- SpotLight 暗色：吊灯照亮一条黄橙资讯痕迹，光束仍偏蓝 -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1024" y2="1024" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0A0E1A"/>
+      <stop offset="100%" stop-color="#141E38"/>
+    </linearGradient>
+    <linearGradient id="beam" x1="512" y1="180" x2="512" y2="620" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.9"/>
+      <stop offset="45%" stop-color="#609FFF" stop-opacity="0.55"/>
+      <stop offset="100%" stop-color="#1E63E0" stop-opacity="0.12"/>
+    </linearGradient>
+    <radialGradient id="aperture" cx="512" cy="198" r="120">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="1"/>
+      <stop offset="42%" stop-color="#609FFF" stop-opacity="0.62"/>
+      <stop offset="100%" stop-color="#337EFF" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="pool" cx="512" cy="560" r="280">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.5"/>
+      <stop offset="50%" stop-color="#609FFF" stop-opacity="0.2"/>
+      <stop offset="100%" stop-color="#609FFF" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="hood" x1="512" y1="146" x2="512" y2="226" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#D6E4FF"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="1024" height="1024" rx="228" fill="url(#bg)"/>
+  <rect x="4" y="4" width="1016" height="1016" rx="224" fill="none" stroke="#609FFF" stroke-width="2" opacity="0.28"/>
+
+  <rect x="504" y="0" width="16" height="175" fill="#FFFFFF"/>
+  <circle cx="512" cy="198" r="120" fill="url(#aperture)"/>
+  <path d="M 468 204 L 556 204 L 730 580 L 294 580 Z" fill="url(#beam)" opacity="0.86"/>
+  <path d="M456,168 Q512,146 568,168 L588,202 Q512,226 436,202 Z" fill="url(#hood)"/>
+  <path d="M444,198 Q512,220 580,198 Q512,214 444,198 Z" fill="#9EBEFF"/>
+  <ellipse cx="512" cy="196" rx="46" ry="15" fill="#FFFFFF"/>
+  <ellipse cx="512" cy="194" rx="22" ry="7" fill="#FFF8E1"/>
+  <ellipse cx="512" cy="560" rx="270" ry="90" fill="url(#pool)"/>
+
+  <g>
+    <rect x="360" y="508" width="220" height="18" rx="9" fill="#7AB2FF" opacity="0.45"/>
+    <rect x="340" y="548" width="344" height="22" rx="11" fill="#FF9A16"/>
+    <rect x="360" y="592" width="280" height="18" rx="9" fill="#7AB2FF" opacity="0.55"/>
+    <rect x="360" y="630" width="160" height="18" rx="9" fill="#609FFF" opacity="0.35"/>
+    <rect x="318" y="548" width="10" height="22" rx="5" fill="#FFE7B0" opacity="0.95"/>
+  </g>
+</svg>

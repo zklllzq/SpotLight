@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  PlayerView with surface_type=surface_view for HDR video passthrough（1.4.7.09 局部 HDR）。
+  SurfaceView 是 Android 唯一能做 HDR 视频的载体（TextureView 强制 tone-map HDR→SDR）；
+  全屏 VideoPlayerActivity 已在 Manifest 声明 colorMode=hdr + 运行时按门控切 HDR 窗口。
+  Media3 1.5.1 PlayerView 的 surface_type 仅能从 XML attr 设定，无代码 setter。
+-->
+<androidx.media3.ui.PlayerView
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    app:surface_type="surface_view"
+    app:shutter_background_color="@android:color/black"
+    app:resize_mode="fit"
+    app:show_buffering="when_playing"
+    app:use_controller="true" />

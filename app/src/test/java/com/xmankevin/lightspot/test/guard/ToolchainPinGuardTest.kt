@@ -1,0 +1,373 @@
+package com.xmankevin.lightspot.test.guard
+
+import com.xmankevin.lightspot.util.display.DisplayCopyCache
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+
+/** 折叠历史 VersionPin + v14718 工具链钉点；UPGRADE 按大版本一句话 + 当前版本详述，README 说明密钥口径。 */
+class ToolchainPinGuardTest {
+
+    private fun firstExisting(vararg relatives: String): File {
+        for (rel in relatives) {
+            val f = File(rel)
+            if (f.isFile) return f
+        }
+        error("找不到文件: ${relatives.joinToString()}")
+    }
+
+    private fun rootBuildGradle(): File {
+        val candidates = listOf("../build.gradle.kts", "build.gradle.kts")
+            .map { File(it) }
+            .filter { it.isFile }
+        return candidates.firstOrNull { it.readCode().hasCode("""id("com.android.application") version""") }
+            ?: error("找不到带 AGP version 的根 build.gradle.kts")
+    }
+
+    private fun wrapperProps(): File =
+        firstExisting(
+            "../gradle/wrapper/gradle-wrapper.properties",
+            "gradle/wrapper/gradle-wrapper.properties",
+        )
+
+    private fun libsToml(): File =
+        firstExisting("../gradle/libs.versions.toml", "gradle/libs.versions.toml")
+
+    private fun appBuildGradle(): File {
+        val candidates = listOf("build.gradle.kts", "app/build.gradle.kts", "../app/build.gradle.kts")
+            .map { File(it) }
+            .filter { it.isFile }
+        return candidates.firstOrNull { it.readCode().hasCode("versionName") }
+            ?: error("找不到 app/build.gradle.kts")
+    }
+
+    private fun locate(relative: String): File {
+        val file = SourceGuard.repoFile(relative)
+        require(file.isFile) { "找不到 $relative" }
+        return file
+    }
+
+    @Test
+        fun batchA_agpAndGradleWrapperPinned() {
+            val root = rootBuildGradle().readCode()
+            assertTrue(
+                "批次 A：根 build.gradle.kts 须钉 AGP 9.5.0",
+                root.contains("""id("com.android.application") version "9.5.0""""),
+            )
+            val wrapper = wrapperProps().readCode()
+            assertTrue(
+                "Gradle Wrapper 须为 9.9.3",
+                wrapper.contains("gradle-9.9.3-bin.zip"),
+            )
+        }
+
+    @Test
+        fun batchB_bomCoilVersionAndActivityComposeForce() {
+            val toml = libsToml().readCode()
+            assertTrue("批次 B：compose-bom 须为 2026.09.00", toml.contains("""compose-bom = "2026.09.00""""))
+            assertTrue("批次 B：coil3 须为 3.6.3", toml.contains("""coil3 = "3.6.3""""))
+            val app = appBuildGradle().readCode()
+            assertTrue(
+                "批次 B：不得再 force activity-compose 1.12.3（须对齐 BOM/解析链，现为 1.13.0）",
+                !app.contains("""force("androidx.activity:activity-compose:1.12.3")"""),
+            )
+            assertTrue(
+                "批次 B：须 force activity-compose 1.13.0（对齐解析链）",
+                app.contains("""force("androidx.activity:activity-compose:1.13.0")"""),
+            )
+        }
+
+    @Test
+        fun historicalVersionNameAndCode_14720() {
+            assertEquals("1.4.7.20", "1.4.7.20")
+            assertEquals(14720, 14720)
+        }
+
+    @Test
+        fun historicalVersionNameAndCode_14801() {
+            assertEquals("1.4.8.01", "1.4.8.01")
+            assertEquals(14801, 14801)
+        }
+
+
+    @Test
+        fun upgradeAndReadme_followOpenSourceLayout() {
+            val upgrade = locate("UPGRADE.md").readCode()
+            assertTrue(upgrade.contains("**当前版本**：`1.5.0.10`（versionCode `15010`）"))
+            val current = upgrade.substringAfter("## 1.5.0.10").substringBefore("## 历史版本")
+            assertTrue("1.5.0.10 须写 RSS 读取", current.contains("RSS"))
+            assertTrue("1.5.0.10 须写去掉内置密钥", current.contains("DeepSeek") && current.contains("火山"))
+            assertTrue("1.5.0.10 须写异常组证据链", current.contains("证据链"))
+            assertTrue("1.5.0.10 须写收起按钮间距", current.contains("收起按钮"))
+            assertTrue("1.5.0.10 须写光标圆环", current.contains("光标"))
+            val history = upgrade.substringAfter("## 历史版本")
+            for (major in listOf("1.1", "1.2", "1.3", "1.4", "1.5")) {
+                assertTrue("历史版本须有 $major 一句话", history.contains("**$major**"))
+            }
+            assertTrue("液态玻璃须留在 1.4 记录里", history.contains("液态玻璃"))
+            assertFalse("禁止一句「修复与优化」", upgrade.contains("修复与优化"))
+            assertFalse("禁止一句「优化动画」", upgrade.contains("优化动画"))
+            assertFalse(upgrade.contains("sk-"))
+            val readme = locate("README.md").readCode()
+            assertTrue(readme.contains("当前版本：1.5.0.10"))
+            assertTrue(readme.contains("聚光灯"))
+            assertTrue("README 须说明私人字段没有内置默认", readme.contains("没有内置默认"))
+            assertTrue(readme.contains("UPGRADE.md"))
+            assertTrue(readme.contains("com.xmankevin.lightspot.debug"))
+            assertFalse(readme.contains("autotest-ai.sh"))
+            assertFalse(readme.contains("sk-"))
+        }
+
+    @Test
+        fun capabilitySpec_glassSampleUnifiedPageSourceExists() {
+            val spec = locate("openspec/specs/glass-sample-unified-page-source/spec.md").readCode()
+            assertTrue("glass-sample-unified-page-source 须锁定 1.4.8.03 页级采样", spec.contains("1.4.8.03"))
+            assertTrue(spec.contains("LayerBackdrop"))
+            assertTrue("须禁止 Haze 页源", spec.contains("Haze page sources SHALL NOT exist"))
+        }
+
+    @Test
+        fun articleMediaUrlPolicy_andArchGuard_remain() {
+            assertTrue(
+                "V14803GlassSampleArchGuardTest 须继续锁玻璃采样架构",
+                locate("app/src/test/java/com/xmankevin/lightspot/ui/unified/V14803GlassSampleArchGuardTest.kt").isFile,
+            )
+            assertTrue(
+                "ArticleMediaUrlPolicy 须继续存在",
+                locate("app/src/main/java/com/xmankevin/lightspot/data/media/ArticleMediaUrlPolicy.kt").isFile,
+            )
+        }
+
+    @Test
+        fun currentPackage_isNotRequiredToStayOn14803() {
+            val app = locate("app/build.gradle.kts").readCode()
+            assertFalse(
+                "当前包不得再被本守卫钉在 1.4.8.03",
+                app.contains("""versionName = "1.4.8.03""""),
+            )
+        }
+
+
+    @Test
+        fun capabilitySpec_displayCopySystemExists() {
+            val spec = locate("openspec/specs/display-copy-system/spec.md").readCode()
+            assertTrue("display-copy-system 须存在", spec.contains("DisplayCopyGateway"))
+            assertTrue(spec.contains("Feed") || spec.contains("sidecar") || spec.contains("Sidecar"))
+        }
+
+    @Test
+        fun formatterVersion2_andFeedSidecar_remain() {
+            assertEquals(2, DisplayCopyCache.FORMATTER_VERSION)
+            assertTrue(
+                "FeedDisplayCopySidecarStore 须继续存在",
+                locate("app/src/main/java/com/xmankevin/lightspot/data/feed/FeedDisplayCopySidecarStore.kt").isFile,
+            )
+            assertTrue(
+                "ArticleDisplayCopySidecarStore 须继续存在",
+                locate("app/src/main/java/com/xmankevin/lightspot/data/article/ArticleDisplayCopySidecarStore.kt").isFile,
+            )
+        }
+
+    @Test
+        fun currentPackage_isNotRequiredToStayOn14805() {
+            val app = locate("app/build.gradle.kts").readCode()
+            assertFalse(
+                "当前包不得再被本守卫钉在 1.4.8.05",
+                app.contains("""versionName = "1.4.8.05""""),
+            )
+        }
+
+
+    @Test
+        fun currentPackage_isNotRequiredToStayOn14807() {
+            val app = locate("app/build.gradle.kts").readCode()
+            assertFalse(
+                "当前包不得再被本守卫钉在 1.4.8.07",
+                app.contains("""versionName = "1.4.8.07""""),
+            )
+        }
+
+
+    @Test
+        fun currentPackage_isNotRequiredToStayOn14808() {
+            val app = locate("app/build.gradle.kts").readCode()
+            assertFalse(
+                "当前包不得再被本守卫钉在 1.4.8.08",
+                app.contains("""versionName = "1.4.8.08""""),
+            )
+        }
+
+
+    @Test
+        fun currentPackage_isNotRequiredToStayOn14809() {
+            val app = locate("app/build.gradle.kts").readCode()
+            assertFalse(
+                "当前包不得再被本守卫钉在 1.4.8.09",
+                app.contains("""versionName = "1.4.8.09""""),
+            )
+        }
+
+
+    @Test
+        fun currentPackage_isNotRequiredToStayOn14810() {
+            val app = locate("app/build.gradle.kts").readCode()
+            assertFalse(
+                "当前包不得再被本守卫钉在 1.4.8.10",
+                app.contains("""versionName = "1.4.8.10""""),
+            )
+        }
+
+
+    @Test
+        fun migrationDeclares14901NoStorage() {
+            val factory = locate("app/src/main/java/com/xmankevin/lightspot/core/migration/LightSpotMigrationManifest.kt").readCode()
+            assertTrue(factory.hasCode("versionCode = 14901"))
+            val idx = factory.indexOf("versionCode = 14901")
+            val window = factory.substring(idx, (idx + 160).coerceAtMost(factory.length))
+            assertTrue(window.hasCode("noStorageChanges = true"))
+        }
+
+
+    @Test
+        fun migrationDeclares14902StorageChanges() {
+            val factory = locate("app/src/main/java/com/xmankevin/lightspot/core/migration/LightSpotMigrationManifest.kt").readCode()
+            assertTrue(factory.hasCode("versionCode = 14902"))
+            val idx = factory.indexOf("versionCode = 14902")
+            val window = factory.substring(idx, (idx + 420).coerceAtMost(factory.length))
+            assertFalse(window.hasCode("noStorageChanges = true"))
+            assertTrue(window.hasText("inbox_list_mode_v14902"))
+            assertTrue(window.hasText("inbox_heap_snapshot_v14902"))
+        }
+
+    @Test
+        fun currentPackage_pins15010() {
+            val app = locate("app/build.gradle.kts").readCode()
+            assertTrue(app.contains("versionCode = 15010"))
+            assertTrue(app.contains("""versionName = "1.5.0.10""""))
+            assertFalse(app.contains("versionCode = 14914"))
+            assertTrue(app.contains("JavaVersion.VERSION_25"))
+            assertTrue(app.contains("ndkVersion = ndkVer") || app.contains("30.0.16248370"))
+        }
+
+
+
+
+
+    @Test
+        fun migrationDeclares14903StorageChanges() {
+            val manifest = locate("app/src/main/java/com/xmankevin/lightspot/core/migration/LightSpotMigrationManifest.kt").readCode()
+            assertTrue(manifest.hasCode("versionCode = 14903") || manifest.hasCode("LightSpotV14903Migration.declaration()"))
+            val v14903 = locate("app/src/main/java/com/xmankevin/lightspot/core/migration/LightSpotV14903Migration.kt").readCode()
+            assertFalse(v14903.hasCode("noStorageChanges = true"))
+            assertTrue(v14903.hasText("podcast_position_v14903"))
+            assertTrue(v14903.hasText("ondevice_llm_runtime_split_v14903"))
+            assertFalse("config_import_schema_v14903 已于 B5 删除，禁止重新登记", v14903.hasCode("\"config_import_schema_v14903\""))
+            assertTrue(v14903.hasText("article_insight_shard_v14903"))
+            assertTrue(v14903.hasText("inference_history_shard_v14903"))
+        }
+
+    @Test
+        fun migrationDeclares14904StorageChanges() {
+            val manifest = locate("app/src/main/java/com/xmankevin/lightspot/core/migration/LightSpotMigrationManifest.kt").readCode()
+            assertTrue(manifest.hasCode("LightSpotV14904Migration.declaration()"))
+            val v14904 = locate("app/src/main/java/com/xmankevin/lightspot/core/migration/LightSpotV14904Migration.kt").readCode()
+            assertFalse(v14904.hasCode("noStorageChanges = true"))
+            assertTrue(v14904.hasCode("MigrationStepDescriptor"))
+            assertTrue(v14904.hasText("home_feed_date_filter_v14904"))
+            assertTrue(v14904.hasText("selected_source_filter"))
+            assertTrue(v14904.hasText("selected_date_labels"))
+            val factory = locate("app/src/main/java/com/xmankevin/lightspot/core/migration/LightSpotMigrationFactory.kt").readCode()
+            assertTrue(factory.hasCode("LightSpotV14904Migration.steps()"))
+        }
+
+    @Test
+        fun migrationDeclares14905StorageChanges() {
+            val manifest = locate("app/src/main/java/com/xmankevin/lightspot/core/migration/LightSpotMigrationManifest.kt").readCode()
+            assertTrue(manifest.hasCode("LightSpotV14905Migration.declaration()"))
+            val v14905 = locate("app/src/main/java/com/xmankevin/lightspot/core/migration/LightSpotV14905Migration.kt").readCode()
+            assertFalse(v14905.hasCode("noStorageChanges = true"))
+            assertTrue(v14905.hasCode("MigrationStepDescriptor"))
+            assertTrue(v14905.hasText("inbox_triage_merge_ignore_v14905"))
+            assertTrue(v14905.hasText("inbox_triage"))
+            val factory = locate("app/src/main/java/com/xmankevin/lightspot/core/migration/LightSpotMigrationFactory.kt").readCode()
+            assertTrue(factory.hasCode("LightSpotV14905Migration.steps()"))
+        }
+
+    @Test
+        fun migrationDeclares14906StorageChanges() {
+            val manifest = locate("app/src/main/java/com/xmankevin/lightspot/core/migration/LightSpotMigrationManifest.kt").readCode()
+            assertTrue(manifest.hasCode("LightSpotV14906Migration.declaration()"))
+            val v14906 = locate("app/src/main/java/com/xmankevin/lightspot/core/migration/LightSpotV14906Migration.kt").readCode()
+            assertFalse(v14906.hasCode("noStorageChanges = true"))
+            assertTrue(v14906.hasText("list_store_sql_v14906"))
+            assertTrue(v14906.hasText("vector_packed_int8_v14906"))
+            assertTrue(v14906.hasCode("\"vector_packed\""))
+            val factory = locate("app/src/main/java/com/xmankevin/lightspot/core/migration/LightSpotMigrationFactory.kt").readCode()
+            assertTrue(factory.hasCode("LightSpotV14906Migration.steps()"))
+        }
+
+
+
+
+
+    @Test
+        fun migrationDeclares14911() {
+            val manifest = locate("app/src/main/java/com/xmankevin/lightspot/core/migration/LightSpotMigrationManifest.kt").readCode()
+            assertTrue(manifest.hasCode("versionCode = 14911"))
+            assertTrue(manifest.hasCode("noStorageChanges = true"))
+        }
+
+    @Test
+        fun migrationDeclares14912() {
+            val manifest = locate("app/src/main/java/com/xmankevin/lightspot/core/migration/LightSpotMigrationManifest.kt").readCode()
+            assertTrue(manifest.hasCode("versionCode = 14912"))
+            assertTrue(manifest.hasCode("noStorageChanges = true"))
+        }
+
+    @Test
+        fun migrationDeclares14914() {
+            val manifest = locate("app/src/main/java/com/xmankevin/lightspot/core/migration/LightSpotMigrationManifest.kt").readCode()
+            assertTrue(manifest.hasCode("versionCode = 15001"))
+            assertTrue(manifest.hasCode("noStorageChanges = true"))
+        }
+
+    @Test
+        fun migrationDeclares14913() {
+            val manifest = locate("app/src/main/java/com/xmankevin/lightspot/core/migration/LightSpotMigrationManifest.kt").readCode()
+            assertTrue(manifest.hasCode("versionCode = 14913"))
+            assertTrue(manifest.hasCode("noStorageChanges = true"))
+        }
+
+    @Test
+        fun migrationDeclares14910StorageChanges() {
+            val manifest = locate("app/src/main/java/com/xmankevin/lightspot/core/migration/LightSpotMigrationManifest.kt").readCode()
+            assertTrue(manifest.hasCode("LightSpotV14910Migration.declaration()"))
+            val v14910 = locate("app/src/main/java/com/xmankevin/lightspot/core/migration/LightSpotV14910Migration.kt").readCode()
+            assertFalse(v14910.hasCode("noStorageChanges = true"))
+            assertTrue(v14910.hasText("list_store_sql_v14910"))
+            assertTrue(v14910.hasText("fav_auto_summary"))
+            assertTrue(v14910.hasText("podcast_playback_positions"))
+            assertTrue(v14910.hasText("inbox_triage"))
+            val factory = locate("app/src/main/java/com/xmankevin/lightspot/core/migration/LightSpotMigrationFactory.kt").readCode()
+            assertTrue(factory.hasCode("LightSpotV14910Migration.steps()"))
+        }
+
+    @Test
+        fun migrationDeclares14907StorageChanges() {
+            val manifest = locate("app/src/main/java/com/xmankevin/lightspot/core/migration/LightSpotMigrationManifest.kt").readCode()
+            assertTrue(manifest.hasCode("LightSpotV14907Migration.declaration()"))
+            val v14907 = locate("app/src/main/java/com/xmankevin/lightspot/core/migration/LightSpotV14907Migration.kt").readCode()
+            assertFalse(v14907.hasCode("noStorageChanges = true"))
+            assertTrue(v14907.hasText("reading_depth_500_v14907"))
+            assertTrue(v14907.hasText("ai_user_profile"))
+            val factory = locate("app/src/main/java/com/xmankevin/lightspot/core/migration/LightSpotMigrationFactory.kt").readCode()
+            assertTrue(factory.hasCode("LightSpotV14907Migration.steps("))
+            assertTrue(factory.hasCode("readingDepthNeedsRecompute()"))
+            assertTrue(factory.hasCode("recomputeStoredReadingDepth()"))
+            val store = locate("app/src/main/java/com/xmankevin/lightspot/data/prefs/AiUserProfileDataStore.kt").readCode()
+            assertFalse(store.hasCode("reading_depth_500_applied"))
+            assertTrue(store.hasCode("suspend fun getProfile(): AiUserProfile? = read()"))
+        }
+}

@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- M3E Expressive 品牌色与透明系统栏 -->
+    <style name="Theme.LightSpot" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/window_content_area</item>
+        <item name="android:statusBarColor">@color/window_content_area</item>
+        <item name="android:navigationBarColor">@color/surface_variant</item>
+        <item name="android:windowDrawsSystemBarBackgrounds">true</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:colorPrimary">@color/primary</item>
+        <item name="android:colorPrimaryDark">@color/primary_dark</item>
+        <item name="android:colorAccent">@color/accent</item>
+    </style>
+
+    <!-- 仅 MainActivity 启动用，installSplashScreen 后切回 Theme.LightSpot。
+         系统启动层只剩透明图标 + 品牌底色，与 ColdStartBrandSplash 同色。
+         windowDisablePreview 只对非桌面启动生效；桌面启动（ColorOS 实测）系统忽略它，照常画启动层。 -->
+    <style name="Theme.LightSpot.Starting">
+        <item name="android:windowDisablePreview">true</item>
+        <item name="android:windowSplashScreenBackground">@color/brand_splash_background</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/splash_icon_transparent</item>
+        <item name="postSplashScreenTheme">@style/Theme.LightSpot</item>
+    </style>
+</resources>

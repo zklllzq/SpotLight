@@ -1,0 +1,144 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Android 16.1+ Live Updates（状态栏 chip / promoted ongoing）；normal+appop，用户可在系统设置关闭 -->
+    <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- 后台预向量化息屏保活：ColorOS 等会抑制普通 PARTIAL_WAKE_LOCK，需加入电池白名单后系统才尊重 wakelock，息屏才能持续 encode。 -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+
+    <uses-feature
+        android:name="android.hardware.feature.neural_processing_unit"
+        android:required="false" />
+
+    <!--
+      Android 11+ package visibility: without this, TextToSpeech cannot bind to engine
+      packages and init returns ERROR (Oplus logs: AppsFilter ... BLOCKED).
+    -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
+        <package android:name="com.google.android.tts" />
+        <package android:name="com.oplus.ttsaccessibilityengine" />
+        <package android:name="com.samsung.SMT" />
+        <package android:name="com.iflytek.speechsuite" />
+        <package android:name="com.oplus.battery" />
+        <package android:name="com.oplus.safecenter" />
+        <package android:name="com.coloros.safecenter" />
+        <package android:name="com.android.settings" />
+        <package android:name="com.android.settings.intelligence" />
+        <intent>
+            <action android:name="com.android.settings.action.SETTINGS_SEARCH" />
+        </intent>
+        <intent>
+            <action android:name="android.settings.APP_SEARCH_SETTINGS" />
+        </intent>
+    </queries>
+
+    <application
+        android:name=".LightSpotApp"
+        android:enableOnBackInvokedCallback="true"
+        tools:targetApi="37"
+        android:allowBackup="true"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.LightSpot"
+        android:usesCleartextTraffic="false"
+        android:networkSecurityConfig="@xml/network_security_config"
+        android:hardwareAccelerated="true"
+        android:memtagMode="async"
+        android:largeHeap="true"
+        android:fullBackupContent="@xml/backup_rules"
+        android:dataExtractionRules="@xml/data_extraction_rules">
+        <uses-native-library
+            android:name="libOpenCL.so"
+            android:required="false" />
+        <!-- QNN HTP 经 fastRPC 连 DSP 需要 vendor 公共库；targetSdk≥31 未声明则 linker namespace 拒绝 dlopen -->
+        <uses-native-library
+            android:name="libcdsprpc.so"
+            android:required="false" />
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:theme="@style/Theme.LightSpot.Starting"
+            android:screenOrientation="unspecified"
+            android:windowSoftInputMode="adjustResize"
+            android:enableOnBackInvokedCallback="true"
+            tools:targetApi="33"
+            android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation|uiMode">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+        <activity
+            android:name=".ui.VideoPlayerActivity"
+            android:exported="false"
+            android:theme="@style/Theme.LightSpot"
+            android:launchMode="singleTask"
+            android:screenOrientation="unspecified"
+            android:enableOnBackInvokedCallback="true"
+            tools:targetApi="33"
+            android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation|keyboardHidden|uiMode" />
+        <service
+            android:name=".service.InferenceService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="on_device_llm_inference" />
+        </service>
+        <service
+            android:name=".service.ConfigImportForegroundService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="config_import" />
+        </service>
+        <service
+            android:name=".service.ConfigExportForegroundService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="config_export" />
+        </service>
+        <service
+            android:name=".service.PodcastPlaybackService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback">
+            <intent-filter>
+                <action android:name="androidx.media3.session.MediaSessionService" />
+            </intent-filter>
+        </service>
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
+        <!-- 覆盖安装检测：仅本包替换时投递 ACTION_MY_PACKAGE_REPLACED，写标记供下次冷启动强制裁剪 -->
+        <receiver
+            android:name=".util.platform.PackageReplacedReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+    </application>
+</manifest>

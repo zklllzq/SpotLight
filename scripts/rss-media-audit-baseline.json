@@ -1,0 +1,61 @@
+{
+  "version": 1,
+  "surveyDate": "2026-08-26",
+  "notes": "预置 9 源 RSS 正文图 baseline：当前无 HEIC / gainmap / Motion 命中（2026-08-26 调研）。源站改版后 audit 脚本应能告警。",
+  "feeds": [
+    {
+      "url": "https://www.ithome.com/rss/",
+      "name": "IT之家",
+      "primaryHost": "ithome.com",
+      "expected": { "heicHits": 0, "gainmapHits": 0, "motionHits": 0 }
+    },
+    {
+      "url": "https://arstechnica.com/feed/",
+      "name": "Ars Technica",
+      "primaryHost": "arstechnica.com",
+      "expected": { "heicHits": 0, "gainmapHits": 0, "motionHits": 0 }
+    },
+    {
+      "url": "https://blog.cloudflare.com/zh-cn/rss",
+      "name": "Cloudflare 博客",
+      "primaryHost": "blog.cloudflare.com",
+      "expected": { "heicHits": 0, "gainmapHits": 0, "motionHits": 0 }
+    },
+    {
+      "url": "https://sspai.com/feed",
+      "name": "少数派",
+      "primaryHost": "sspai.com",
+      "expected": { "heicHits": 0, "gainmapHits": 0, "motionHits": 0 }
+    },
+    {
+      "url": "https://36kr.com/feed",
+      "name": "36氪",
+      "primaryHost": "36kr.com",
+      "expected": { "heicHits": 0, "gainmapHits": 0, "motionHits": 0 }
+    },
+    {
+      "url": "https://www.ifanr.com/feed",
+      "name": "爱范儿",
+      "primaryHost": "ifanr.com",
+      "expected": { "heicHits": 0, "gainmapHits": 0, "motionHits": 0 }
+    },
+    {
+      "url": "https://www.leiphone.com/feed/",
+      "name": "雷峰网",
+      "primaryHost": "leiphone.com",
+      "expected": { "heicHits": 0, "gainmapHits": 0, "motionHits": 0 }
+    },
+    {
+      "url": "https://www.tmtpost.com/rss",
+      "name": "钛媒体",
+      "primaryHost": "tmtpost.com",
+      "expected": { "heicHits": 0, "gainmapHits": 0, "motionHits": 0 }
+    },
+    {
+      "url": "https://cn.technode.com/feed/",
+      "name": "动点科技",
+      "primaryHost": "technode.com",
+      "expected": { "heicHits": 0, "gainmapHits": 0, "motionHits": 0 }
+    }
+  ]
+}

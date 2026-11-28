@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 暗色模式下的启动器图标背景，与 icon-dark.svg 背景一致 -->
+    <color name="ic_launcher_background">#FF0A0E1A</color>
+    <!-- 与 LightSpotTheme 暗色 contentAreaBg 一致（纯黑），避免 window 用 surface_dark 时与正文区 #000000 闪变 -->
+    <color name="window_content_area">#FF000000</color>
+    <color name="brand_splash_background">#FF0A0E1A</color>
+</resources>

@@ -1,0 +1,35 @@
+# LightSpot 端侧翻译 logcat 采样（adb logcat -c 后等待 60s 内抓取）
+# 说明：系统 logcat 缓冲区会轮转，长时间推理后半段可能已被冲掉；若需完整链路请本地执行：
+#   adb logcat -c && adb logcat -v threadtime | tee logcat-full.txt
+# 再触发翻译，结束后 Ctrl+C，在 logcat-full.txt 里搜 LightSpot/Translation / LlmTaskRouter / taskCompleted
+#
+# taskId=317e38ff-5fef-46aa-a780-bdb65fb99f2d（仅前几行仍在缓冲区；正文生成未出现在本文件末尾）
+#
+04-29 03:05:05.044 29100 24566 I lightspot_mnn_jni: loadModelNative: warmup post-generate status=0, gen_seq_len=0, prompt_len=512, prefill_us=12365521
+04-29 03:05:05.045 29100 24566 I lightspot_mnn_jni: npuHealthCheck: running 8-token health inference on backend=npu
+04-29 03:05:05.046 29100 24566 I lightspot_mnn_jni: npuHealthCheck: template_len=60 ids=11
+04-29 03:05:07.766 29100 24566 I lightspot_mnn_jni: npuHealthCheck: passed (output=28 chars)
+04-29 03:05:07.766 29100 24566 I lightspot_mnn_jni: loadModelNative: warmup completed successfully, availMem=5643MB
+04-29 03:05:07.766 29100 26536 I lightspot_mnn_jni: loadModelNative: runtime cache flushed to disk (async), backend=npu
+04-29 03:05:07.767 29100 24566 I lightspot_mnn_jni: loadModelNative: NPU backend, using default OP_ENCODER_NUMBER=10 (tuning skipped)
+04-29 03:05:07.767 29100 24566 I lightspot_mnn_jni: LoadPerf: loadModelNative total_ms=27122 backend=mnn_qnn
+04-29 03:05:07.767 29100 24566 I lightspot_mnn_jni: loadModelNative: loaded ok, backend=mnn_qnn, speculative=main
+04-29 03:05:07.767 29100 24566 I lightspot_mnn_jni: loadModelNative: llm config_has_deepstack=1 (createLLM uses Omni when true)
+04-29 03:05:07.767 29100 24566 I lightspot_mnn_jni: loadModelNative: config={"backend_type":"npu","thread_num":4,"precision":"normal","memory":"low","power":"normal","reuse_kv":false,"dynamic_option":0,"max_new_tokens":8192,"attention_mode":8,"timeout_ms":300000,"mmap_size":1024,"prompt_cache":false,"chunk":512,"chunk_limits":[1,64,128,256,512],"max_all_tokens":4096,"tmp_path":"/data/user/0/com.xmankevin.lightspot.debug/files/mnn_data/mmap/SUMMARY","use_mmap":true,"use_cached_mmap":true,"npu_model_dir":"/data/user/0/com.xmankevin.lightspot.debug/files/mnn_data/mmap/SUMMARY","speculative_type":""}
+04-29 03:05:07.767 29100 24566 D MnnNative: loadModel final result=true
+04-29 03:05:07.776 29100 24544 I LlmTaskRouter: ensureEngineLoaded: slot=SUMMARY, loaded successfully, backend=mnn_qnn, pipeline=main
+04-29 03:05:07.776 29100 24544 D InferenceTaskCoordinator: updateBackend: taskId=317e38ff-5fef-46aa-a780-bdb65fb99f2d, backend=mnn_qnn
+04-29 03:05:07.776 29100 24544 D InferenceTaskCoordinator: updateModelPipeline: taskId=317e38ff-5fef-46aa-a780-bdb65fb99f2d, runningMode=QNN NPU, pipelineDesc=Main
+04-29 03:05:07.777 29100 24544 D InferenceTaskCoordinator: updatePhase: taskId=317e38ff-5fef-46aa-a780-bdb65fb99f2d, phase=生成中
+04-29 03:05:07.781 29100 24564 I lightspot_mnn_jni: GreedySamplerGuard: sampler -> greedy (structured=0 translation=1)
+04-29 03:05:07.783 29100 24564 I lightspot_mnn_jni: generateNative: template_len=592, backend=mnn_qnn
+04-29 03:05:07.786 29100 24564 I lightspot_mnn_jni: generateNative: input_ids=133, max_new_tokens=50
+04-29 03:05:07.786 29100 24564 I lightspot_mnn_jni: generateNative [pre-init]: status=MAX_TOKENS_FINISHED(2), prompt_len=11, gen_seq_len=0, all_seq_len=0, prefill_us=2158213, decode_us=528783, sample_us=21387, output_tokens=0
+04-29 03:05:07.786 29100 24564 I lightspot_mnn_jni: generateNative [post-init]: status=RUNNING(0), prompt_len=11, gen_seq_len=0, all_seq_len=0, prefill_us=0, decode_us=0, sample_us=0, output_tokens=0
+04-29 03:05:15.723 29100 24564 I lightspot_mnn_jni: generateNative [post-generate]: status=NORMAL_FINISHED(1), prompt_len=133, gen_seq_len=14, all_seq_len=146, prefill_us=7032267, decode_us=858297, sample_us=33664, output_tokens=14
+04-29 03:05:15.723 29100 24564 I LlmTaskRouter: generateWithTimeout done ok backend=mnn_qnn modelErr=0 wasGarbage=false structured=false greedy=true triageBuckets=0
+04-29 03:05:15.724 29100 24570 I lightspot_mnn_jni: GreedySamplerGuard: sampler -> greedy (structured=0 translation=1)
+04-29 03:05:15.725 29100 24570 I lightspot_mnn_jni: generateNative: template_len=2266, backend=mnn_qnn
+04-29 03:05:15.731 29100 24570 I lightspot_mnn_jni: generateNative: input_ids=468, max_new_tokens=640
+04-29 03:05:15.731 29100 24570 I lightspot_mnn_jni: generateNative [pre-init]: status=NORMAL_FINISHED(1), prompt_len=133, gen_seq_len=0, all_seq_len=0, prefill_us=7032267, decode_us=858297, sample_us=33664, output_tokens=0
+04-29 03:05:15.731 29100 24570 I lightspot_mnn_jni: generateNative [post-init]: status=RUNNING(0), prompt_len=133, gen_seq_len=0, all_seq_len=0, prefill_us=0, decode_us=0, sample_us=0, output_tokens=0

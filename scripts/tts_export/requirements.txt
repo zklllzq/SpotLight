@@ -1,0 +1,4 @@
+# 导出 text_embed.bin / codec_embeddings_bf16.bin / tokenizer.txt 时必需（仅读本地 CustomVoice）
+safetensors>=0.4.0
+
+# MNN 转换（convert_onnx_to_mnn.py）：需系统 PATH 中 MNNConvert，或 pip install pymnn

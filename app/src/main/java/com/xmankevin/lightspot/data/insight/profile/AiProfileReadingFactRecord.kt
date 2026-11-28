@@ -1,0 +1,75 @@
+package com.xmankevin.lightspot.data.insight.profile
+
+import kotlinx.serialization.Serializable
+@Serializable
+enum class InboxTriageLabelAtRead {
+    NOW,
+    LATER,
+    SKIP,
+    UNKNOWN,
+}
+
+@Serializable
+data class AiProfileReadingFactRecord(
+    val link: String,
+    val title: String,
+    val source: String = "",
+    /** 关页快照：title+description 截断，供速览实体重合匹配。 */
+    val peerMatchText: String = "",
+    val lastReadAtMillis: Long,
+    val totalDwellMs: Long,
+    val wordCount: Int,
+    val engagementRatio: Float,
+    val triageLabel: InboxTriageLabelAtRead = InboxTriageLabelAtRead.UNKNOWN,
+)
+
+/** 速览「近期阅读」窗口（3 天），与 ReadLinks 数值对齐、命名独立。 */
+const val READING_FACT_INSIGHT_RECENT_MS = 3 * 24 * 60 * 60 * 1000L
+
+/** 有效阅读最低累计 dwell（ms）。 */
+const val READING_FACT_MIN_DWELL_MS = 3_000L
+
+/** 阅读事实增量刷新触发门槛：距上次画像生成后累计新事实达到该数才 enqueue（其余由每日分流前兜底同步）。 */
+const val READING_FACTS_REFRESH_MIN_NEW_FACTS = 3
+
+/** 预估阅读速度（字/分钟），用于 engagementRatio。1.4.9.07 起按扫新闻 500 字。 */
+const val READING_FACT_ESTIMATED_WPM = 500
+
+fun computeReadingEngagementRatio(totalDwellMs: Long, wordCount: Int): Float {
+    if (wordCount <= 0 || totalDwellMs <= 0L) return 0f
+    val estimatedReadMs = (wordCount.toFloat() / READING_FACT_ESTIMATED_WPM) * 60_000f
+    if (estimatedReadMs <= 0f) return 0f
+    return (totalDwellMs.toFloat() / estimatedReadMs).coerceIn(0f, 1f)
+}
+
+fun recomputeReadingFactEngagement(fact: AiProfileReadingFactRecord): AiProfileReadingFactRecord =
+    fact.copy(
+        engagementRatio = computeReadingEngagementRatio(fact.totalDwellMs, fact.wordCount),
+    )
+
+fun recomputeReadingFactsEngagement(
+    facts: List<AiProfileReadingFactRecord>,
+): List<AiProfileReadingFactRecord> = facts.map(::recomputeReadingFactEngagement)
+
+fun readingFactEngagementMatchesCurrentSpeed(fact: AiProfileReadingFactRecord): Boolean {
+    val expected = computeReadingEngagementRatio(fact.totalDwellMs, fact.wordCount)
+    return kotlin.math.abs(fact.engagementRatio - expected) < 0.0001f
+}
+
+fun readingFactsNeedDepthRecompute(facts: List<AiProfileReadingFactRecord>): Boolean =
+    facts.any { !readingFactEngagementMatchesCurrentSpeed(it) }
+
+fun buildPeerMatchTextForReadingFact(title: String, description: String?): String {
+    var s = "${title.trim()}\n${description.orEmpty().trim()}"
+    s = s.replace(Regex("""IT之家\s*\d{1,2}月\d{1,2}日消息"""), " ")
+    s = s.replace(Regex("""IT之家\s*\d{1,2}月\d{1,2}日讯"""), " ")
+    s = s.replace(Regex("""\d{1,2}月\d{1,2}日消息"""), " ")
+    s = s.replace(Regex("""\d{1,2}月\d{1,2}日讯"""), " ")
+    return s.trim().take(200)
+}
+
+fun filterRecentReadingFactsForInsight(
+    facts: List<AiProfileReadingFactRecord>,
+    now: Long = System.currentTimeMillis(),
+): List<AiProfileReadingFactRecord> =
+    facts.filter { now - it.lastReadAtMillis <= READING_FACT_INSIGHT_RECENT_MS }

@@ -1,0 +1,19 @@
+{
+  "name": "lightspot",
+  "version": "1.0.0",
+  "description": "资讯聚合 Android 应用，聚合多源资讯，支持每日 AI 摘要。不限于科技领域，涵盖各领域重要资讯。",
+  "main": "index.js",
+  "directories": {
+    "doc": "docs"
+  },
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "dependencies": {
+    "text-to-svg": "^3.1.5"
+  }
+}

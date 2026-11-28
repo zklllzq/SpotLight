@@ -1,0 +1,69 @@
+*.iml
+.gradle
+.kotlin/
+__pycache__/
+*.py[cod]
+/local.properties
+/.idea
+.DS_Store
+/build
+/app/build
+*.apk
+*.aab
+*.ap_
+*.dex
+*.class
+/captures
+.externalNativeBuild
+.cxx
+local.properties
+*.hprof
+app/src/main/jniLibs/
+
+# Release 签名（切勿提交）
+keystore.properties
+*.keystore
+
+# FluidR3 GM 采样库（~142MB，脚本按需拉取；入库只交 16kHz WAV）
+third_party/soundfonts/*.sf2
+third_party/soundfonts/*.sf3
+third_party/soundfonts/*.deb
+
+# 爱给网片头/BGM 源 MP3（用户本机提供，不入库；脚本剪成 16kHz WAV）
+third_party/podcast-stock/*.mp3
+
+# 本地 agent / 调试取证输出（勿提交）
+agent-tools/
+logs/
+
+# CLI 真机测试会话：log / 截图 / 单文件 HTML（勿提交）
+cli-sessions/*
+!cli-sessions/.gitkeep
+# change 真机基线：只入库可复跑步骤；会话/截图/log/对照快照不入库
+openspec/changes/**/baselines/**
+!openspec/changes/**/baselines/**/
+!openspec/changes/**/baselines/**/recipe.json
+!openspec/changes/**/baselines/**/record.py
+
+# 图谱与性能记录只留本机，禁止提交、禁止推送到 GitHub。
+/graphify-out/
+/tools/perf/traces/
+*.perfetto-trace
+
+# 不入库：反编译对照、全量 logcat（可能含个人数据）、端侧模型权重。文件留在本机。
+/decompiled-1.3.1/
+/lightspot-all-buffers.txt
+/*.mnn
+
+
+# >>> req-to-deliver (OKF RAG local index — regenerable; do not commit)
+openspec/knowledge/.rag/
+# <<< req-to-deliver
+
+# Public SpotLight export — local-only paths
+/openspec/
+/.cursor/
+/docs/
+/UPGRADE.md
+/.req-deliver-state.json
+/.export.log

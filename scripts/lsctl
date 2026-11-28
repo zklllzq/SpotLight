@@ -1,0 +1,160 @@
+#!/usr/bin/env bash
+# 只连调试包本机套接字。默认包名 com.xmankevin.lightspot.debug。
+# 焦点只决定要不要起暖页；可发令由套接字侧等到首页可点且页面逻辑已接上。握手 ping / observe.* 不挡。
+# 每条命令期间把 log/采集落到仓库 cli-sessions/，结束后写汇总 HTML。
+set -euo pipefail
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+HOST_PY="${SCRIPT_DIR}/lsctl-session.py"
+AGENT_PY="${SCRIPT_DIR}/lsctl-agent.py"
+PACKAGE="${LSCTL_PACKAGE:-com.xmankevin.lightspot.debug}"
+PORT="${LSCTL_PORT:-19840}"
+CMD="${1:-ping}"
+shift || true
+
+if [[ "${CMD}" == "session" ]]; then
+  ACTION="${1:-end}"
+  shift || true
+  python3 "${HOST_PY}" "${ACTION}" "$@"
+  exit
+fi
+
+if [[ "${CMD}" == "help" || "${CMD}" == "collect" ]]; then
+  python3 "${AGENT_PY}" "${CMD}"
+  exit
+fi
+
+CONFIRMED=0
+RUN_SERIAL=0
+SETTLE_MS=""
+ARGS_JSON="{}"
+
+merge_json() {
+  local extra="$1"
+  ARGS_JSON=$(python3 -c 'import json,sys; a=json.loads(sys.argv[1]); b=json.loads(sys.argv[2]); a.update(b); print(json.dumps(a, ensure_ascii=False))' "$ARGS_JSON" "$extra")
+}
+
+add_kv() {
+  local key="$1"
+  local value="$2"
+  merge_json "$(python3 -c 'import json,sys; print(json.dumps({sys.argv[1]: sys.argv[2]}, ensure_ascii=False))' "$key" "$value")"
+}
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --confirm) CONFIRMED=1; shift ;;
+    --run) RUN_SERIAL=1; shift ;;
+    --settle-ms) SETTLE_MS="$2"; shift 2 ;;
+    --forced)
+      add_kv forced "$2"
+      shift 2
+      ;;
+    --link|--url|--name|--id|--q|--key|--enabled|--mode|--slot|--topic|--tag|--tags|--index|--choice|--uri|--lane|--status|--capability|--label|--add|--tier|--seconds|--percent|--speed|--lite|--model|--host|--voice|--text|--meaning|--x|--y|--direction)
+      add_kv "${1#--}" "$2"
+      shift 2
+      ;;
+    --arg)
+      case "$2" in
+        *=*) add_kv "${2%%=*}" "${2#*=}" ;;
+        *) echo "lsctl: --arg 须写成 key=value" >&2; exit 2 ;;
+      esac
+      shift 2
+      ;;
+    --json)
+      merge_json "$2"
+      shift 2
+      ;;
+    *) shift ;;
+  esac
+done
+SETTLE_MS="${SETTLE_MS:-280}"
+
+if [[ "${CMD}" == "serial" && "${RUN_SERIAL}" == "1" ]]; then
+  RECIPE_ID=$(python3 -c 'import json,sys; print(json.loads(sys.argv[1]).get("id",""))' "$ARGS_JSON")
+  if [[ -z "${RECIPE_ID}" ]]; then
+    echo '{"ok":false,"reason":"serial --run 须带 --id 场景名"}'
+    exit 2
+  fi
+  exec python3 "${AGENT_PY}" run-serial --id "${RECIPE_ID}"
+fi
+
+main_focused() {
+  adb shell dumpsys window 2>/dev/null | grep -E "mCurrentFocus|mFocusedApp" | grep -q "${PACKAGE}/com.xmankevin.lightspot.MainActivity"
+}
+
+if ! main_focused; then
+  if [[ "${LSCTL_FORCE_CANDYBAR_LANDSCAPE:-}" == 1 ]]; then
+    adb shell am start -n "${PACKAGE}/com.xmankevin.lightspot.debug.cli.CliWarmActivity" --ez qa_force_candybar_landscape true >/dev/null
+  else
+    adb shell am start -n "${PACKAGE}/com.xmankevin.lightspot.debug.cli.CliWarmActivity" >/dev/null
+  fi
+  i=0
+  while [[ $i -lt 40 ]]; do
+    main_focused && break
+    sleep 0.1
+    i=$((i + 1))
+  done
+  sleep 0.4
+fi
+adb forward "tcp:${PORT}" localabstract:lightspot.cli >/dev/null
+
+HOST_META="$(mktemp)"
+python3 "${HOST_PY}" begin --cmd "${CMD}" --package "${PACKAGE}" --out "${HOST_META}"
+SESSION_DIR="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1],encoding="utf-8"))["session"])' "${HOST_META}")"
+COMMAND_DIR="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1],encoding="utf-8"))["commandDir"])' "${HOST_META}")"
+RESP_FILE="${COMMAND_DIR}/response.raw.json"
+
+set +e
+python3 - "$CMD" "$CONFIRMED" "$SETTLE_MS" "$PORT" "$ARGS_JSON" "${RESP_FILE}" <<'PY'
+import json, socket, sys, uuid
+cmd, confirmed, settle_ms, port, extra, resp_file = sys.argv[1], sys.argv[2] == "1", int(sys.argv[3]), int(sys.argv[4]), json.loads(sys.argv[5]), sys.argv[6]
+payload = {
+    "id": str(uuid.uuid4()),
+    "cmd": cmd,
+    "confirm": confirmed,
+    "settleMs": settle_ms,
+    "args": extra,
+}
+if "forced" in extra:
+    payload["forced"] = extra["forced"]
+if "link" in extra:
+    payload["link"] = extra["link"]
+s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+s.settimeout(60)
+try:
+    s.connect(("127.0.0.1", port))
+    s.sendall((json.dumps(payload, ensure_ascii=False) + "\n").encode())
+    chunks = []
+    while True:
+        data = s.recv(65536)
+        if not data:
+            break
+        chunks.append(data)
+        if b"\n" in data:
+            break
+    text = b"".join(chunks).decode()
+    open(resp_file, "w", encoding="utf-8").write(text)
+except Exception as e:
+    text = json.dumps({
+        "commandId": payload["id"],
+        "name": cmd,
+        "command": {"outcome": "FAILURE", "reason": str(e)},
+        "observe": {"logs": {}, "ui": {}, "persist": {}, "runtime": {}},
+    }, ensure_ascii=False)
+    open(resp_file, "w", encoding="utf-8").write(text)
+    sys.exit(1)
+finally:
+    s.close()
+PY
+SOCK_RC=$?
+set -e
+python3 "${HOST_PY}" finish \
+  --session "${SESSION_DIR}" \
+  --command-dir "${COMMAND_DIR}" \
+  --package "${PACKAGE}" \
+  --response-file "${RESP_FILE}"
+python3 "${AGENT_PY}" stamp \
+  --response-file "${RESP_FILE}" \
+  --session "${SESSION_DIR}" \
+  --command-dir "${COMMAND_DIR}"
+rm -f "${HOST_META}"
+exit "${SOCK_RC}"

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">聚光灯</string>
+    <string name="feed_refresh">刷新</string>
+    <string name="daily_summary">每日摘要</string>
+    <string name="settings">设置</string>
+    <string name="brand_splash_title">聚光灯</string>
+    <string name="brand_splash_slogan">万千资讯，只照亮你在意的</string>
+</resources>

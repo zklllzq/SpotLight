@@ -1,0 +1,3 @@
+# Compose 可跳过性预算基线：restartableNotSkippable 只许减。由 composeSkippabilityCheck 写入，勿手改。
+composables=657
+restartableNotSkippable=0

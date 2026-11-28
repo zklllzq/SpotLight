@@ -1,0 +1,47 @@
+# LightSpot Perfetto trace config
+# 用于 `perfetto --txt -c config.pbtxt` 录制文章页进入卡顿
+# 关注：主线程帧（Choreographer）、UI/GPU/Binder、进程内 LS.* atrace sections
+
+buffers: {
+  size_kb: 131072
+  fill_policy: RING_BUFFER
+}
+
+data_sources: {
+  config {
+    name: "linux.ftrace"
+    ftrace_config {
+      atrace_apps: "com.xmankevin.lightspot.debug"
+      atrace_categories: "gfx"
+      atrace_categories: "view"
+      atrace_categories: "am"
+      atrace_categories: "wm"
+      atrace_categories: "input"
+      atrace_categories: "binder_driver"
+      atrace_categories: "binder_lock"
+      atrace_categories: "hal"
+      atrace_categories: "sched"
+      atrace_categories: "freq"
+      atrace_categories: "idle"
+      atrace_categories: "sync"
+      atrace_categories: "dalvik"
+      atrace_categories: "rs"
+      atrace_categories: "bionic"
+      ftrace_events: "sched/sched_switch"
+      ftrace_events: "sched/sched_waking"
+      ftrace_events: "sched/sched_wakeup_new"
+      ftrace_events: "sched/sched_process_exit"
+      ftrace_events: "sched/sched_process_free"
+      ftrace_events: "power/cpu_frequency"
+      ftrace_events: "power/cpu_idle"
+      ftrace_events: "power/suspend_resume"
+      buffer_size_kb: 16384
+      drain_period_ms: 250
+    }
+  }
+}
+
+data_sources: { config { name: "linux.process_stats" target_buffer: 0 } }
+data_sources: { config { name: "android.surfaceflinger.frametimeline" } }
+
+duration_ms: 15000

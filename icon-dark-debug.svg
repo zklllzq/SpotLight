@@ -1,0 +1,146 @@
+<svg width="1024" height="1024" viewBox="0 0 1024 1024" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <!-- 裁剪路径 -->
+    <clipPath id="icon-clip">
+      <rect width="1024" height="1024" rx="228" />
+    </clipPath>
+
+    <!-- 背景渐变 - 更深的背景 -->
+    <linearGradient id="bg-gradient-dark" x1="0" y1="0" x2="1024" y2="1024" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0A0E1A"/>
+      <stop offset="100%" stop-color="#141E38"/>
+    </linearGradient>
+    
+    <!-- 光束渐变 - 高对比度 -->
+    <linearGradient id="light-beam-dark" x1="512" y1="200" x2="512" y2="600" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#609FFF" stop-opacity="0.9"/>
+      <stop offset="50%" stop-color="#337EFF" stop-opacity="0.6"/>
+      <stop offset="100%" stop-color="#1E63E0" stop-opacity="0.2"/>
+    </linearGradient>
+    
+    <!-- 光晕渐变 - 增强发光 -->
+    <radialGradient id="glow-dark" cx="512" cy="300" r="400">
+      <stop offset="0%" stop-color="#609FFF" stop-opacity="0.5"/>
+      <stop offset="50%" stop-color="#337EFF" stop-opacity="0.2"/>
+      <stop offset="100%" stop-color="#337EFF" stop-opacity="0"/>
+    </radialGradient>
+    
+    <!-- 聚光点渐变 -->
+    <radialGradient id="spotlight" cx="512" cy="200" r="60">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="40%" stop-color="#609FFF"/>
+      <stop offset="100%" stop-color="#337EFF"/>
+    </radialGradient>
+    
+    <!-- Debug横幅渐变 - 暗色模式更亮 -->
+    <linearGradient id="debug-banner-dark" x1="0" y1="796" x2="1024" y2="796" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FF8C42"/>
+      <stop offset="50%" stop-color="#FFB74D"/>
+      <stop offset="100%" stop-color="#FF8C42"/>
+    </linearGradient>
+  </defs>
+  
+  <!-- 背景圆角矩形 -->
+  <rect width="1024" height="1024" rx="228" fill="url(#bg-gradient-dark)"/>
+  
+  <!-- 外发光边框 -->
+  <rect x="4" y="4" width="1016" height="1016" rx="224" fill="none" stroke="#609FFF" stroke-width="2" opacity="0.3"/>
+  
+  <!-- 光晕效果 - 增强 -->
+  <circle cx="512" cy="300" r="400" fill="url(#glow-dark)"/>
+  
+  <!-- 聚光灯光束（梯形） - 更亮 -->
+  <path d="M 412 200 L 612 200 L 660 550 L 364 550 Z" fill="url(#light-beam-dark)" opacity="0.8"/>
+  
+  <!-- 聚光灯顶部 - 高亮 -->
+  <ellipse cx="512" cy="200" rx="120" ry="40" fill="#609FFF" opacity="0.8"/>
+  <ellipse cx="512" cy="195" rx="100" ry="30" fill="#7AB2FF" opacity="0.6"/>
+  
+  <!-- 中心光点 - 超高对比度 -->
+  <circle cx="512" cy="200" r="60" fill="url(#spotlight)"/>
+  <circle cx="512" cy="200" r="45" fill="#FFFFFF" opacity="0.9"/>
+  <circle cx="512" cy="200" r="25" fill="#FFFFFF"/>
+  
+  <!-- 光点发光环 -->
+  <circle cx="512" cy="200" r="70" fill="none" stroke="#609FFF" stroke-width="3" opacity="0.6"/>
+  <circle cx="512" cy="200" r="85" fill="none" stroke="#609FFF" stroke-width="2" opacity="0.3"/>
+  
+  <!-- 新闻内容卡片 -->
+  <g>
+    <!-- 主卡片 - 亮色背景 -->
+    <rect x="280" y="420" width="464" height="260" rx="24" fill="#E3F2FF" opacity="0.95"/>
+    <rect x="280" y="420" width="464" height="260" rx="24" fill="none" stroke="#609FFF" stroke-width="2" opacity="0.4"/>
+    
+    <!-- 卡片内容 - 标题 - 深色高对比 -->
+    <rect x="320" y="460" width="280" height="28" rx="14" fill="#165DFF"/>
+    <rect x="320" y="460" width="220" height="28" rx="14" fill="#0E42D2" opacity="0.4"/>
+    
+    <!-- 卡片内容 - 文本行 - 清晰可见 -->
+    <rect x="320" y="515" width="384" height="16" rx="8" fill="#4080FF" opacity="0.7"/>
+    <rect x="320" y="550" width="350" height="16" rx="8" fill="#4080FF" opacity="0.7"/>
+    <rect x="320" y="585" width="320" height="16" rx="8" fill="#4080FF" opacity="0.7"/>
+    
+    <!-- RSS标记点 - 高对比 -->
+    <circle cx="330" cy="645" r="18" fill="#165DFF"/>
+    <circle cx="330" cy="645" r="11" fill="#FFFFFF"/>
+    
+    <!-- 时间标记 -->
+    <rect x="375" y="631" width="90" height="28" rx="14" fill="#337EFF" opacity="0.3"/>
+    <circle cx="400" cy="645" r="7" fill="#165DFF"/>
+  </g>
+  
+  <!-- 光斑装饰 - 增强亮度 -->
+  <circle cx="200" cy="320" r="20" fill="#609FFF" opacity="0.8"/>
+  <circle cx="200" cy="320" r="12" fill="#FFFFFF" opacity="0.6"/>
+  
+  <circle cx="820" cy="360" r="16" fill="#609FFF" opacity="0.7"/>
+  <circle cx="820" cy="360" r="10" fill="#FFFFFF" opacity="0.5"/>
+  
+  <circle cx="760" cy="250" r="12" fill="#609FFF" opacity="0.8"/>
+  <circle cx="760" cy="250" r="6" fill="#FFFFFF" opacity="0.7"/>
+  
+  <!-- Debug 横幅 - 底部 - 暗色模式增强 -->
+  <g clip-path="url(#icon-clip)">
+    <!-- 横幅背景 -->
+    <rect x="0" y="796" width="1024" height="228" fill="url(#debug-banner-dark)"/>
+    
+    <!-- 强烈发光效果 -->
+    <rect x="0" y="790" width="1024" height="8" fill="#FFD54F" opacity="0.6"/>
+    <rect x="0" y="796" width="1024" height="4" fill="#FFFFFF" opacity="0.4"/>
+    
+    <!-- 虫子图标 - 左侧单只 - 修正位置 -->
+    <g transform="translate(255, 916) scale(1.4)">
+      <circle cx="0" cy="0" r="48" fill="#FFD54F" opacity="0.3"/>
+      <circle cx="0" cy="0" r="45" fill="#FFFFFF" opacity="0.2"/>
+      <circle cx="0" cy="0" r="38" fill="#FFFFFF" opacity="0.98"/>
+      <!-- 虫子身体 -->
+      <ellipse cx="0" cy="3" rx="20" ry="26" fill="#FF6B35"/>
+      <!-- 虫子头 -->
+      <circle cx="0" cy="-12" r="14" fill="#FF6B35"/>
+      <!-- 眼睛 -->
+      <circle cx="-6" cy="-14" r="4" fill="#FFFFFF"/>
+      <circle cx="6" cy="-14" r="4" fill="#FFFFFF"/>
+      <circle cx="-6" cy="-14" r="2" fill="#000000"/>
+      <circle cx="6" cy="-14" r="2" fill="#000000"/>
+      <!-- 触角 -->
+      <path d="M -10 -20 Q -16 -28 -20 -36" stroke="#FF6B35" stroke-width="4" fill="none" stroke-linecap="round"/>
+      <path d="M 10 -20 Q 16 -28 20 -36" stroke="#FF6B35" stroke-width="4" fill="none" stroke-linecap="round"/>
+      <circle cx="-20" cy="-36" r="5" fill="#FF6B35"/>
+      <circle cx="20" cy="-36" r="5" fill="#FF6B35"/>
+    </g>
+    
+    <!-- DEBUG 文字 - 使用 Baseline 定位垂直居中 -->
+    <text x="595" y="952" font-family="Arial, Helvetica, sans-serif" font-size="120" font-weight="900" fill="#FFFFFF" text-anchor="middle" letter-spacing="12" style="filter: drop-shadow(0 4px 8px rgba(0,0,0,0.3));">DEBUG</text>
+    
+    <!-- 装饰元素 - 增强 - 随位置调整 -->
+    <circle cx="170" cy="890" r="10" fill="#FFFFFF" opacity="0.8"/>
+    <circle cx="210" cy="930" r="8" fill="#FFFFFF" opacity="0.7"/>
+    
+    <circle cx="880" cy="890" r="10" fill="#FFFFFF" opacity="0.8"/>
+    <circle cx="840" cy="930" r="8" fill="#FFFFFF" opacity="0.7"/>
+    
+    <!-- 额外光效 -->
+    <circle cx="270" cy="880" r="6" fill="#FFD54F" opacity="0.6"/>
+    <circle cx="764" cy="880" r="6" fill="#FFD54F" opacity="0.6"/>
+  </g>
+</svg>

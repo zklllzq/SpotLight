@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 主题图标单色层 — 聚光锥 + 抽象资讯痕迹 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="1024"
+    android:viewportHeight="1024">
+
+    <group
+        android:pivotX="512"
+        android:pivotY="512"
+        android:scaleX="0.92"
+        android:scaleY="0.92"
+        android:translateY="108">
+
+        <path android:pathData="M392,210 A120,120 0 1,1 632,210 A120,120 0 1,1 392,210" android:fillColor="#FF000000" android:fillAlpha="0.2"/>
+        <path android:pathData="M456,210 A56,18 0 1,1 568,210 A56,18 0 1,1 456,210" android:fillColor="#FF000000" android:fillAlpha="0.55"/>
+
+        <path android:pathData="M468,210 L556,210 L730,580 L294,580 Z" android:fillColor="#FF000000" android:fillAlpha="0.22"/>
+
+        <path android:pathData="M369,508 L571,508 Q580,508 580,517 L580,517 Q580,526 571,526 L369,526 Q360,526 360,517 L360,517 Q360,508 369,508 Z" android:fillColor="#FF000000" android:fillAlpha="0.35"/>
+        <path android:pathData="M351,548 L673,548 Q684,548 684,559 L684,559 Q684,570 673,570 L351,570 Q340,570 340,559 L340,559 Q340,548 351,548 Z" android:fillColor="#FF000000" android:fillAlpha="0.95"/>
+        <path android:pathData="M369,592 L631,592 Q640,592 640,601 L640,601 Q640,610 631,610 L369,610 Q360,610 360,601 L360,601 Q360,592 369,592 Z" android:fillColor="#FF000000" android:fillAlpha="0.5"/>
+        <path android:pathData="M369,630 L511,630 Q520,630 520,639 L520,639 Q520,648 511,648 L369,648 Q360,648 360,639 L360,639 Q360,630 369,630 Z" android:fillColor="#FF000000" android:fillAlpha="0.3"/>
+        <path android:pathData="M318,548 L323,548 Q328,548 328,553 L328,565 Q328,570 323,570 L318,570 Q313,570 313,565 L313,553 Q313,548 318,548 Z" android:fillColor="#FF000000" android:fillAlpha="1"/>
+
+    </group>
+</vector>

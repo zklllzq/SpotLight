@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Android 17 ECH/CT 按域兜底：默认禁止明文；已知 HTTPS API 域显式声明。
+  首批必测：api.deepseek.com、openspeech.bytedance.com、常见 RSS/CDN（实施期按 UPGRADE 补充）。
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+    <domain-config cleartextTrafficPermitted="false">
+        <domain includeSubdomains="true">deepseek.com</domain>
+        <domain includeSubdomains="true">bytedance.com</domain>
+        <domain includeSubdomains="true">volces.com</domain>
+    </domain-config>
+</network-security-config>

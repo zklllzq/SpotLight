@@ -1,0 +1,56 @@
+<svg width="1024" height="1024" viewBox="0 0 1024 1024" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <!-- SpotLight 亮色：聚光灯头略具象，光束照亮一条黄橙资讯痕迹 -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1024" y2="1024" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#2663EF"/>
+      <stop offset="100%" stop-color="#1E49C2"/>
+    </linearGradient>
+    <linearGradient id="beam" x1="512" y1="180" x2="512" y2="620" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.88"/>
+      <stop offset="55%" stop-color="#FFFFFF" stop-opacity="0.42"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.08"/>
+    </linearGradient>
+    <radialGradient id="aperture" cx="512" cy="198" r="120">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="1"/>
+      <stop offset="0.42" stop-color="#FFFFFF" stop-opacity="0.62"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="pool" cx="512" cy="560" r="280">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.55"/>
+      <stop offset="55%" stop-color="#FFFFFF" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="hood" x1="512" y1="146" x2="512" y2="226" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#F3F7FF"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="1024" height="1024" rx="228" fill="url(#bg)"/>
+
+  <!-- 吊线：细线接到画布外沿，再没入灯罩 -->
+  <rect x="504" y="0" width="16" height="175" fill="#FFFFFF"/>
+
+  <circle cx="512" cy="198" r="120" fill="url(#aperture)"/>
+
+  <!-- 聚光锥，从透镜下沿伸出；整体比上一版更实一点 -->
+  <path d="M 468 204 L 556 204 L 730 580 L 294 580 Z" fill="url(#beam)" opacity="0.86"/>
+
+  <!-- 灯头：浅罩 + 罩沿 + 更亮的透镜 -->
+  <path d="M456,168 Q512,146 568,168 L588,202 Q512,226 436,202 Z" fill="url(#hood)"/>
+  <path d="M444,198 Q512,220 580,198 Q512,214 444,198 Z" fill="#E4EEFF"/>
+  <ellipse cx="512" cy="196" rx="46" ry="15" fill="#FFFFFF"/>
+  <ellipse cx="512" cy="194" rx="22" ry="7" fill="#FFF8E1"/>
+
+  <!-- 落点光池 -->
+  <ellipse cx="512" cy="560" rx="270" ry="90" fill="url(#pool)"/>
+
+  <!-- 抽象资讯痕迹：被照亮的一条用黄橙 -->
+  <g>
+    <rect x="360" y="508" width="220" height="18" rx="9" fill="#FFFFFF" opacity="0.35"/>
+    <rect x="340" y="548" width="344" height="22" rx="11" fill="#FF9A16"/>
+    <rect x="360" y="592" width="280" height="18" rx="9" fill="#FFFFFF" opacity="0.45"/>
+    <rect x="360" y="630" width="160" height="18" rx="9" fill="#FFFFFF" opacity="0.28"/>
+    <rect x="318" y="548" width="10" height="22" rx="5" fill="#FFE7B0" opacity="0.95"/>
+  </g>
+</svg>

@@ -1,0 +1,68 @@
+<svg width="1024" height="1024" viewBox="0 0 1024 1024" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <!-- 背景渐变 -->
+    <linearGradient id="bg-gradient-light" x1="0" y1="0" x2="1024" y2="1024" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#165DFF"/>
+      <stop offset="100%" stop-color="#0E42D2"/>
+    </linearGradient>
+    
+    <!-- 光束渐变 -->
+    <linearGradient id="light-beam" x1="512" y1="200" x2="512" y2="700" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.95"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.3"/>
+    </linearGradient>
+    
+    <!-- 光晕渐变 -->
+    <radialGradient id="glow-light" cx="512" cy="300" r="400">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.4"/>
+      <stop offset="70%" stop-color="#FFFFFF" stop-opacity="0.1"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  
+  <!-- 背景圆角矩形 -->
+  <rect width="1024" height="1024" rx="228" fill="url(#bg-gradient-light)"/>
+  
+  <!-- 光晕效果 -->
+  <circle cx="512" cy="300" r="400" fill="url(#glow-light)"/>
+  
+  <!-- 聚光灯光束（梯形） -->
+  <path d="M 412 200 L 612 200 L 680 650 L 344 650 Z" fill="url(#light-beam)" opacity="0.6"/>
+  
+  <!-- 聚光灯顶部 -->
+  <ellipse cx="512" cy="200" rx="120" ry="40" fill="#FFFFFF" opacity="0.9"/>
+  <ellipse cx="512" cy="195" rx="100" ry="30" fill="#F0F7FF"/>
+  
+  <!-- 中心光点 -->
+  <circle cx="512" cy="200" r="60" fill="#FFFFFF"/>
+  <circle cx="512" cy="200" r="45" fill="#FFF8E1"/>
+  <circle cx="512" cy="200" r="25" fill="#FFD54F"/>
+  
+  <!-- 新闻内容卡片（被照亮的区域） -->
+  <g opacity="0.95">
+    <!-- 主卡片 -->
+    <rect x="320" y="520" width="384" height="280" rx="24" fill="#FFFFFF"/>
+    
+    <!-- 卡片内容 - 标题 -->
+    <rect x="360" y="560" width="240" height="24" rx="12" fill="#165DFF"/>
+    <rect x="360" y="560" width="180" height="24" rx="12" fill="#4080FF" opacity="0.3"/>
+    
+    <!-- 卡片内容 - 文本行 -->
+    <rect x="360" y="610" width="304" height="14" rx="7" fill="#4080FF" opacity="0.5"/>
+    <rect x="360" y="640" width="280" height="14" rx="7" fill="#4080FF" opacity="0.5"/>
+    <rect x="360" y="670" width="260" height="14" rx="7" fill="#4080FF" opacity="0.5"/>
+    
+    <!-- RSS标记点 -->
+    <circle cx="370" cy="750" r="16" fill="#165DFF"/>
+    <circle cx="370" cy="750" r="10" fill="#FFFFFF"/>
+    
+    <!-- 时间标记 -->
+    <rect x="410" y="738" width="80" height="24" rx="12" fill="#F0F7FF"/>
+    <circle cx="430" cy="750" r="6" fill="#4080FF"/>
+  </g>
+  
+  <!-- 光斑装饰 -->
+  <circle cx="280" cy="380" r="20" fill="#FFFFFF" opacity="0.6"/>
+  <circle cx="740" cy="420" r="16" fill="#FFFFFF" opacity="0.5"/>
+  <circle cx="680" cy="300" r="12" fill="#FFFFFF" opacity="0.7"/>
+</svg>

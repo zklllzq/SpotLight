@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- LightSpot 主题色：科技蓝体系，亮色 #165DFF / 暗色 #337EFF -->
+    <color name="primary">#FF165DFF</color>
+    <color name="primary_dark">#FF337EFF</color>
+    <color name="accent">#FF165DFF</color>
+    <color name="surface">#FFFFFFFF</color>
+    <color name="surface_variant">#FFF1F5F9</color>
+    <color name="surface_dark">#FF030712</color>
+    <!-- 与 LightSpotTheme contentAreaBg 一致，供 windowBackground 使用，避免首帧/转场透出与正文页底色不一致 -->
+    <color name="window_content_area">#FFF0F1F2</color>
+    <color name="on_surface">#FF030213</color>
+    <color name="on_surface_dark">#FFF9FAFB</color>
+    <color name="summary_gradient_start">#FF165DFF</color>
+    <color name="summary_gradient_end">#FF4080FF</color>
+    <!-- 亮色启动器底：同色相，饱和度只比 primary 低一档 -->
+    <color name="ic_launcher_background">#FF2663EF</color>
+    <!-- 系统启动层底色：须与 ColdStartBrandSplash 渐变起点一致，交接时看不出换层 -->
+    <color name="brand_splash_background">#FF2663EF</color>
+</resources>

@@ -1,0 +1,2 @@
+# req-to-deliver: 勿链 .agents/vendor 入子项目（会触发 600+ skill 重复）
+.agents/
