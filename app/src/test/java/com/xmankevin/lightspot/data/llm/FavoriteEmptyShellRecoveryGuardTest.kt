@@ -9,7 +9,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 import com.xmankevin.lightspot.data.llm.aiprofile.AiProfileRunner
 import com.xmankevin.lightspot.data.llm.aisearch.SemanticSearchRunner
@@ -99,6 +98,26 @@ class FavoriteEmptyShellRecoveryGuardTest {
         assertFalse(
             "扩词不得再写死 8 秒",
             Regex("""timeoutMs\s*=\s*8_000L""").containsMatchIn(facade),
+        )
+    }
+
+    @Test
+    fun favoriteSummary_instructionEchoUnderForcedTier_allowsCpuOnce() {
+        val runner = mainJava
+            .resolve("com/xmankevin/lightspot/data/llm/favoritesummary/FavoriteSummaryRunner.kt")
+            .readCode()
+        assertTrue(runner.hasCode("isFavoriteInstructionEchoRaw"))
+        assertTrue(
+            "强制 Hexagon/OpenCL 遇 instruction-echo/空壳须放行一次 CPU，不得永久 skip",
+            runner.hasText("allow CPU once for instruction-echo/empty-shell under forced tier"),
+        )
+        assertTrue(runner.hasCode("unusableForcedOutput"))
+        val repair = mainJava
+            .resolve("com/xmankevin/lightspot/data/llm/favoritesummary/FavoriteJsonRepair.kt")
+            .readCode()
+        assertTrue(
+            "转义字段边界须还原成含摘要闭合引号的 \",\"标签\":",
+            repair.hasText("\",\"\$1\":") || repair.hasCode("\"\",\"\$1\":\""),
         )
     }
 }

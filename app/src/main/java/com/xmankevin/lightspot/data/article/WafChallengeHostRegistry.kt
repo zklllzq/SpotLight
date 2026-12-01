@@ -17,9 +17,8 @@ interface WafChallengeRegistryPersistence {
  * OkHttp 全文抓取被源站 challenge 拦截的 host 记入本表。精确 host 独立登记，不同 RSS 源
  * 及子域不合并。命中缓存 **不** 续期，源站撤下 WAF 后到期即回落 OkHttp 直取。
  *
- * 本表只回答「近 24h 是否被拦过」。skip OkHttp 必须再加人人机门控且无 token，
- * 见 [ArticleWafUnlockPolicy.shouldBypassNetworkForKnownWafHost]；禁止把浏览器门控
- * 单独当成 skip。有可复用 token 时带着 cookie 再打，不在这里短路。
+ * 本表只回答「近 24h 是否被拦过」。用户打开文章一律先走 OkHttp（才能拿到人机插页 HTML），
+ * 禁止据本表 skip；有可复用 token 时带着 cookie 再打，不在这里短路。
  *
  * 纯 JVM 核心，无 Android 依赖；持久化由 [WafChallengeRegistryPersistence] 注入。
  * 人机验证 host 与「需要浏览器解锁」同表持久化，冷启动后回灌 [WafHumanCaptchaHostStore]，

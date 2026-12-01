@@ -4,6 +4,9 @@ import com.xmankevin.lightspot.data.insight.triage.HomeTopicHeapArticle
 import com.xmankevin.lightspot.data.insight.triage.HomeTopicVisibleHeap
 import com.xmankevin.lightspot.data.insight.triage.InboxTriageHeapMemberOrderPolicy
 import com.xmankevin.lightspot.data.model.FeedItem
+import com.xmankevin.lightspot.util.time.epochMillisToRfc822PubDate
+import com.xmankevin.lightspot.util.time.formatPubDateDisplay
+import com.xmankevin.lightspot.util.time.parsePubDateForLabel
 import java.net.URI
 import java.time.DateTimeException
 import java.time.Instant
@@ -175,7 +178,7 @@ internal fun evidenceChainNodes(
         if (url.isNotEmpty()) usedUrls.add(url)
         val cachedFromPoint = point.cachedArticleLink.isNotBlank()
         nodes += draftNode(
-            whenLabel = point.dateOrRelTime.trim(),
+            whenLabel = mergeEvidenceDate(extractEvidenceUrlDate(url), point.dateOrRelTime).orEmpty(),
             title = summary,
             site = host.ifBlank { matched?.host?.trim().orEmpty() },
             link = url,
@@ -192,7 +195,9 @@ internal fun evidenceChainNodes(
         if (nodes.any { it.title == title }) return@forEach
         if (url.isNotEmpty()) usedUrls.add(url)
         nodes += draftNode(
-            whenLabel = "",
+            whenLabel = source.cachedArticlePubDate.ifBlank {
+                extractEvidenceUrlDate(url).orEmpty()
+            },
             title = title,
             site = source.host.trim(),
             link = url,
@@ -277,16 +282,25 @@ private fun draftNode(
     bucket: String = "",
     sortMillisOverride: Long? = null,
 ): EvidenceChainNode {
-    val sortMillis = sortMillisOverride ?: evidenceTimeMillis(whenLabel, nowMillis)
+    val resolvedWhen = when {
+        cachedArticlePubDate.isNotBlank() -> cachedArticlePubDate
+        whenLabel.isNotBlank() -> whenLabel
+        else -> extractEvidenceUrlDate(link).orEmpty()
+    }
+    val sortMillis = sortMillisOverride
+        ?: evidenceTimeMillis(cachedArticlePubDate, nowMillis)
+        ?: evidenceTimeMillis(whenLabel, nowMillis)
+        ?: evidenceTimeMillis(resolvedWhen, nowMillis)
+        ?: extractEvidenceUrlDate(link)?.let { evidenceTimeMillis(it, nowMillis) }
     return EvidenceChainNode(
-        whenLabel = whenLabel,
+        whenLabel = resolvedWhen.ifBlank { whenLabel },
         title = title,
         site = site,
         link = link,
         sortMillis = sortMillis,
         dayStartMillis = sortMillis?.let(::evidenceDayStartMillis),
         emphasizeDot = false,
-        key = if (link.isNotBlank()) link else "$whenLabel|$title|$site",
+        key = if (link.isNotBlank()) link else "$resolvedWhen|$title|$site",
         cachedArticleLink = cachedArticleLink,
         cachedArticleSource = cachedArticleSource,
         cachedArticlePubDate = cachedArticlePubDate,
@@ -311,6 +325,7 @@ internal fun evidenceTimeMillis(label: String, nowMillis: Long): Long? {
     Regex("""^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$""").matchEntire(text)?.let { match ->
         return startOfDay(match.groupValues[1].toInt(), match.groupValues[2].toInt(), match.groupValues[3].toInt())
     }
+    evidenceMonthOnly(text)?.let { (year, month) -> return startOfDay(year, month, 1) }
     Regex("""^(\d{4})\s*年\s*(\d{1,2})\s*月(?:\s*(\d{1,2})\s*日)?$""").matchEntire(text)?.let { match ->
         val day = match.groupValues[3].toIntOrNull() ?: 1
         return startOfDay(match.groupValues[1].toInt(), match.groupValues[2].toInt(), day)
@@ -323,7 +338,23 @@ internal fun evidenceTimeMillis(label: String, nowMillis: Long): Long? {
         val resolved = if (dated.isAfter(today.plusDays(1))) dated.minusYears(1) else dated
         return resolved.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
     }
-    return null
+    val rfc = parsePubDateForLabel(text)
+    return rfc.takeIf { it > 0L }
+}
+
+/**
+ * 证据卡时间文案：RSS/RFC822/ISO 走 [formatPubDateDisplay]；
+ * 相对/中文能解毫秒则经 epoch 再格式化；解不出返回空（不造假）。
+ */
+internal fun formatEvidenceTimeLabel(raw: String, nowMillis: Long = System.currentTimeMillis()): String {
+    val text = raw.trim()
+    if (text.isEmpty()) return ""
+    evidenceMonthOnly(text)?.let { (year, month) -> return "${year}年${month}月" }
+    if (parsePubDateForLabel(text) > 0L) return formatPubDateDisplay(text)
+    val ms = evidenceTimeMillis(text, nowMillis) ?: return ""
+    val asRfc = epochMillisToRfc822PubDate(ms)
+    if (asRfc.isBlank()) return ""
+    return formatPubDateDisplay(asRfc)
 }
 
 internal fun evidenceDayStartMillis(millis: Long): Long {

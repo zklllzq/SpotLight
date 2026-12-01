@@ -141,20 +141,6 @@ class ArticleWafUnlockCoordinatorTest {
             ),
         )
         assertFalse(
-            ArticleWafUnlockPolicy.shouldBypassNetworkForKnownWafHost(
-                requiresBrowserResolution = true,
-                hasReusableWafToken = false,
-                humanCaptchaKnown = false,
-            ),
-        )
-        assertTrue(
-            ArticleWafUnlockPolicy.shouldBypassNetworkForKnownWafHost(
-                requiresBrowserResolution = true,
-                hasReusableWafToken = false,
-                humanCaptchaKnown = true,
-            ),
-        )
-        assertFalse(
             ArticleWafUnlockPolicy.shouldTryTokenBeforeWebView(
                 hasToken = true,
                 humanCaptchaKnown = true,

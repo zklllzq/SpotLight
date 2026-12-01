@@ -56,6 +56,7 @@ class InboxTriageConfigExportCoverageGuardTest {
         "inbox_triage_run_pending" to "运行中标记：上一轮分流没收尾才为 true，换机后无意义",
         "inbox_triage_last_candidate_key" to "候选集指纹：由当前资讯派生，导入后按新资讯重算",
         "inbox_triage_full_rerun_pending" to "清理后第一次切到 AI 列表才消费的完整分流记号，换机后不应自动整表替换",
+        "inbox_triage_evidence_time_parse_rev" to "本机证据时间解析版本号：导入的证据按本机版本重算，不随配置走",
     )
 
     /** JSON 键里的字段 → 导出字段，或以 `-` 开头的不导出理由。 */

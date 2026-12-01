@@ -405,6 +405,9 @@ object CliAgentGuide {
         }
         if (id == "panel.show.ai_insight_scope") add("推理列表上有该钮再点。没有就缺内容。")
         if (id == "list.scroll.article") add("须已经开着文章，只甩正文，没有视口就报缺。")
+        if (id == "article.pdf.scrub") {
+            add("须已开着 PDF 文章。--arg percent=0..100；滑块只在滚动时出现，没露出来会先在正文上短滑一下再拖。")
+        }
         if (id.startsWith("list.scroll.")) {
             add("到达后甩一页。dir=up 不是回顶。速度 --speed slow|fast，方向 --arg dir=up|down。")
         }

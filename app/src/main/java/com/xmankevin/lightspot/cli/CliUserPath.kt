@@ -453,10 +453,8 @@ object CliUserPath {
                 )
             }
             "podcast.seek" -> {
-                val fraction = args["percent"]?.toFloatOrNull()?.div(100f)
-                    ?: args["fraction"]?.toFloatOrNull()
-                    ?: return missingJourney()
-                return podcast(slider("podcast.seek", fraction.coerceIn(0f, 1f)))
+                val fraction = fractionArg(args) ?: return missingJourney()
+                return podcast(slider("podcast.seek", fraction))
             }
             "podcast.player.speed" -> {
                 val speed = args["speed"] ?: return podcast(tap("podcast.player.speed"))
@@ -586,6 +584,10 @@ object CliUserPath {
                 )
             }
             "article.gallery.close" -> return none(tap("article.gallery.close"))
+            "article.pdf.scrub" -> {
+                val fraction = fractionArg(args) ?: return missingJourney()
+                return none(trackSlider("article.pdf.scrub", fraction, "article.pdf.scrub.track", "article.pdf.body"))
+            }
         }
         if (name.startsWith("data.cleanup.") && name != "data.cleanup.auto_mmap" && name != "data.cleanup.confirm") {
             return cleanup(name)
@@ -635,6 +637,13 @@ object CliUserPath {
 
     private fun slider(id: String, fraction: Float) =
         CliUserStep(id, CliHitKind.SLIDER, fraction = fraction)
+
+    /** 竖向滑块：沿 [trackId] 按比例拖；滑块只在滚动时出现，先在 [revealId] 上短滑。 */
+    private fun trackSlider(id: String, fraction: Float, trackId: String, revealId: String) =
+        CliUserStep(id, CliHitKind.SLIDER, fraction = fraction, vertical = true, trackId = trackId, revealId = revealId)
+
+    private fun fractionArg(args: Map<String, String>): Float? =
+        (args["percent"]?.toFloatOrNull()?.div(100f) ?: args["fraction"]?.toFloatOrNull())?.coerceIn(0f, 1f)
 
     private fun swipe(id: String, dxFraction: Float, needle: String = id) =
         CliUserStep(id, CliHitKind.SWIPE, fraction = dxFraction, coverageNeedle = needle)

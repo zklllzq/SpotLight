@@ -264,8 +264,8 @@ android {
         applicationId = "com.xmankevin.lightspot"
         minSdk = 31
         targetSdk = 37
-        versionCode = 15010
-        versionName = "1.5.0.10"
+        versionCode = 15011
+        versionName = "1.5.0.11"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "VOLC_ENGINE_TTS_RESOURCE_ID", "\"$volcEngineTtsResourceId\"")
         buildConfigField("String", "VOLC_ENGINE_TTS_APP_KEY", "\"$volcEngineTtsAppKey\"")
@@ -614,6 +614,11 @@ dependencies {
     implementation(libs.androidx.window)
     implementation(libs.backdrop)
     implementation(libs.androidx.graphics.core)
+    implementation(libs.androidx.pdf.compose)
+    implementation(libs.androidx.pdf.document.service)
+    // Bundled 中文+拉丁 OCR（免 Play 服务下模型）；扫描 PDF 选中用
+    implementation(libs.mlkit.text.recognition.chinese)
+    implementation(libs.kotlinx.coroutines.play.services)
     testImplementation(libs.junit4)
     testImplementation(libs.androidx.test.core)
     testImplementation(libs.kotlinx.coroutines.test)

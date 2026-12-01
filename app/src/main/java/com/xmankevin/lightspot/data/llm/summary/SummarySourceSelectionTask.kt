@@ -26,7 +26,13 @@ internal class SummarySourceSelectionTask(
             llmTaskRouter.resolveCloudPipelineLabelForCapability(AiCapability.MULTI_SUMMARY)
         }
 
-    suspend fun begin(taskType: String, useOnDevice: Boolean): String {
+    data class BeginResult(
+        val taskId: String,
+        /** 入队时队列里已有其它任务：摘要卡应显示 waiting，而非 generating。 */
+        val waitingBehindOtherTasks: Boolean,
+    )
+
+    suspend fun begin(taskType: String, useOnDevice: Boolean): BeginResult {
         val taskId = UUID.randomUUID().toString()
         val backend = if (useOnDevice) "端侧" else "云端"
         val snap = inferenceTaskCoordinator.queueState.value
@@ -39,7 +45,7 @@ internal class SummarySourceSelectionTask(
                 llmTaskRouter.resolveCloudPipelineLabelForCapability(AiCapability.MULTI_SUMMARY),
             )
         }
-        return taskId
+        return BeginResult(taskId = taskId, waitingBehindOtherTasks = tasksAhead > 0)
     }
 
     suspend fun <T> runEmbeddingSourceSelection(
@@ -75,14 +81,18 @@ internal class SummarySourceSelectionTask(
         block = block,
     )
 
+    /** [onTurnAcquired] 在排到本任务、开始执行前回调：摘要卡由 waiting 转 generating 的唯一时机。 */
     suspend fun <T> runMultiSummaryForegroundTask(
         selectionTaskId: String,
+        onTurnAcquired: () -> Unit,
         block: suspend () -> T,
     ): T = foregroundTaskExecutor.runWithLease(
         selectionTaskId,
         SummaryInferenceStages.PHASE_SOURCE_SELECTION,
-        block,
-    )
+    ) {
+        onTurnAcquired()
+        block()
+    }
 
     fun cancel(taskId: String) {
         inferenceTaskCoordinator.taskCancelled(taskId)

@@ -20,6 +20,7 @@ import com.xmankevin.lightspot.data.llm.orchestration.ForegroundWorkResumeRegist
 import com.xmankevin.lightspot.data.llm.orchestration.ForegroundWorkRunPendingStore
 import com.xmankevin.lightspot.data.llm.orchestration.InboxTriageResumeGate
 import com.xmankevin.lightspot.data.llm.prevec.PreVecScheduler
+import com.xmankevin.lightspot.data.llm.queue.InterruptedTaskPendingRemovalStore
 import com.xmankevin.lightspot.data.llm.translate.TranslationNotifyHost
 import com.xmankevin.lightspot.data.podcast.PodcastPlaybackCoordinator
 import com.xmankevin.lightspot.data.prefs.AiCapability
@@ -82,11 +83,14 @@ class InferenceTaskListViewModel(
     private val _filterPrefs = MutableStateFlow(InferenceTaskListFilterPrefs())
     val filterPrefs: StateFlow<InferenceTaskListFilterPrefs> = _filterPrefs.asStateFlow()
 
-    /** 当前仍存在的播客 entry id 集合（播客删除后从播放门面移除），供历史卡片判断是否展示「前往」按钮。 */
+    /** 已中断卡：扣掉正在落盘移除的（完成/取消后不闪回红色原因卡）。 */
     val interruptedTasks: StateFlow<List<InterruptedTaskDescriptor>> =
-        deps.interrupted.flow()
+        combine(deps.interrupted.flow(), InterruptedTaskPendingRemovalStore.pendingIds) { list, pending ->
+            if (pending.isEmpty()) list else list.filterNot { it.taskId in pending }
+        }
             .stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.WhileSubscribed(5000), emptyList())
 
+    /** 当前仍存在的播客 entry id 集合（播客删除后从播放门面移除），供历史卡片判断是否展示「前往」按钮。 */
     val existingPodcastEntryIds: StateFlow<Set<String>> = deps.playback.allPodcasts()
         .map { list -> list.map { it.id }.toSet() }
         .stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.WhileSubscribed(5000), emptySet())

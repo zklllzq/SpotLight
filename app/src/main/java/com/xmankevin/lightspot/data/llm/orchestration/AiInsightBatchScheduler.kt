@@ -154,10 +154,10 @@ class AiInsightBatchScheduler(
      * 同步串行 merge + 启 worker，不经过 coalesce  debounce。
      */
     suspend fun handoffAfterInboxTriage(items: List<FeedItem>) {
+        // 分流成功收口 = 新一轮速览窗口：取消只停上一批，禁止 sticky userStop 挡住本轮自动触发。
         if (userStopRequested) {
-            Log.i(TAG, "handoffAfterInboxTriage skipped: user stopped")
-            runLivenessSerialized("handoff-user-stopped", AiInsightScheduleTrigger.TriageHandoff)
-            return
+            Log.i(TAG, "handoffAfterInboxTriage: clear sticky userStop for new triage cycle")
+            clearUserStopFlag()
         }
         withContext(Dispatchers.IO) {
             triageHandoffInFlight = true

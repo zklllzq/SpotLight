@@ -99,6 +99,10 @@ object ArticleWafUnlockCoordinator {
             ArticleWafUnlockPolicy.resolveObservedState(link, snap, ::hostOf)
         }.distinctUntilChanged()
 
+    /** 当前挂载的 WebView 是否用户打开文章触发（供 ChallengeWebView 跳过 Turnstile 静默宽限）。 */
+    fun isActiveUserInitiated(): Boolean =
+        ArticleWafUnlockPolicy.userInitiatedFlag(activeLink, userInitiated)
+
     fun enqueue(
         link: String,
         title: String,
@@ -247,9 +251,11 @@ object ArticleWafUnlockCoordinator {
             val ok = persistBrowserHtml(link, title, html)
             val humanKnown = WafHumanCaptchaHostStore.isMarked(link) ||
                 _visibleHumanChallenge.value
+            val diagnosticOrNonArticle = ArticleWafUnlockPolicy.isClientRenderDiagnosticShell(html)
             val keepVisible = ArticleWafUnlockPolicy.shouldKeepVisibleChallengeAfterPersistMiss(
                 persistOk = ok,
                 humanCaptchaKnown = humanKnown,
+                nonHtmlOrDiagnosticFailure = diagnosticOrNonArticle,
             )
             mutex.withLock {
                 if (activeLink != articleUrl) return@withLock
@@ -297,7 +303,22 @@ object ArticleWafUnlockCoordinator {
             val title = titles[link].orEmpty()
             val imported = WafTokenCookieStore.importFromWebView(articleUrl, webViewCookieHeader)
             val hasToken = imported || WafTokenCookieStore.cookieHeaderFor(articleUrl) != null
-            val ok = hasToken && persistViaEngineOkHttp(link, title)
+            if (!hasToken) {
+                // 用户未完成验证就关弹窗：静默收口，禁止 Failed →「反爬」toast。
+                mutex.withLock {
+                    if (activeLink != articleUrl) return@withLock
+                    states.remove(articleUrl)
+                    titles.remove(articleUrl)
+                    userInitiated.remove(articleUrl)
+                    reasons.remove(articleUrl)
+                    interstitialHtmlByLink.remove(articleUrl)
+                    clearActiveLocked()
+                    publishLocked()
+                }
+                pump()
+                return@launch
+            }
+            val ok = persistViaEngineOkHttp(link, title)
             mutex.withLock {
                 if (activeLink != articleUrl) return@withLock
                 states[articleUrl] = LinkState(if (ok) Phase.Succeeded else Phase.Failed)

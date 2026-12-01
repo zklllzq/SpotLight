@@ -13,6 +13,7 @@ import com.xmankevin.lightspot.data.article.ArticleWafUnlockPolicy
 import com.xmankevin.lightspot.data.article.ArticleBlockCachePolicy
 import com.xmankevin.lightspot.data.article.ArticleReloadUiMessages
 import com.xmankevin.lightspot.data.article.SummaryOnlyArticlePolicy
+import com.xmankevin.lightspot.data.article.routeUserOpenFullTextAttempt
 import com.xmankevin.lightspot.data.model.ArticleBlockJson
 import com.xmankevin.lightspot.data.parser.ArticleContentNormalizer
 import com.xmankevin.lightspot.util.display.DisplayCopyGateway
@@ -228,14 +229,20 @@ class ArticleSessionViewModel(
     }
 
     private fun applyWafUnlockFailed(link: String, clientRender: Boolean) {
-        // 渲染失败不是反爬：不记 WAF 摘要态，文案也不得冒充「源站反爬拦截」。
-        val toast = if (clientRender) {
-            ArticleReloadUiMessages.clientRenderUnavailableToast()
-        } else {
-            SummaryOnlyArticlePolicy.markBrowserResolutionFailed(link)
-            ArticleReloadUiMessages.wafBlockedPartialToast()
+        val sessionNow = mutableSession.value
+        val shownBlocks = sessionNow.article.preloadedBlocks.orEmpty()
+        val title = sessionNow.article.selectedArticle?.title
+        // 用户已看见合格正文时：静默结束通道，禁止 tip 倒计时后再弹「未能取到正文」误伤 toast。
+        val bodyAlreadyUsable = !ArticleWafUnlockPolicy.shouldEscalateToBrowserChannel(shownBlocks, title)
+        if (!bodyAlreadyUsable) {
+            val toast = if (clientRender) {
+                ArticleReloadUiMessages.clientRenderUnavailableToast()
+            } else {
+                SummaryOnlyArticlePolicy.markBrowserResolutionFailed(link)
+                ArticleReloadUiMessages.wafBlockedPartialToast()
+            }
+            state.update { it.copy(toastMessage = toast) }
         }
-        state.update { it.copy(toastMessage = toast) }
         mutableSession.update { session ->
             session.copy(
                 article = session.article.copy(
@@ -317,17 +324,8 @@ class ArticleSessionViewModel(
         val attempt = deps.process.articleContentEngine.mergeAndPersistFullTextIfBetter(
             link, title, currentBlocks,
         )
-        val escalate = ArticleWafUnlockPolicy.shouldEscalateToBrowserChannel(currentBlocks, title)
-        if (attempt.blockedByWaf && escalate) {
-            ArticleWafUnlockCoordinator.enqueue(
-                link,
-                title,
-                visibleCaptcha = attempt.humanCaptcha,
-                interstitialHtml = attempt.interstitialHtml,
-            )
-        }
-        if (attempt.needsBrowserRender && escalate) {
-            ArticleWafUnlockCoordinator.enqueueClientRender(link, title)
+        routeUserOpenFullTextAttempt(link, title, attempt, visibleBlocks = { currentBlocks }) { kind ->
+            articleHelper.openArticleFileBody(link, kind)
         }
         return attempt
     }

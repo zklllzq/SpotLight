@@ -1,10 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Android 17 ECH/CT 按域兜底：默认禁止明文；已知 HTTPS API 域显式声明。
-  首批必测：api.deepseek.com、openspeech.bytedance.com、常见 RSS/CDN（实施期按 UPGRADE 补充）。
+  RSS / 文章源仍大量 http://（如高校静态页）。禁止明文会导致 OkHttp/WebView 双双拉不到正文。
+  默认允许明文；云 API 域仍走 HTTPS（domain-config 显式 false 作声明）。
+  首批必测：api.deepseek.com、openspeech.bytedance.com、常见 RSS/CDN。
 -->
 <network-security-config>
-    <base-config cleartextTrafficPermitted="false">
+    <base-config cleartextTrafficPermitted="true">
         <trust-anchors>
             <certificates src="system" />
         </trust-anchors>

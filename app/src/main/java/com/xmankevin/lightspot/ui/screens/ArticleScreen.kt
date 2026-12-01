@@ -3,40 +3,19 @@ package com.xmankevin.lightspot.ui.screens
 import android.content.Intent
 import android.content.ClipData
 import android.content.ClipboardManager
-import android.os.Build
 import android.content.Context
-import android.graphics.Bitmap
-import android.graphics.drawable.Drawable
-import android.net.Uri
-import android.os.Handler
-import android.graphics.Color
 import android.util.Log
-import android.view.GestureDetector
-import com.xmankevin.lightspot.BuildConfig
-import com.xmankevin.lightspot.data.media.LivePhotoDetector
-import com.xmankevin.lightspot.data.media.LivePhotoOriginalBytes
-import com.xmankevin.lightspot.data.media.LivePhotoPairedAssetResolver
-import com.xmankevin.lightspot.ui.article.LivePhotoStillHost
-import com.xmankevin.lightspot.ui.unified.IconScaffolding
 import com.xmankevin.lightspot.data.model.ArticleBlock
-import com.xmankevin.lightspot.data.model.ArticleBlockJson
 import com.xmankevin.lightspot.data.model.FeedItem
-import com.xmankevin.lightspot.data.parser.ArticleContentNormalizer
 import com.xmankevin.lightspot.data.insight.profile.AiUserProfile
 import com.xmankevin.lightspot.data.insight.profile.AiUserProfileConsumer
 import com.xmankevin.lightspot.data.insight.store.ArticleInsight
-import com.xmankevin.lightspot.data.prefs.ArticleBlockCacheEntry
-import com.xmankevin.lightspot.util.video.VideoPlatformLauncher
-import com.xmankevin.lightspot.util.network.UrlOriginUtil
-import com.xmankevin.lightspot.util.article.setCoilAnimatablePlaying
-import com.xmankevin.lightspot.data.model.ArticleMediaGalleryItem
 import com.xmankevin.lightspot.data.model.orderedMediaGalleryItems
 import com.xmankevin.lightspot.ui.article.ArticleBlockList
+import com.xmankevin.lightspot.data.article.resolveArticlePdfTopBarTitleVisible
 import com.xmankevin.lightspot.data.article.resolveArticleTopBarTitleVisible
-import com.xmankevin.lightspot.data.article.ArticleFullscreenGalleryAnchorKeys
+import com.xmankevin.lightspot.data.article.ArticleFileBody
 import com.xmankevin.lightspot.data.article.ArticleFullscreenGalleryAnchorRegistry
-import com.xmankevin.lightspot.data.article.ArticleFullscreenGalleryCoordinator
-import com.xmankevin.lightspot.data.article.ARTICLE_BLOCK_CACHE_VERSION
 import com.xmankevin.lightspot.data.article.SummaryOnlyArticlePolicy
 import com.xmankevin.lightspot.ui.adaptive.LocalAdaptiveInfo
 import androidx.compose.foundation.layout.widthIn
@@ -45,16 +24,11 @@ import com.xmankevin.lightspot.data.article.collectInlineArticleLinks
 import com.xmankevin.lightspot.ui.navigation.NavTransitions
 import com.xmankevin.lightspot.ui.theme.ProvideUiWidthDensity
 import android.os.SystemClock
-import android.view.MotionEvent
-import android.view.View
-import android.view.ViewGroup
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -64,34 +38,18 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
-import androidx.appcompat.R as AppCompatR
-import androidx.appcompat.view.ContextThemeWrapper
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.DisposableEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberUpdatedState
@@ -100,63 +58,35 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.layout.boundsInWindow
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.unit.sp
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.core.view.WindowCompat
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.CompositionLocalProvider
 import com.xmankevin.lightspot.ui.unified.InferenceTaskListGroupPlacementDurationMs
 import com.xmankevin.lightspot.ui.unified.ProvideListScrollFlags
 import com.xmankevin.lightspot.ui.screens.home.LocalFeedBackToTopLitePresentation
-import com.xmankevin.lightspot.data.image.HdrImageDetector
-import com.xmankevin.lightspot.ui.unified.LocalHdrDisplayEnabled
 import com.xmankevin.lightspot.ui.unified.UnifiedBackHandler
 import com.xmankevin.lightspot.ui.unified.glass.TopBarFrostedBackdropHost
 import com.xmankevin.lightspot.ui.unified.glass.topBarBackplateAlpha
 import com.xmankevin.lightspot.ui.unified.glass.topBarBackplateThresholdPx
-import androidx.compose.ui.viewinterop.AndroidView
-import android.graphics.drawable.BitmapDrawable
-import com.xmankevin.lightspot.ui.business.UnifiedImageGallerySaver
-import com.xmankevin.lightspot.ui.unified.glass.LocalInsidePageBackdropSource
-import com.xmankevin.lightspot.ui.unified.glass.LocalInsidePageHazeSource
-import com.xmankevin.lightspot.ui.unified.glass.LocalPageContentBackdrop
-import com.xmankevin.lightspot.ui.unified.glass.LocalTopBarBackdrop
-import com.kyant.backdrop.backdrops.layerBackdrop
-import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntRect
-import com.xmankevin.lightspot.ui.unified.UnifiedCircleButton
 import com.xmankevin.lightspot.ui.unified.UnifiedBackToTop
 import com.xmankevin.lightspot.ui.unified.ProvideUnifiedListScroll
 import com.xmankevin.lightspot.ui.business.VideoPlayerView
-import com.xmankevin.lightspot.util.video.VideoUrlParser
+import com.xmankevin.lightspot.ui.business.ArticlePdfBackToTop
+import com.xmankevin.lightspot.ui.business.ArticlePdfFastScroller
+import com.xmankevin.lightspot.ui.business.rememberArticlePdfScrollStore
 import com.xmankevin.lightspot.data.prefs.PodcastEntry
 import com.xmankevin.lightspot.data.podcast.PlaybackState
 import com.xmankevin.lightspot.ui.article.ArticleHeavyContentGateMemory
 import com.xmankevin.lightspot.data.article.ArticleImageRatioCache
 import com.xmankevin.lightspot.data.article.TransitionGate
-import com.xmankevin.lightspot.R
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
@@ -164,8 +94,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.yield
-import androidx.core.view.doOnDetach
-import com.github.chrisbanes.photoview.PhotoView
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 
@@ -408,6 +336,7 @@ fun ArticleScreen(
     }
     val articleLinkKey = article?.link
     val nativeListState = articleListState
+    val pdfScrollStore = rememberArticlePdfScrollStore(articleLinkKey.orEmpty())
     var backToTopScrollInProgress by remember(articleLinkKey) { mutableStateOf(false) }
     var backToTopMotionSuppress by remember(articleLinkKey) { mutableStateOf(false) }
     var backToTopMotionSuppressJob by remember(articleLinkKey) { mutableStateOf<kotlinx.coroutines.Job?>(null) }
@@ -484,7 +413,13 @@ fun ArticleScreen(
                     val translatedArticleBlocks = blocksHolder.translatedArticleBlocks.value
                     val nativeArticleEnabled = blocksHolder.nativeArticleEnabled.value
                     val backToTopInProgressState = rememberUpdatedState(backToTopScrollInProgress)
-                    LaunchedEffect(nativeListState, articleBlocks, effectiveHeavy) {
+                    val pdfBodyReady = state.article.fileBody is ArticleFileBody.PdfReady
+                    LaunchedEffect(nativeListState, articleBlocks, effectiveHeavy, pdfBodyReady) {
+                        if (pdfBodyReady) {
+                            snapshotFlow { resolveArticlePdfTopBarTitleVisible(pdfScrollStore.scrolledPx) }
+                                .collect { showTitleInBar = it }
+                            return@LaunchedEffect
+                        }
                         if (!effectiveHeavy) return@LaunchedEffect
                         if (articleBlocks?.isNotEmpty() == true) {
                             snapshotFlow {
@@ -750,12 +685,19 @@ fun ArticleScreen(
                                     // snapshot fastPath 也走 overlay 占位，等 effectiveHeavy 后再挂载正文（Phase D）。
                                     val useOverlayEnterHold = !effectiveHeavy &&
                                         baseContentKey.startsWith("blocks_")
-                                    val contentKey =
-                                        if (useOverlayEnterHold) {
+                                    val fileBodyKey = when (uiState.article.fileBody) {
+                                        null -> null
+                                        ArticleFileBody.PdfLoading -> "file_pdf_loading_"
+                                        is ArticleFileBody.PdfReady -> "file_pdf_"
+                                        ArticleFileBody.PdfFailed -> "file_failed_"
+                                        ArticleFileBody.Unsupported -> "file_unsupported_"
+                                    }
+                                    val contentKey = when {
+                                        fileBodyKey != null -> fileBodyKey + article.link.hashCode()
+                                        useOverlayEnterHold ->
                                             "overlay_enter_hold_${article.link.hashCode()}"
-                                        } else {
-                                            baseContentKey
-                                        }
+                                        else -> baseContentKey
+                                    }
                                     ProvideListScrollFlags(programmaticScrolling = { articleBackToTopBusy }) {
                                     CompositionLocalProvider(
                                         LocalFeedBackToTopLitePresentation provides backToTopScrollInProgress,
@@ -767,6 +709,7 @@ fun ArticleScreen(
                                         uiState = uiState,
                                         blocks = blocks,
                                         nativeListState = nativeListState,
+                                        pdfScrollStore = pdfScrollStore,
                                         navBarBottom = navBarBottom,
                                         topBarHeightDp = topBarHeightDp,
                                         displayedTitleForBody = displayedTitleForBody,
@@ -852,7 +795,20 @@ fun ArticleScreen(
                 }
             } else null,
         )
-        if (article != null) {
+        if (article != null && state.article.fileBody is ArticleFileBody.PdfReady) {
+            ArticlePdfFastScroller(
+                scrollStore = pdfScrollStore,
+                cliId = "article.pdf.scrub",
+                trackCliId = "article.pdf.scrub.track",
+            )
+            ArticlePdfBackToTop(
+                scrollStore = pdfScrollStore,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 16.dp),
+                cliId = "list.top.article",
+            )
+        } else if (article != null) {
             UnifiedBackToTop(
                 listState = nativeListState,
                 modifier = Modifier

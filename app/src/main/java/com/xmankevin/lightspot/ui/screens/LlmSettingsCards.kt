@@ -3,7 +3,6 @@ package com.xmankevin.lightspot.ui.screens
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -54,7 +53,11 @@ fun ModelSlotCard(
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 DisplayText(
-                    if (isDeployed) modelName ?: "已部署" else "未部署",
+                    if (isDeployed) {
+                        modelName ?: "已部署"
+                    } else {
+                        "未部署 · 请导入 MNN 架构的模型 Zip 压缩包"
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -89,7 +92,12 @@ fun ModelSlotCard(
                         cliId = "settings.llm.delete_slot.${slot.name}",
                     )
                 } else {
-                    UnifiedCapsuleButton(onClick = onImport, icon = Icons.Default.FileUpload, text = "导入", cliId = "settings.llm.import_slot")
+                    UnifiedCapsuleButton(
+                        onClick = onImport,
+                        icon = Icons.Default.FileUpload,
+                        text = "导入模型 Zip 压缩包",
+                        cliId = "settings.llm.import_slot",
+                    )
                 }
             }
             if (progress in 1..99) {

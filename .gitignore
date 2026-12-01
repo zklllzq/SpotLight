@@ -63,6 +63,8 @@ openspec/knowledge/.rag/
 # Public SpotLight export — local-only paths
 /openspec/
 /.cursor/
+/.agents/
+/.codex/
 /docs/
 /UPGRADE.md
 /.req-deliver-state.json

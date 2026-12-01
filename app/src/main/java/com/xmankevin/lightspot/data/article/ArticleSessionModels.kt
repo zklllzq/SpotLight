@@ -32,7 +32,21 @@ data class ArticleState(
     val wafUnlockDeadlineUptimeMs: Long? = null,
     /** 当前浏览器通道任务是「渲染客户端渲染空壳」而非解 WAF；决定进度提示文案。 */
     val wafUnlockClientRender: Boolean = false,
+    /** 文章链接是文件而非网页时的正文面；null 表示普通网页正文。 */
+    val fileBody: ArticleFileBody? = null,
 )
+
+/** 文章链接指向的文件类型：PDF 应用内阅读；其它文件应用内不打开。 */
+enum class ArticleFileKind { PDF, UNSUPPORTED }
+
+/** 文件正文面的状态。 */
+sealed interface ArticleFileBody {
+    data object PdfLoading : ArticleFileBody
+    /** [uri]：本地 FileProvider content Uri 字符串。 */
+    data class PdfReady(val uri: String) : ArticleFileBody
+    data object PdfFailed : ArticleFileBody
+    data object Unsupported : ArticleFileBody
+}
 
 data class TranslationState(
     /** 这份译文属于哪一篇。对不上当前这篇时，正文标题不得拿来用。 */

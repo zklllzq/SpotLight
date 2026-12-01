@@ -31,10 +31,15 @@ sealed class ArticleHtmlFetchOutcome {
         val interstitialHtml: String? = null,
     ) : ArticleHtmlFetchOutcome()
     /**
-     * OkHttp 被源站拒绝（403/429/503，且不是已识别的 WAF 质询），但这类拒绝常对真浏览器放行。
-     * 仅供用户打开的文章交浏览器渲染通道试一次；自动缓存等后台路径当作失败。
+     * 须交浏览器通道试一次：403/429/503（非 WAF 质询）。
+     * 仅供用户打开的文章 escalate；自动缓存等后台路径当作失败。
      */
     data class BrowserOnly(val httpStatus: Int) : ArticleHtmlFetchOutcome()
+    /**
+     * 链接或成功响应的 Content-Type 标明是文件而非网页：禁止当 HTML/`body.string`，也禁止进浏览器通道；
+     * 用户打开路径按 [kind] 进文件正文面（PDF 应用内阅读，其它给浏览器入口）。
+     */
+    data class FileResource(val kind: ArticleFileKind) : ArticleHtmlFetchOutcome()
     data object Failed : ArticleHtmlFetchOutcome()
 }
 
@@ -198,6 +203,15 @@ object WebScraper {
         withContext(Dispatchers.IO) {
             var reusingWafToken = false
             runCatching {
+                // 链接本身就是文件：不发请求，按类型进文件正文面
+                if (ArticleWafUnlockPolicy.isPdfArticleUrl(articleUrl)) {
+                    Log.i(TAG, "fetchArticleHtml: direct PDF url=$articleUrl → FileResource")
+                    return@withContext ArticleHtmlFetchOutcome.FileResource(ArticleFileKind.PDF)
+                }
+                if (ArticleWafUnlockPolicy.isDirectNonHtmlArticleUrl(articleUrl)) {
+                    Log.i(TAG, "fetchArticleHtml: direct non-HTML url=$articleUrl → FileResource")
+                    return@withContext ArticleHtmlFetchOutcome.FileResource(ArticleFileKind.UNSUPPORTED)
+                }
                 val origin = UrlOriginUtil.urlOrigin(articleUrl)
                 val request = withWafTokenCookie(
                     Request.Builder().url(articleUrl).apply {
@@ -216,6 +230,21 @@ object WebScraper {
                     val wafAction = response.header(WafChallengeDetector.HEADER_WAF_ACTION)
                         ?: response.header("X-Amzn-Waf-Action")
                         ?: response.header(WafChallengeDetector.HEADER_CF_MITIGATED)
+                    val contentType = response.header("Content-Type")
+                    // 成功响应才按 Content-Type 认文件；错误页即便不是 HTML 也走下面的状态码判定
+                    if (response.isSuccessful && ArticleWafUnlockPolicy.isNonHtmlContentType(contentType)) {
+                        val kind = if (ArticleWafUnlockPolicy.isPdfContentType(contentType)) {
+                            ArticleFileKind.PDF
+                        } else {
+                            ArticleFileKind.UNSUPPORTED
+                        }
+                        Log.i(
+                            TAG,
+                            "fetchArticleHtml: file Content-Type=$contentType url=$articleUrl → FileResource($kind)",
+                        )
+                        // 不读 body：避免把 PDF / 音视频等二进制整段塞进字符串
+                        return@withContext ArticleHtmlFetchOutcome.FileResource(kind)
+                    }
                     val rawBody = response.body.string()
                     if (ArticleWafUnlockPolicy.isNetworkChallengeResponse(status, wafAction, rawBody)) {
                         ArticleWafObservability.recordChallengeDetected(articleUrl)

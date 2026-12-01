@@ -8,6 +8,8 @@ import com.xmankevin.lightspot.data.llm.orchestration.HomeForegroundPipeline
 import com.xmankevin.lightspot.data.prefs.AiCapability
 import com.xmankevin.lightspot.data.prefs.InboxTriageDataStore
 import com.xmankevin.lightspot.test.guard.SourceGuard
+import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkStatic
@@ -59,21 +61,25 @@ class InboxTriageCoordinatorTest {
         routerDisabled: Boolean = false,
         lastAutoBumpKey: String? = null,
         claimed: MutableList<String> = mutableListOf(),
-    ): InboxTriageCoordinator {
+        unclaimed: MutableList<String> = mutableListOf(),
+        store: InboxTriageDataStore? = null,
+    ): Pair<InboxTriageCoordinator, InboxTriageDataStore> {
         val router = mockk<LlmTaskRouter>(relaxed = true)
         every { router.isCapabilityDisabledNow(AiCapability.HOME_INBOX_TRIAGE) } returns routerDisabled
-        val store = mockk<InboxTriageDataStore>(relaxed = true)
-        every { store.isAutoRunSuppressed() } returns false
-        return InboxTriageCoordinator(
+        val ds = store ?: mockk<InboxTriageDataStore>(relaxed = true)
+        every { ds.isAutoRunSuppressed() } returns false
+        val c = InboxTriageCoordinator(
             router,
-            store,
+            ds,
             CoroutineScope(SupervisorJob()),
             CoroutineExceptionHandler { _, _ -> },
             { capabilityEnabled },
             { triageRunning },
             { lastAutoBumpKey },
             { claimed += it },
+            { key -> unclaimed += key },
         )
+        return c to ds
     }
 
     private fun newCandidates(key: String) = HomeForegroundPipeline.TriageAutoRunInputs(
@@ -93,7 +99,7 @@ class InboxTriageCoordinatorTest {
         mockkStatic(SystemClock::class)
         every { SystemClock.elapsedRealtime() } returns 100_000L
         try {
-            assertTrue(coordinator().bump(force = true))
+            assertTrue(coordinator().first.bump(force = true))
         } finally {
             unmockkStatic(SystemClock::class)
         }
@@ -101,13 +107,13 @@ class InboxTriageCoordinatorTest {
 
     @Test
     fun bump_skipsWhenCapabilityOff() {
-        assertFalse(coordinator(capabilityEnabled = false).bump(force = true))
+        assertFalse(coordinator(capabilityEnabled = false).first.bump(force = true))
         assertTrue(logs.any { it.contains("bump rejected: reason=capability-disabled") })
     }
 
     @Test
     fun bump_skipsWhenRouterDisablesCapability() {
-        assertFalse(coordinator(routerDisabled = true).bump(force = true))
+        assertFalse(coordinator(routerDisabled = true).first.bump(force = true))
     }
 
     @Test
@@ -116,11 +122,47 @@ class InboxTriageCoordinatorTest {
         every { SystemClock.elapsedRealtime() } returns 100_000L
         try {
             val claimed = mutableListOf<String>()
-            assertTrue(coordinator(claimed = claimed).bump(triageCandidateKey = "a\u0001b"))
+            assertTrue(coordinator(claimed = claimed).first.bump(triageCandidateKey = "a\u0001b"))
             assertTrue("触发时不得记下候选键；入队后由运行侧记", claimed.isEmpty())
         } finally {
             unmockkStatic(SystemClock::class)
         }
+    }
+
+    @Test
+    fun claimCandidateKey_memoryOnly_doesNotWriteDurableStore() = runTest {
+        val claimed = mutableListOf<String>()
+        val store = mockk<InboxTriageDataStore>(relaxed = true)
+        every { store.isAutoRunSuppressed() } returns false
+        val (c, _) = coordinator(claimed = claimed, store = store)
+        c.claimCandidateKey("a\u0001b")
+        assertEquals(listOf("a\u0001b"), claimed)
+        coVerify(exactly = 0) { store.setLastTriagedCandidateKey(any()) }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun unclaimIncomplete_clearsMemoryAndDirtyDurable_keepsAfterPersistMark() = runTest {
+        val claimed = mutableListOf<String>()
+        val unclaimed = mutableListOf<String>()
+        val store = mockk<InboxTriageDataStore>(relaxed = true)
+        every { store.isAutoRunSuppressed() } returns false
+        coEvery { store.getLastTriagedCandidateKey() } returns "a\u0001b"
+        val (c, _) = coordinator(claimed = claimed, unclaimed = unclaimed, store = store)
+        c.claimCandidateKey("a\u0001b")
+        c.unclaimIncomplete("a\u0001b")
+        assertEquals(listOf("a\u0001b"), unclaimed)
+        advanceTimeBy(1)
+        coVerify(exactly = 1) { store.setLastTriagedCandidateKey(null) }
+
+        unclaimed.clear()
+        c.claimCandidateKey("a\u0001b")
+        c.markCandidatePersisted("a\u0001b")
+        advanceTimeBy(1)
+        c.unclaimIncomplete("a\u0001b")
+        assertEquals(listOf("a\u0001b"), unclaimed)
+        // 已 markCandidatePersisted：不得再清 durable（仍只有上面那一次 dirty 回滚）
+        coVerify(exactly = 1) { store.setLastTriagedCandidateKey(null) }
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -129,7 +171,7 @@ class InboxTriageCoordinatorTest {
         mockkStatic(SystemClock::class)
         every { SystemClock.elapsedRealtime() } answers { 100_000L + testScheduler.currentTime }
         try {
-            val c = coordinator()
+            val c = coordinator().first
             assertTrue(c.bump(force = true))
             val acceptedBefore = logs.count { it.contains("bump accepted") }
             val job = launch { c.driveAutoRun(flowOf(newCandidates("a"))) }
@@ -146,7 +188,7 @@ class InboxTriageCoordinatorTest {
 
     @Test
     fun driveAutoRun_logsHoldGate() = runTest {
-        val c = coordinator()
+        val c = coordinator().first
         c.driveAutoRun(flowOf(newCandidates("a").copy(lastAutoBumpKey = "a")))
         assertTrue(logs.any { it.contains("autoRun hold: reason=already-enqueued") })
     }

@@ -96,40 +96,6 @@ class WafChallengeHostRegistryTest {
         assertTrue(WafHumanCaptchaHostStore.isMarked(ARS_OTHER_ARTICLE))
     }
 
-    @Test
-    fun knownWafHost_bypassesNetworkOnlyWhenHumanCaptchaKnown() {
-        assertTrue(
-            "人机已确认且无 token：skip 探测，直接弹窗",
-            ArticleWafUnlockPolicy.shouldBypassNetworkForKnownWafHost(
-                requiresBrowserResolution = true,
-                hasReusableWafToken = false,
-                humanCaptchaKnown = true,
-            ),
-        )
-        assertFalse(
-            "只有浏览器门控、没有人机标记：禁止 skip，否则弹窗消失",
-            ArticleWafUnlockPolicy.shouldBypassNetworkForKnownWafHost(
-                requiresBrowserResolution = true,
-                hasReusableWafToken = false,
-                humanCaptchaKnown = false,
-            ),
-        )
-        assertFalse(
-            ArticleWafUnlockPolicy.shouldBypassNetworkForKnownWafHost(
-                requiresBrowserResolution = true,
-                hasReusableWafToken = true,
-                humanCaptchaKnown = true,
-            ),
-        )
-        assertFalse(
-            ArticleWafUnlockPolicy.shouldBypassNetworkForKnownWafHost(
-                requiresBrowserResolution = false,
-                hasReusableWafToken = false,
-                humanCaptchaKnown = true,
-            ),
-        )
-    }
-
     private class FakePersistence(
         initial: Map<String, Long> = emptyMap(),
         initialHuman: Set<String> = emptySet(),

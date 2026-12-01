@@ -31,12 +31,15 @@ object ArticleWafUnlockPolicy {
      * 当前已显示正文的质量分（[ArticleContentQualityGate] 打分）达到这个值就算完整正文，
      * 不再为它动用浏览器通道（隐形 WebView、加载提示、失败 toast）；RSS 自带全文的源走这里。
      * 凑分方式不止一种：≥400 字、≥5 段再带一张图且命中标题的长摘要也能到 85 分，同样不再升级——已按产品确认接受。
+     *
+     * 升级判定**只认分数**，禁止再叠字数硬阈值或单独用 [ArticleContentQualityReport.rejectReason]
+     * 强行 escalate（rejectReason 是合并/落盘质量门用语，不是浏览器通道开关）。
      */
     const val CurrentFullBodyMinScore = 80
 
     fun shouldEscalateToBrowserChannel(currentBlocks: List<ArticleBlock>, title: String?): Boolean {
         val quality = ArticleContentQualityGate.evaluate(currentBlocks, title)
-        return quality.rejectReason != null || quality.score < CurrentFullBodyMinScore
+        return quality.score < CurrentFullBodyMinScore
     }
 
     enum class VisibleCaptchaDecision {
@@ -103,17 +106,6 @@ object ArticleWafUnlockPolicy {
         }?.value
         return sameHostRunning ?: exact
     }
-
-    /**
-     * 用户正文探测才允许 skip OkHttp：必须已经确认是人机验证。
-     * 旧登记表只有 WAF-gated、没有人机标记时返回 false，强制再打一次以分类 captcha / challenge。
-     * 有可复用 token 时禁止 skip，交给 Engine 带着 cookie 试。
-     */
-    fun shouldBypassNetworkForKnownWafHost(
-        requiresBrowserResolution: Boolean,
-        hasReusableWafToken: Boolean,
-        humanCaptchaKnown: Boolean,
-    ): Boolean = requiresBrowserResolution && !hasReusableWafToken && humanCaptchaKnown
 
     /**
      * 人机验证任务禁止先拿过期 token 走 OkHttp：那会 Failed toast 并把尚未升起的弹窗拆掉。
@@ -231,11 +223,15 @@ object ArticleWafUnlockPolicy {
         return WafChallengeDetector.isChallengeResponse(statusCode, wafActionHeader, rawBody)
     }
 
-    /** 人机验证弹窗还在时，DOM/token 落盘失败不得标 Failed，否则 toast 反爬并把弹窗拆掉。 */
+    /**
+     * 人机验证弹窗还在时，DOM/token 落盘失败不得标 Failed，否则 toast 反爬并把弹窗拆掉。
+     * 非 HTML / 诊断壳失败不得 keepVisible 空转。
+     */
     fun shouldKeepVisibleChallengeAfterPersistMiss(
         persistOk: Boolean,
         humanCaptchaKnown: Boolean,
-    ): Boolean = !persistOk && humanCaptchaKnown
+        nonHtmlOrDiagnosticFailure: Boolean = false,
+    ): Boolean = !persistOk && humanCaptchaKnown && !nonHtmlOrDiagnosticFailure
 
     fun isDeadlineExpired(
         nowUptimeMs: Long,
@@ -276,7 +272,89 @@ object ArticleWafUnlockPolicy {
     fun isBrowserResolvedArticleHtml(html: String?): Boolean {
         if (html.isNullOrBlank() || html.length < 2_000) return false
         if (isWafInterstitialDocument(html)) return false
+        if (isClientRenderDiagnosticShell(html)) return false
         return ArticleBodyContentSelectors.htmlContainsBodyMarker(html)
+    }
+
+    /**
+     * 资讯链接本身就是 PDF/音视频等非 HTML 资源：OkHttp 不得当网页正文抓取（禁止 body.string 吃二进制）。
+     * PDF 走应用内阅读面；其它非 HTML 仍可交浏览器通道 escalate。
+     */
+    fun isDirectNonHtmlArticleUrl(url: String): Boolean {
+        val path = url.lowercase().substringBefore('?').substringBefore('#')
+        return path.endsWith(".pdf") || path.endsWith(".mp4") || path.endsWith(".mp3") ||
+            path.endsWith(".png") || path.endsWith(".jpg") || path.endsWith(".jpeg") ||
+            path.endsWith(".gif") || path.endsWith(".webp") || path.endsWith(".zip") ||
+            path.endsWith(".doc") || path.endsWith(".docx") || path.endsWith(".xls") ||
+            path.endsWith(".xlsx") || path.endsWith(".ppt") || path.endsWith(".pptx")
+    }
+
+    /** 链接路径指向 PDF（忽略 query/fragment）。 */
+    fun isPdfArticleUrl(url: String): Boolean {
+        val path = url.lowercase().substringBefore('?').substringBefore('#')
+        return path.endsWith(".pdf")
+    }
+
+    /** Content-Type 标明非 HTML 文档时同 [isDirectNonHtmlArticleUrl]。 */
+    fun isNonHtmlContentType(contentType: String?): Boolean {
+        val mime = contentType?.lowercase()?.substringBefore(';')?.trim().orEmpty()
+        if (mime.isEmpty()) return false
+        if (mime == "text/html" || mime == "application/xhtml+xml" || mime.startsWith("text/")) return false
+        return mime == "application/pdf" || mime.startsWith("image/") || mime.startsWith("audio/") ||
+            mime.startsWith("video/") || mime == "application/octet-stream" ||
+            mime == "application/msword" || mime.startsWith("application/vnd.")
+    }
+
+    fun isPdfContentType(contentType: String?): Boolean {
+        val mime = contentType?.lowercase()?.substringBefore(';')?.trim().orEmpty()
+        return mime == "application/pdf"
+    }
+
+    /**
+     * 主框资源非 HTML（PDF 等）：禁止继续 DOM/`keepVisible` 空转。
+     * [mimeType] 优先；URL 后缀仅辅助。
+     */
+    fun shouldEndVisibleChallengeForNonHtml(
+        mimeType: String?,
+        mainResourceUrl: String?,
+    ): Boolean {
+        val mime = mimeType?.lowercase()?.substringBefore(';')?.trim().orEmpty()
+        if (mime == "text/html" || mime == "application/xhtml+xml" || mime.startsWith("text/")) return false
+        if (isNonHtmlContentType(mime)) return true
+        return isDirectNonHtmlArticleUrl(mainResourceUrl.orEmpty())
+    }
+
+    /**
+     * 浏览器渲染出的应用诊断壳（BootError / wasm 下载失败等）：不得当正文 ready，也不得成功落盘。
+     */
+    fun isClientRenderDiagnosticShell(html: String?): Boolean {
+        if (html.isNullOrBlank()) return false
+        val lower = html.lowercase()
+        // 硬标记：产品壳/内核错误页，即使外包营销正文也不得当文章落盘（unkernel BootError）。
+        val hardMarkers = listOf(
+            "booterror",
+            "boot error",
+            "unkernel-up.wasm",
+            "the kernel could not be downloaded",
+            "copy diagnostics",
+            "chunkloaderror",
+            "diagnostics stage",
+        )
+        if (hardMarkers.any { it in lower }) return true
+        val softMarkers = listOf(
+            "wasm.gz failed",
+            "failed to download",
+            "download failed",
+            "application error:",
+        )
+        if (softMarkers.none { it in lower }) return false
+        // 软标记：有可读正文结构时不当诊断壳（评论区偶发错误文案）
+        if (ArticleBodyContentSelectors.htmlContainsBodyMarker(html) &&
+            html.length >= 4_000
+        ) {
+            return false
+        }
+        return true
     }
 
     fun isArticleTextReady(textLength: Int, previousTextLength: Int): Boolean = when {
@@ -307,6 +385,10 @@ object ArticleWafUnlockPolicy {
         val leftChallengeDocument: Boolean = false,
         /** 本次 WebView 任务已轮询的时长，用于判断 Cloudflare Turnstile 是否静默通不过。 */
         val elapsedMs: Long = 0L,
+        val mainResourceMimeType: String? = null,
+        val mainResourceUrl: String? = null,
+        /** 用户打开的文章：Turnstile 不经静默宽限，尽快升可见弹窗，减少 1dp→弹窗重挂丢进度。 */
+        val userInitiated: Boolean = false,
     )
 
     data class PollRoundResult(
@@ -315,19 +397,43 @@ object ArticleWafUnlockPolicy {
         val requestVisible: Boolean,
         val nextPreviousTextLength: Int,
         val tokenImportedForComplete: Boolean,
+        /** 诊断壳 / 非 HTML：调用方须走失败路径，禁止当正文 persist。 */
+        val failAsClientRender: Boolean = false,
+        /** 非 HTML：结束可见 keepVisible 空转。 */
+        val endForNonHtml: Boolean = false,
     )
 
     suspend fun interpretPollRound(input: PollRoundInput): PollRoundResult {
+        if (shouldEndVisibleChallengeForNonHtml(input.mainResourceMimeType, input.mainResourceUrl)) {
+            return PollRoundResult(
+                complete = false,
+                htmlToDeliver = "",
+                requestVisible = false,
+                nextPreviousTextLength = input.textLength,
+                tokenImportedForComplete = false,
+                endForNonHtml = true,
+            )
+        }
+        if (isClientRenderDiagnosticShell(input.html) || isClientRenderDiagnosticShell(input.snippet)) {
+            return PollRoundResult(
+                complete = false,
+                htmlToDeliver = "",
+                requestVisible = false,
+                nextPreviousTextLength = input.textLength,
+                tokenImportedForComplete = false,
+                failAsClientRender = true,
+            )
+        }
         val stillCaptcha = if (input.leftChallengeDocument) {
             false
         } else {
+            val turnstile = WafChallengeDetector.looksLikeCloudflareTurnstile(input.snippet) &&
+                input.textLength < ArticleStableTextLength
+            val turnstilePastGrace = turnstile &&
+                (input.userInitiated || input.elapsedMs >= CloudflareAutoSolveGraceMs)
             WafChallengeDetector.looksLikeHumanCaptcha(input.snippet) ||
                 WafChallengeDetector.looksLikeHumanCaptcha(input.html) ||
-                (
-                    input.elapsedMs >= CloudflareAutoSolveGraceMs &&
-                        input.textLength < ArticleStableTextLength &&
-                        WafChallengeDetector.looksLikeCloudflareTurnstile(input.snippet)
-                    )
+                turnstilePastGrace
         }
         val requestVisible = stillCaptcha && !input.alreadyRequestedVisible
         if (stillCaptcha) {

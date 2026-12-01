@@ -298,6 +298,12 @@ class HomeFeedViewModel(
         { _inboxTriageUiState.value.running },
         { _inboxTriageUiState.value.lastAutoBumpKey },
         { key -> _inboxTriageUiState.update { it.copy(lastAutoBumpKey = key) } },
+        { key ->
+            _inboxTriageUiState.update {
+                if (it.lastAutoBumpKey == key) it.copy(lastAutoBumpKey = null) else it
+            }
+        },
+        ioDispatcher = ioDispatcher,
     )
 
     /** 首页 AI 分流：统一用 [inboxTriageTriggerGeneration] 触发；勿再与 Compose 本地 nonce 双轨。 */
@@ -341,6 +347,11 @@ class HomeFeedViewModel(
     internal fun isInboxTriageCapabilityEnabledNow(): Boolean = inboxTriage.isCapabilityEnabledNow()
 
     internal fun claimInboxTriageCandidateKey(key: String?) = inboxTriage.claimCandidateKey(key)
+
+    internal fun markInboxTriageCandidatePersisted(key: String?) = inboxTriage.markCandidatePersisted(key)
+
+    internal fun unclaimInboxTriageIncomplete(key: String? = _inboxTriageUiState.value.lastAutoBumpKey) =
+        inboxTriage.unclaimIncomplete(key)
 
     /** 生成前校验 API 额度并同步到设置页余额；不足或接口错误时设置 toast 并返回 false */
     internal suspend fun checkBalanceAndSync(): Boolean {

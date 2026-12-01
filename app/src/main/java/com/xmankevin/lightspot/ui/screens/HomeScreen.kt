@@ -9,7 +9,6 @@ import com.xmankevin.lightspot.ui.unified.startPositionWithoutObserving
 import com.xmankevin.lightspot.cli.cliHit
 import com.xmankevin.lightspot.ui.unified.DisplayText
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -761,17 +760,20 @@ fun HomeScreen(
                                         summary = summaryState.dailySummary,
                                         lastDailySummaryTopic = summaryState.lastDailySummaryTopic,
                                         summaryLoading = summaryState.summaryLoading,
+                                        summaryWaiting = summaryState.summaryWaiting,
                                         summaryLastFailed = summaryState.summaryLastFailed,
                                         summaryForDate = summaryState.summaryForDate,
                                         summaryGeneratedAt = summaryState.summaryGeneratedAt,
                                         weeklySummary = summaryState.weeklySummary,
                                         lastWeeklySummaryTopic = summaryState.lastWeeklySummaryTopic,
                                         weeklySummaryLoading = summaryState.weeklySummaryLoading,
+                                        weeklySummaryWaiting = summaryState.weeklySummaryWaiting,
                                         weeklySummaryLastFailed = summaryState.weeklySummaryLastFailed,
                                         weeklySummaryGeneratedAt = summaryState.weeklySummaryGeneratedAt,
                                         weeklySummaryDateLabel = summaryState.weeklySummaryDateLabel,
                                         favoriteSummary = summaryState.favoriteSummary,
                                         favoriteSummaryLoading = summaryState.favoriteSummaryLoading,
+                                        favoriteSummaryWaiting = summaryState.favoriteSummaryWaiting,
                                         favoriteSummaryLastFailed = summaryState.favoriteSummaryLastFailed,
                                         favoriteSummaryGeneratedAt = summaryState.favoriteSummaryGeneratedAt,
                                         summaryUsedOnDevice = summaryState.summaryUsedOnDevice,

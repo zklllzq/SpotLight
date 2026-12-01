@@ -16,5 +16,4 @@
     <!-- 亮色启动器底：同色相，饱和度只比 primary 低一档 -->
     <color name="ic_launcher_background">#FF2663EF</color>
     <!-- 系统启动层底色：须与 ColdStartBrandSplash 渐变起点一致，交接时看不出换层 -->
-    <color name="brand_splash_background">#FF2663EF</color>
-</resources>
+    <color name="brand_splash_background">#FF2663EF</color></resources>

@@ -49,6 +49,7 @@ internal class OnDeviceInterruptedTaskLedger(
         articleTitle: String?,
         articleLink: String?,
     ) {
+        InterruptedTaskPendingRemovalStore.clear(listOf(taskId))
         val store = store ?: return
         scope.launch(Dispatchers.IO) {
             runCatching {
@@ -99,21 +100,19 @@ internal class OnDeviceInterruptedTaskLedger(
 
     /** 完成 / 取消：立即移出「已中断」列表。 */
     fun remove(taskId: String) {
-        val store = store ?: return
-        scope.launch(Dispatchers.IO) {
-            runCatching { store.removeByTaskId(taskId) }.onFailure { e -> Log.e("OnDeviceTaskQueue", "removeByTaskId failed", e) }
-        }
+        removeAll(setOf(taskId))
     }
 
-    /** 取消全部：批量移除；空集合仅走一次异步 no-op。 */
+    /** 取消全部：批量移除。 */
     fun removeAll(taskIds: Set<String>) {
+        if (taskIds.isEmpty()) return
+        InterruptedTaskPendingRemovalStore.mark(taskIds)
         val store = store ?: return
         scope.launch(Dispatchers.IO) {
-            runCatching {
-                if (taskIds.isNotEmpty()) {
-                    store.removeByTaskIds(taskIds)
-                }
-            }.onFailure { e -> Log.e("OnDeviceTaskQueue", "removeByTaskIds failed", e) }
+            runCatching { store.removeByTaskIds(taskIds) }
+                .onFailure { e -> Log.e("OnDeviceTaskQueue", "removeByTaskIds failed", e) }
+            // 成功：落盘流已不含这些卡；失败：卡仍在，撤销乐观隐藏让它回到列表
+            InterruptedTaskPendingRemovalStore.clear(taskIds)
         }
     }
 }

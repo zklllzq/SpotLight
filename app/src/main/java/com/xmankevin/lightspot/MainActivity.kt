@@ -26,6 +26,7 @@ import com.xmankevin.lightspot.data.article.articleCovering
 import com.xmankevin.lightspot.data.article.homePaneArticle
 import com.xmankevin.lightspot.data.article.ownerTabOrHome
 import com.xmankevin.lightspot.ui.adaptive.computePortraitOverlayVisibility
+import com.xmankevin.lightspot.ui.business.syncArticlePdfScrollSessions
 import com.xmankevin.lightspot.ui.adaptive.PortraitOverlayArticle
 import com.xmankevin.lightspot.ui.screens.home.HomeNewsL2Route
 import com.xmankevin.lightspot.ui.adaptive.overlayArticleLinkOrNull
@@ -583,6 +584,13 @@ fun LightSpotApp(
             val podcastTabListState =
                 com.xmankevin.lightspot.ui.adaptive.rememberPodcastTabListScrollState(navVm.scrollStore)
 
+            val pdfArticleSurfaces = mapOf(
+                "home" to sessionState.article.homePaneArticle()?.link,
+                "podcast-overlay" to sessionState.article.selectedArticle?.link?.takeIf { sessionState.article.ownerTabOrHome() == ArticlePresentationTab.PODCAST },
+                "settings-stack" to settingsChildStack.overlayArticleLinkOrNull(),
+                "podcast-stack" to podcastChildStack.overlayArticleLinkOrNull(),
+            )
+            SideEffect { syncArticlePdfScrollSessions(pdfArticleSurfaces) }
             LaunchedEffect(sessionState.article.homePaneArticle()?.link) {
                 val link = sessionState.article.homePaneArticle()?.link
                 // 仅打开/换篇时回顶；关闭时 link 变 null 但退出动画仍组合正文，scrollToItem(0) 会先闪回顶再 Pop（设置/播客子栈同理）。

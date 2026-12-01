@@ -430,7 +430,8 @@ class FavoriteSummaryRunner(
         // 重试 2：按用户强制档完整 reload — 仅「最近一次仍是空壳」跳过；其它解析失败仍走。
         if (!skipExpensiveReload) {
         if (rt.engineAccess.engine.isLoaded()) {
-            llm.safeUnloadForRetry()
+            // 非空壳解析失败：驻留下也必须 forceUnload，禁止仅 resetSession
+            llm.safeUnloadForRetry(forceUnload = true)
         }
         try {
             if (llm.ensureEngineLoaded(
@@ -465,8 +466,19 @@ class FavoriteSummaryRunner(
         } finally { }
         } // !skipExpensiveReload
 
-        // 重试 3：仅 AUTO 或用户已强制 CPU 时允许 CPU 兜底；其它强制档不得偷偷改 backend
-        if (ForcedBackendStrictLoadPolicy.allowsCpuParseRetry(fl)) {
+        // 重试 3：AUTO/强制 CPU 允许 CPU 兜底；强制 Hexagon/OpenCL 仅当输出是 instruction-echo/空壳
+        // （占位符回声，同档必失败）才允许最后一次 CPU，避免「看似遵守强制档、实际永远失败」。
+        val unusableForcedOutput = isFavoriteInstructionEchoRaw(lastRawWhenParseFailed) ||
+            (cheapRetryRaw != null && isFavoriteInstructionEchoRaw(cheapRetryRaw)) ||
+            FavoriteEmptyShellRecoveryPolicy.isEmptyShell(lastRawWhenParseFailed)
+        val allowCpuParseRetry = ForcedBackendStrictLoadPolicy.allowsCpuParseRetry(fl) || unusableForcedOutput
+        if (allowCpuParseRetry) {
+            if (unusableForcedOutput && !ForcedBackendStrictLoadPolicy.allowsCpuParseRetry(fl)) {
+                Log.i(
+                    TAG,
+                    "generateFavoriteOneLineSummaryAndTags: allow CPU once for instruction-echo/empty-shell under forced tier=$fl",
+                )
+            }
             if (rt.engineAccess.engine.isLoaded()) {
                 llm.safeUnloadForRetry(forceUnload = true)
             }
@@ -495,7 +507,7 @@ class FavoriteSummaryRunner(
         } else {
             Log.i(
                 TAG,
-                "generateFavoriteOneLineSummaryAndTags: skip CPU parse retry because forced tier=$fl is not AUTO/CPU",
+                "generateFavoriteOneLineSummaryAndTags: skip CPU parse retry because forced tier=$fl is not AUTO/CPU and output is not instruction-echo/empty-shell",
             )
         }
         return if (prefilled != null) {

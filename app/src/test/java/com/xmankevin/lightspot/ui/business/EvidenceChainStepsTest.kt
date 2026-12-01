@@ -4,6 +4,8 @@ import com.xmankevin.lightspot.data.insight.anomaly.AnomalyAlert
 import com.xmankevin.lightspot.data.insight.anomaly.EvidenceChainMember
 import com.xmankevin.lightspot.data.insight.anomaly.evidenceChainNodes
 import com.xmankevin.lightspot.data.insight.anomaly.evidenceLinkKey
+import com.xmankevin.lightspot.data.insight.anomaly.evidenceTimeMillis
+import com.xmankevin.lightspot.data.insight.anomaly.formatEvidenceTimeLabel
 import com.xmankevin.lightspot.data.insight.anomaly.shownEvidenceNodes
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -153,5 +155,63 @@ class EvidenceChainStepsTest {
             evidenceLinkKey("https://www.Reuters.com/a/"),
             evidenceLinkKey("https://reuters.com/a?utm=1"),
         )
+    }
+
+    @Test
+    fun urlDateBeatsStaleTimelineLabelAndSortsNewestFirst() {
+        val nodes = evidenceChainNodes(
+            evidence = listOf(
+                AnomalyAlert.EvidenceSource(
+                    "old.com",
+                    "没有时间的来源",
+                    "https://old.com/plain",
+                    1,
+                ),
+            ),
+            timeline = listOf(
+                AnomalyAlert.TimelinePoint(
+                    dateOrRelTime = "2022年3月",
+                    summary = "URL 上是新年",
+                    sourceHost = "news.com",
+                    url = "https://news.com/2026/11/28/a",
+                ),
+                AnomalyAlert.TimelinePoint(
+                    dateOrRelTime = "昨天",
+                    summary = "相对时间",
+                    sourceHost = "b.com",
+                    url = "https://b.com/no-date",
+                ),
+            ),
+            nowMillis = noon,
+        )
+        assertEquals("2026-11-28", nodes.first { it.title == "URL 上是新年" }.whenLabel)
+        assertEquals(
+            listOf("URL 上是新年", "相对时间", "没有时间的来源"),
+            nodes.map { it.title },
+        )
+        assertTrue(nodes.last().sortMillis == null)
+    }
+
+    @Test
+    fun rfc822AndRelativeMixSortNewestFirst() {
+        val rfc = "Thu, 26 Nov 2026 18:38:49 +0800"
+        val rfcMs = evidenceTimeMillis(rfc, noon)
+        assertTrue(rfcMs != null && rfcMs!! > 0L)
+        val nodes = evidenceChainNodes(
+            evidence = emptyList(),
+            timeline = listOf(
+                AnomalyAlert.TimelinePoint("3小时前", "三小时前", "a.org", "https://a.org/1"),
+                AnomalyAlert.TimelinePoint(rfc, "RFC 稿", "tmtpost.com", "https://tmtpost.com/1"),
+            ),
+            nowMillis = noon,
+        )
+        assertEquals(listOf("RFC 稿", "三小时前"), nodes.map { it.title })
+    }
+
+    @Test
+    fun formatEvidenceTimeLabelDoesNotMangleRelative() {
+        val label = formatEvidenceTimeLabel("3小时前", noon)
+        assertTrue(label.isNotBlank())
+        assertFalse(label.contains("小时前"))
     }
 }

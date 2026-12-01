@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- PDF 阅读器自带页码：显示/收起时会给文字画笔重设透明度，靠颜色透明藏不住；字号归零后不再画字。
+     页码改由页面浮层的统一胶囊显示。 -->
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <dimen name="page_indicator_text_size" tools:ignore="PrivateResource" tools:override="true">0dp</dimen>
+</resources>

@@ -57,4 +57,14 @@ object InboxTriageResumeGate {
         }
         requests.tryEmit(reason)
     }
+
+    private val userStopRequested = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    /**
+     * 用户点停止（刷新胶囊 / 推理列表）：本轮分流收尾时据此只在本进程钉住这批候选；
+     * 其它原因的取消不标，收尾时撤销认领。
+     */
+    fun markUserStop() = userStopRequested.set(true)
+
+    fun consumeUserStop(): Boolean = userStopRequested.getAndSet(false)
 }

@@ -501,6 +501,7 @@ object ArticleContentAutoCache {
                         }
                         ArticleHtmlFetchOutcome.Failed -> Unit
                         is ArticleHtmlFetchOutcome.BrowserOnly -> Unit
+                        is ArticleHtmlFetchOutcome.FileResource -> Unit
                         is ArticleHtmlFetchOutcome.Success -> {
                             // 与打开文章同一入口：`<base>` 基址、空壳页只认壳内现成正文；要浏览器渲染的留给打开文章时处理。
                             val fetched = rt.articleContentEngine.normalizeFetchedPage(link, htmlOutcome)

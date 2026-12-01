@@ -16,7 +16,6 @@ import com.xmankevin.lightspot.data.llm.OnDeviceTaskQueue
 import com.xmankevin.lightspot.data.llm.ForegroundTaskExecutor
 import com.xmankevin.lightspot.data.llm.engine.OnDeviceEmbedding
 import com.xmankevin.lightspot.data.llm.prevec.VectorStore
-import com.xmankevin.lightspot.data.remote.CloudModelResolver
 import com.xmankevin.lightspot.data.prefs.InboxTriageHomeSnapshot
 import com.xmankevin.lightspot.util.time.formatDailyDatePickerLabel
 import com.xmankevin.lightspot.util.display.DisplayTextKind
@@ -75,6 +74,7 @@ class SummaryCoordinator(
             if (!runningOrQueuedTypes.contains("每日简报")) next = next.copy(summaryLoading = false)
             if (!runningOrQueuedTypes.contains("7 天档案")) next = next.copy(weeklySummaryLoading = false)
             if (!runningOrQueuedTypes.contains("收藏摘要")) next = next.copy(favoriteSummaryLoading = false)
+            next = next.clearWaitingWhenIdle()
             if (next == cur) cur else next
         }
     }
@@ -88,9 +88,18 @@ class SummaryCoordinator(
     /** 字段相等则不 copy，避免冷启动/缓存回填把首页摘要卡再重组一帧。 */
     private fun emitSummary(transform: (SummaryState) -> SummaryState) {
         _summary.update { cur ->
-            val next = transform(cur)
+            val next = transform(cur).clearWaitingWhenIdle()
             if (next == cur) cur else next
         }
+    }
+
+    /** 入队并按队列是否有前序任务标 waiting；云端余额不足时取消任务并返回 null。 */
+    private suspend fun beginSelectionTask(kind: MultiSummaryKind, useOnDevice: Boolean): String? {
+        val begin = selectionTask.begin(kind.taskType, useOnDevice)
+        emitSummary { it.withWaiting(kind, begin.waitingBehindOtherTasks) }
+        if (useOnDevice || checkBalanceAndSync()) return begin.taskId
+        selectionTask.cancel(begin.taskId)
+        return null
     }
     var favoriteSummaryGenerationJob: Job? = null
     private val yesterdayCheckInProgress = AtomicBoolean(false)
@@ -132,6 +141,7 @@ class SummaryCoordinator(
         try {
             Log.d("LightSpot/Yesterday", "checkAndGenerateYesterdaySummary: called")
             if (llmTaskRouter.isCapabilityDisabled(AiCapability.MULTI_SUMMARY)) {
+                Log.i("LightSpot/Yesterday", "checkAndGenerateYesterdaySummary: skip, MULTI_SUMMARY disabled")
                 return
             }
             withContext(Dispatchers.IO) {
@@ -347,14 +357,12 @@ class SummaryCoordinator(
             return
         }
         emitSummary { it.copy(weeklySummaryLoading = true) }
-        val selectionTaskId = selectionTask.begin("7 天档案", useOnDevice)
-        if (!useOnDevice && !checkBalanceAndSync()) {
-            selectionTask.cancel(selectionTaskId)
+        val selectionTaskId = beginSelectionTask(MultiSummaryKind.WEEKLY, useOnDevice) ?: run {
             emitSummary { it.copy(weeklySummaryLoading = false) }
             return
         }
         try {
-            selectionTask.runMultiSummaryForegroundTask(selectionTaskId) {
+            selectionTask.runMultiSummaryForegroundTask(selectionTaskId, { emitSummary { it.withWaiting(MultiSummaryKind.WEEKLY, false) } }) {
         val triageSnapshot = loadTriageSnapshot()
         val items = try {
             selectionTask.runEmbeddingSourceSelection(selectionTaskId, keywords, useOnDevice) { stageRecorder ->
@@ -453,14 +461,12 @@ class SummaryCoordinator(
         }
         emitSummary { it.copy(favoriteSummaryLoading = true) }
         val themeTags = aggregatedFavoriteTags()
-        val selectionTaskId = selectionTask.begin("收藏摘要", useOnDevice)
-        if (!useOnDevice && !checkBalanceAndSync()) {
-            selectionTask.cancel(selectionTaskId)
+        val selectionTaskId = beginSelectionTask(MultiSummaryKind.FAVORITE, useOnDevice) ?: run {
             emitSummary { it.copy(favoriteSummaryLoading = false) }
             return
         }
         try {
-            selectionTask.runMultiSummaryForegroundTask(selectionTaskId) {
+            selectionTask.runMultiSummaryForegroundTask(selectionTaskId, { emitSummary { it.withWaiting(MultiSummaryKind.FAVORITE, false) } }) {
         val items = try {
             selectionTask.runEmbeddingSourceSelection(selectionTaskId, keywords, useOnDevice) { stageRecorder ->
                 sourceItems.resolveFavoriteSourceItems(keywords, themeTags, stageRecorder)
@@ -549,14 +555,12 @@ class SummaryCoordinator(
             return
         }
         emitSummary { it.copy(summaryLoading = true, summaryForDate = dateYmd) }
-        val selectionTaskId = selectionTask.begin("每日简报", useOnDevice)
-        if (!useOnDevice && !checkBalanceAndSync()) {
-            selectionTask.cancel(selectionTaskId)
+        val selectionTaskId = beginSelectionTask(MultiSummaryKind.DAILY, useOnDevice) ?: run {
             emitSummary { it.copy(summaryLoading = false) }
             return
         }
         try {
-            selectionTask.runMultiSummaryForegroundTask(selectionTaskId) {
+            selectionTask.runMultiSummaryForegroundTask(selectionTaskId, { emitSummary { it.withWaiting(MultiSummaryKind.DAILY, false) } }) {
         val triageSnapshot = loadTriageSnapshot()
         val items = try {
             selectionTask.runEmbeddingSourceSelection(selectionTaskId, keywords, useOnDevice) { stageRecorder ->

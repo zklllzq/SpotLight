@@ -120,6 +120,7 @@ internal suspend fun stopInboxTriageBatchForCapabilityDisabled() {
  */
 internal suspend fun cancelInboxTriageForegroundWork(taskId: String) {
     Log.w("LightSpot/TriageParseDiag", "cancelInboxTriage: taskId=$taskId")
+    InboxTriageResumeGate.markUserStop()
     ForegroundWorkRunPendingStore.clearPending(ForegroundWorkSlot.HomeInboxTriage)
     val rt = runtime
     runCatching { rt?.inboxTriageDataStore?.setRunPending(false) }

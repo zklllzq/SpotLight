@@ -11,7 +11,6 @@ import com.xmankevin.lightspot.data.prefs.ArticleBlockCacheEntry
 import com.xmankevin.lightspot.data.prefs.FeedCacheItemsPersistence
 import com.xmankevin.lightspot.data.article.ArticleHtmlFetchOutcome
 import com.xmankevin.lightspot.data.source.FeedRepository
-import com.xmankevin.lightspot.data.network.WafTokenCookieStore
 import com.xmankevin.lightspot.data.article.WebScraper
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -53,9 +52,14 @@ class ArticleContentEngine(
         val humanCaptcha: Boolean = false,
         val interstitialHtml: String? = null,
         val needsBrowserRender: Boolean = false,
+        /** 链接是文件：进文件正文面，不入浏览器通道。 */
+        val fileKind: ArticleFileKind? = null,
     )
 
     private val networkFetchMutexByLink = ConcurrentHashMap<String, Mutex>()
+
+    /** 打开文章时会话预加载与页面补全文前后脚各抓一次；排在后面的直接用前一次的确定结果。 */
+    private val recentNetworkAttempts = RecentNetworkAttemptCache<NetworkFetchAttempt>(RECENT_NETWORK_ATTEMPT_REUSE_MS)
 
     private sealed class NetworkFetchAttempt {
         data class Ready(val result: NetworkFullTextResult) : NetworkFetchAttempt()
@@ -66,6 +70,8 @@ class ArticleContentEngine(
         ) : NetworkFetchAttempt()
         /** 客户端渲染空壳（壳里没有可用的现成正文），或 OkHttp 被拒但真浏览器可能放行。 */
         data object NeedsBrowserRender : NetworkFetchAttempt()
+        /** 文件而非网页：禁止 WebView tip→失败。 */
+        data class FileResource(val kind: ArticleFileKind) : NetworkFetchAttempt()
         data object Failed : NetworkFetchAttempt()
     }
 
@@ -78,47 +84,49 @@ class ArticleContentEngine(
 
     private suspend fun fetchFullTextFromNetworkAttempt(link: String): NetworkFetchAttempt =
         networkFetchMutexByLink.getOrPut(link) { Mutex() }.withLock {
-            withContext(Dispatchers.IO) {
-                // 同站近期已被 challenge 拦截：跳过必然 202 的 OkHttp 往返，直接交浏览器通道。
-                val hasReusableWafToken = WafTokenCookieStore.cookieHeaderFor(link) != null
-                val humanCaptchaKnown = WafHumanCaptchaHostStore.isMarked(link)
-                if (
-                    ArticleWafUnlockPolicy.shouldBypassNetworkForKnownWafHost(
-                        requiresBrowserResolution = WafChallengeHostRegistry.requiresBrowserResolution(link),
-                        hasReusableWafToken = hasReusableWafToken,
-                        humanCaptchaKnown = humanCaptchaKnown,
+            recentNetworkAttempts.get(link)?.let { reused ->
+                Log.i(TAG, "fetchFullTextFromNetwork: reuse recent ${reused::class.simpleName} link=$link")
+                return@withLock reused
+            }
+            fetchFullTextFromNetworkUncached(link).also { attempt ->
+                // 拦截 / 要浏览器渲染 / 失败不复用：解锁或换通道后的重试必须重新联网。
+                if (attempt is NetworkFetchAttempt.Ready || attempt is NetworkFetchAttempt.FileResource) {
+                    recentNetworkAttempts.put(link, attempt)
+                }
+            }
+        }
+
+    private suspend fun fetchFullTextFromNetworkUncached(link: String): NetworkFetchAttempt =
+        withContext(Dispatchers.IO) {
+            // 用户打开路径禁止 skip OkHttp：必须再打一次才能拿到人机插页 HTML。
+            // 自动缓存对已知人机 host 在上游就禁入队，不会走到这里。
+            // 有可复用 token 时仍走 OkHttp（带 cookie）；无人机插页的「空弹窗」是此前 skip 的根因。
+            when (val htmlOutcome = WebScraper.fetchArticleHtmlOutcome(link)) {
+                is ArticleHtmlFetchOutcome.WafBlocked -> {
+                    Log.w(
+                        TAG,
+                        "fetchFullTextFromNetwork: WAF blocked link=$link ${htmlOutcome.detail}",
                     )
-                ) {
-                    Log.i(TAG, "fetchFullTextFromNetwork: skip OkHttp known captcha link=$link")
-                    ArticleWafObservability.recordRegistryBypass(link)
-                    return@withContext NetworkFetchAttempt.WafBlocked(
-                        detail = "host-gated-captcha",
-                        humanCaptcha = true,
+                    WafChallengeHostRegistry.markBrowserResolutionRequired(link)
+                    NetworkFetchAttempt.WafBlocked(
+                        detail = htmlOutcome.detail,
+                        humanCaptcha = htmlOutcome.humanCaptcha,
+                        interstitialHtml = htmlOutcome.interstitialHtml,
                     )
                 }
-                when (val htmlOutcome = WebScraper.fetchArticleHtmlOutcome(link)) {
-                    is ArticleHtmlFetchOutcome.WafBlocked -> {
-                        Log.w(
-                            TAG,
-                            "fetchFullTextFromNetwork: WAF blocked link=$link ${htmlOutcome.detail}",
-                        )
-                        WafChallengeHostRegistry.markBrowserResolutionRequired(link)
-                        NetworkFetchAttempt.WafBlocked(
-                            detail = htmlOutcome.detail,
-                            humanCaptcha = htmlOutcome.humanCaptcha,
-                            interstitialHtml = htmlOutcome.interstitialHtml,
-                        )
-                    }
-                    is ArticleHtmlFetchOutcome.BrowserOnly -> {
-                        Log.i(TAG, "fetchFullTextFromNetwork: http=${htmlOutcome.httpStatus} browser only link=$link")
-                        NetworkFetchAttempt.NeedsBrowserRender
-                    }
-                    ArticleHtmlFetchOutcome.Failed -> NetworkFetchAttempt.Failed
-                    is ArticleHtmlFetchOutcome.Success ->
-                        normalizeFetchedPage(link, htmlOutcome)
-                            ?.let { NetworkFetchAttempt.Ready(it) }
-                            ?: NetworkFetchAttempt.NeedsBrowserRender
+                is ArticleHtmlFetchOutcome.BrowserOnly -> {
+                    Log.i(TAG, "fetchFullTextFromNetwork: http=${htmlOutcome.httpStatus} browser only link=$link")
+                    NetworkFetchAttempt.NeedsBrowserRender
                 }
+                is ArticleHtmlFetchOutcome.FileResource -> {
+                    Log.i(TAG, "fetchFullTextFromNetwork: file ${htmlOutcome.kind} link=$link")
+                    NetworkFetchAttempt.FileResource(htmlOutcome.kind)
+                }
+                ArticleHtmlFetchOutcome.Failed -> NetworkFetchAttempt.Failed
+                is ArticleHtmlFetchOutcome.Success ->
+                    normalizeFetchedPage(link, htmlOutcome)
+                        ?.let { NetworkFetchAttempt.Ready(it) }
+                        ?: NetworkFetchAttempt.NeedsBrowserRender
             }
         }
 
@@ -222,6 +230,7 @@ class ArticleContentEngine(
             )
             NetworkFetchAttempt.Failed -> FullTextFetchAttempt(outcome = null)
             NetworkFetchAttempt.NeedsBrowserRender -> FullTextFetchAttempt(outcome = null, needsBrowserRender = true)
+            is NetworkFetchAttempt.FileResource -> FullTextFetchAttempt(outcome = null, fileKind = network.kind)
             is NetworkFetchAttempt.Ready -> {
                 // 原页规范化零块也要进合并判定：那正是 Readability 兜底的场景。
                 val outcome = mergeAndPersistFullText(link, title, currentBlocks, network.result)
@@ -248,6 +257,7 @@ class ArticleContentEngine(
             )
             NetworkFetchAttempt.Failed -> FullTextFetchAttempt(outcome = null)
             NetworkFetchAttempt.NeedsBrowserRender -> FullTextFetchAttempt(outcome = null, needsBrowserRender = true)
+            is NetworkFetchAttempt.FileResource -> FullTextFetchAttempt(outcome = null, fileKind = network.kind)
             is NetworkFetchAttempt.Ready -> {
                 // 原页规范化零块也要进合并判定：那正是 Readability 兜底的场景。
                 val outcome = mergeAndPersistFullText(link, title, currentBlocks, network.result)
@@ -268,9 +278,16 @@ class ArticleContentEngine(
         currentBlocks: List<ArticleBlock>,
         html: String,
     ): FullTextMergeOutcome? = com.xmankevin.lightspot.util.perf.PerfTrace.ioSection("ArticleContentEngine.mergeAndPersistBrowserResolvedFullText") {
-        if (html.isBlank() || ArticleWafUnlockPolicy.isWafInterstitialDocument(html)) {
-            Log.w(TAG, "browserResolvedFullText: rejected challenge/blank html link=$link len=${html.length}")
-            ArticleWafObservability.recordBrowserDomInadequate(link, reason = "challenge_blank")
+        if (html.isBlank() ||
+            ArticleWafUnlockPolicy.isWafInterstitialDocument(html) ||
+            ArticleWafUnlockPolicy.isClientRenderDiagnosticShell(html)
+        ) {
+            val reason = when {
+                html.isBlank() || ArticleWafUnlockPolicy.isWafInterstitialDocument(html) -> "challenge_blank"
+                else -> "diagnostic_shell"
+            }
+            Log.w(TAG, "browserResolvedFullText: rejected $reason html link=$link len=${html.length}")
+            ArticleWafObservability.recordBrowserDomInadequate(link, reason = reason)
             return@ioSection null
         }
         val resolved = normalizeHtml(link, html)
@@ -355,6 +372,30 @@ class ArticleContentEngine(
 
     companion object {
         private const val TAG = "ArticleContentEngine"
+        private const val RECENT_NETWORK_ATTEMPT_REUSE_MS = 5_000L
+    }
+}
+
+/** 按链接留最近一次结果，超过 [windowMs] 即作废；写入时顺手清掉过期项，避免整页正文常驻内存。 */
+internal class RecentNetworkAttemptCache<T : Any>(
+    private val windowMs: Long,
+    private val nowMs: () -> Long = { System.nanoTime() / 1_000_000L },
+) {
+    private class Entry<T>(val value: T, val atMs: Long)
+
+    private val entries = ConcurrentHashMap<String, Entry<T>>()
+
+    fun get(link: String): T? {
+        val entry = entries[link] ?: return null
+        if (nowMs() - entry.atMs <= windowMs) return entry.value
+        entries.remove(link, entry)
+        return null
+    }
+
+    fun put(link: String, value: T) {
+        val now = nowMs()
+        entries.entries.removeIf { now - it.value.atMs > windowMs }
+        entries[link] = Entry(value, now)
     }
 }
 

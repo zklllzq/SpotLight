@@ -36,11 +36,21 @@ internal fun repairFavoriteFullwidthFieldSplit(raw: String): String {
     return out.toString()
 }
 
+/**
+ * 摘要未正确闭合时，模型常把下一字段写成转义形态：`。\",\"标签\":[…]`。
+ * 严格解析与 salvage 都会把标签尾巴吞进摘要。先把字段边界还原成正常 `","标签":`
+ * （含摘要闭合引号 + 逗号 + 下一字段 key，缺闭合引号会把逗号留在摘要里）。
+ */
+internal fun repairEscapedFavoriteFieldBoundary(raw: String): String =
+    raw.replace(Regex("""\\",\\"(标签|tags|关键词)\\"\s*:"""), """","$1":""")
+
 internal fun sanitizeFavoriteJsonCandidate(jsonStr: String): String =
-    // 先修引号再修结构符：结构符扫描依赖正确的字符串边界，顺序不可颠倒。
+    // 先修字段边界与引号再修结构符：结构符扫描依赖正确的字符串边界，顺序不可颠倒。
     repairJsonStructuralSymbols(
         repairUnescapedQuotesInJsonStrings(
-            jsonStr.replace(Regex(",\\s*]"), "]").replace(Regex(",\\s*\\}"), "}"),
+            repairEscapedFavoriteFieldBoundary(jsonStr)
+                .replace(Regex(",\\s*]"), "]")
+                .replace(Regex(",\\s*\\}"), "}"),
         ),
     )
 
@@ -110,9 +120,25 @@ internal const val QUERY_EXPANSION_TIMEOUT_MS = 30_000L
  * OpenCL 等路径下模型常吐空壳 JSON 或拒答（「未收到待分析文章」）。
  * 此类输出再同会话/同档 full reload 收益极低，且二次 ~4s load 会卡返回手势。
  */
+/**
+ * Hexagon 等端侧偶发只回 prompt 占位（`{摘要描述}` / 指令原文），不是文章 JSON。
+ * 与空壳同类：同档再跑收益极低；调用方可用作 CPU 最后兜底条件。
+ */
+internal fun isFavoriteInstructionEchoRaw(raw: String): Boolean {
+    val t = raw.trim()
+    if (t.isEmpty()) return false
+    if (t.contains("摘要描述") || t.contains("简短标签短语")) return true
+    if (t.contains("{摘要，标签}")) return true
+    if (t.contains("提取核心事实") && (t.contains("按重要性排序") || t.contains("已为您生成符合要求"))) {
+        return true
+    }
+    return false
+}
+
 internal fun isFavoriteEmptyShellOrRefusalRaw(raw: String): Boolean {
     val t = raw.trim()
     if (t.isEmpty()) return true
+    if (isFavoriteInstructionEchoRaw(t)) return true
     if (t.contains("未收到待分析") || t.contains("未收到有效输入") || t.contains("缺少具体的正文")) {
         return true
     }
@@ -182,18 +208,46 @@ internal fun extractFavoriteTagsFromJson(obj: JsonObject): List<String> {
  * 那比失败更糟，用户会看到缺胳膊少腿的摘要却毫不知情。故要求摘要非空，且标签须整组通过
  * [looksLikeFavoriteTag] 校验。
  */
-internal fun salvageFavoriteResultFromRaw(raw: String): Pair<String, List<String>>? {
-    val summary = FAVORITE_SUMMARY_KEYS.firstNotNullOfOrNull { key ->
-        Regex(""""$key"\s*:\s*"((?:[^"\\]|\\.)*)"""").find(raw)?.groupValues?.get(1)
-    }?.replace("\\\"", "\"")?.trim()?.takeIf { it.isNotBlank() } ?: return null
+/**
+ * salvage 解出的摘要若仍含下一字段残片（`","标签":[…]`），在字段边界截断。
+ * 宁可截干净，也不能把 JSON 尾巴当用户可见摘要。
+ */
+internal fun clipSalvagedFavoriteSummary(summary: String): String {
+    var s = summary
+    val cutMarkers = listOf(
+        "\",\"标签\"",
+        "\",\"tags\"",
+        "\",\"关键词\"",
+        ",\"标签\":",
+        ",\"tags\":",
+        ",\"关键词\":",
+    )
+    for (m in cutMarkers) {
+        val i = s.indexOf(m)
+        if (i >= 0) s = s.substring(0, i)
+    }
+    return s.trim()
+}
 
+internal fun salvageFavoriteResultFromRaw(raw: String): Pair<String, List<String>>? {
+    // 先还原 。\",\"标签\": 一类边界，再捞字段，避免摘要吞进标签段。
+    val source = repairEscapedFavoriteFieldBoundary(raw)
+    val summary = FAVORITE_SUMMARY_KEYS.firstNotNullOfOrNull { key ->
+        Regex(""""$key"\s*:\s*"((?:[^"\\]|\\.)*)"""").find(source)?.groupValues?.get(1)
+    }?.replace("\\\"", "\"")
+        ?.let { clipSalvagedFavoriteSummary(it) }
+        ?.takeIf { it.isNotBlank() }
+        ?: return null
+
+    // 端侧常写成 \"标签\":[...]（摘要未闭合）；\\? 兼容 key 两侧可选反斜杠。
     val keyedTags = FAVORITE_TAGS_KEYS.firstNotNullOfOrNull { key ->
-        Regex(""""$key"\s*:\s*\[([^\[\]]*)]""").find(raw)?.groupValues?.get(1)
+        // \"标签\" 形态：反斜杠在两侧引号之前。正则 \\? = 可选反斜杠（勿写成 \?）。
+        Regex("""\\?"$key\\?"\s*:\s*\[([^\[\]]*)]""").find(source)?.groupValues?.get(1)
     }?.let { parseQuotedItems(it) }
     if (!keyedTags.isNullOrEmpty()) return summary to keyedTags.take(10)
 
     // 无 key 的裸数组：只取摘要之后的部分，避免摘要正文里的方括号被误读成标签
-    val afterSummary = raw.substringAfter(summary, "")
+    val afterSummary = source.substringAfter(summary, "")
     val bareItems = Regex("""\[([^\[\]]*)]""").find(afterSummary)
         ?.groupValues?.get(1)
         ?.let { parseQuotedItems(it) }
@@ -281,14 +335,14 @@ internal fun mergeAdjacentFavoriteJsonObjects(raw: String): String? {
  */
 internal fun salvageFavoriteTagsOnlyFromRaw(raw: String): List<String> {
     val body = FAVORITE_TAGS_KEYS.firstNotNullOfOrNull { key ->
-        Regex(""""$key"\s*:\s*\[([^\[\]]*)]""").find(raw)?.groupValues?.get(1)
+        Regex("""\\?"$key\\?"\s*:\s*\[([^\[\]]*)]""").find(raw)?.groupValues?.get(1)
     } ?: return emptyList()
     return parseQuotedItems(body).take(10)
 }
 
-/** 从数组内容里取出引号包裹的项；端侧模型单双引号混用，两种都接受。 */
+/** 从数组内容里取出引号包裹的项；端侧单双引号混用，且常写成 \"项\"。 */
 private fun parseQuotedItems(arrayBody: String): List<String> =
-    Regex("""["']([^"']+)["']""")
+    Regex("""\\?["']([^"'\\]+)\\?["']""")
         .findAll(arrayBody)
         .map { it.groupValues[1].trim() }
         .filter { it.isNotBlank() }

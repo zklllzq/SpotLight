@@ -8,6 +8,7 @@ import com.xmankevin.lightspot.data.llm.orchestration.HomeForegroundPipeline.Tri
 import com.xmankevin.lightspot.data.llm.LlmTaskRouter
 import com.xmankevin.lightspot.data.prefs.AiCapability
 import com.xmankevin.lightspot.data.prefs.InboxTriageDataStore
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -24,7 +25,9 @@ import kotlinx.coroutines.launch
  * 首页 AI 分流触发：bump 冷却、自动分流计划、候选 key、能力开关。
  * UI 状态留在 Home；本协调器只读快照回调与输入流，禁止依赖 `ui.*`。
  *
- * - 候选 key 只在任务真入队后由运行侧 [claimCandidateKey] 记下；bump 不记，避免「触发了但没入队」把这批永久当成已分流。
+ * - 入队记忆轨 [claimCandidateKey]：只写内存 lastAutoBumpKey，禁止 DataStore。
+ * - 持久完成轨：成功落盘后由 [markCandidatePersisted] 写 DataStore；取消走 [unclaimIncomplete]。
+ * - bump 不记 key，避免「触发了但没入队」把这批永久当成已分流。
  * - 自动分流由 [driveAutoRun] 按输入出计划；按时间被拒（防抖 / 冷却）到点补发，每道闸都留日志。
  */
 class InboxTriageCoordinator(
@@ -36,12 +39,15 @@ class InboxTriageCoordinator(
     private val triageRunning: () -> Boolean,
     private val lastAutoBumpKey: () -> String?,
     private val onClaimCandidateKey: (String) -> Unit,
+    private val onUnclaimCandidateKey: (String) -> Unit = {},
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
     private val _triggerGeneration = MutableStateFlow(0L)
     val triggerGeneration: StateFlow<Long> = _triggerGeneration.asStateFlow()
 
     private var lastBumpElapsedMs = 0L
     private var lastAutoRunFinishedElapsedMs = 0L
+    private val persistedCandidateKeys = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
 
     fun markAutoRunFinished() {
         lastAutoRunFinishedElapsedMs = SystemClock.elapsedRealtime()
@@ -175,8 +181,38 @@ class InboxTriageCoordinator(
     fun claimCandidateKey(key: String?) {
         if (key.isNullOrEmpty()) return
         onClaimCandidateKey(key)
-        scope.launch(Dispatchers.IO + exceptionHandler) {
+        logGate("claim memory: ${keyLabel(key)}")
+    }
+
+    /**
+     * 分流结果已成功落盘：写入持久完成轨，并记下本进程已完成证据（取消时不得回滚 DataStore）。
+     */
+    fun markCandidatePersisted(key: String?) {
+        if (key.isNullOrEmpty()) return
+        persistedCandidateKeys.add(key)
+        scope.launch(ioDispatcher + exceptionHandler) {
             inboxTriageDataStore.setLastTriagedCandidateKey(key)
+            logGate("durable persist: ${keyLabel(key)}")
+        }
+    }
+
+    /**
+     * 取消/未完成：回滚入队记忆轨；若 DataStore 完成 key 等于该 key 且无成功落盘证据（脏数据）则一并回滚。
+     */
+    fun unclaimIncomplete(key: String?) {
+        if (key.isNullOrEmpty()) return
+        onUnclaimCandidateKey(key)
+        logGate("unclaim memory: ${keyLabel(key)}")
+        if (persistedCandidateKeys.contains(key)) {
+            logGate("unclaim skip durable: already-persisted ${keyLabel(key)}")
+            return
+        }
+        scope.launch(ioDispatcher + exceptionHandler) {
+            val durable = inboxTriageDataStore.getLastTriagedCandidateKey()
+            if (durable == key) {
+                inboxTriageDataStore.setLastTriagedCandidateKey(null)
+                logGate("unclaim durable dirty: ${keyLabel(key)}")
+            }
         }
     }
 

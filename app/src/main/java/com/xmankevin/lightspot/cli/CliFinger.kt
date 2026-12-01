@@ -21,6 +21,8 @@ object CliFinger {
     const val LongPressHoldMs = 520L
     const val MoveFrameMs = 16L
     const val SwipeSteps = 8
+    /** 让只在滚动时出现的滑块露出来：正文高度的这一比例向上短滑。 */
+    private const val RevealSwipeFraction = 0.1f
     /** 松手后等到按压光晕回弹完，下一指才按下。短于这个会叠在上一次形变上。 */
     const val MinSettleMs = UnifiedInteractiveChromeGlowReleaseMs.toLong()
     const val MissingHit = "缺少真实内容"
@@ -204,6 +206,42 @@ object CliFinger {
         val moves = CliHumanPointer.movePath(startX, y, endX, y, SwipeSteps, CliHumanPointer.salt(id), fling = false)
         Log.i(TAG, "swipeSlider id=$id fraction=$fraction start=$startX end=$endX y=$y")
         injectSamples(view, CliHumanPointer.downSample(startX, y), moves, holdMs = PressHoldMs)
+        Thread.sleep(settleMs.coerceAtLeast(MinSettleMs))
+        return null
+    }
+
+    /**
+     * 竖向快速定位：滑块只在滚动时出现，没露出来就先在 [revealId] 上短滑一下；
+     * 再按住滑块中心拖到轨道 [trackId] 上 [fraction] 处（滑块中心可达范围按轨道高减滑块高换算）。
+     */
+    fun dragAlongTrack(
+        handleId: String,
+        trackId: String,
+        fraction: Float,
+        revealId: String?,
+        settleMs: Long = CliSettingsArrive.stepMs(),
+    ): String? {
+        checkOffMain()
+        waitUntilInteractive()
+        val view = CliHost.windowView ?: return Unwired
+        if (!isOnScreen(handleId) && revealId != null) {
+            val reveal = waitForOnScreen(revealId) ?: return "$MissingHit:$revealId"
+            val x = reveal.centerX()
+            val y = (reveal.top + reveal.bottom) / 2f
+            val endY = y - (reveal.bottom - reveal.top) * RevealSwipeFraction
+            val moves = CliHumanPointer.movePath(x, y, x, endY, SwipeSteps, CliHumanPointer.salt(revealId), fling = false)
+            injectSamples(view, CliHumanPointer.downSample(x, y), moves, holdMs = 0L)
+        }
+        val handle = waitForOnScreen(handleId) ?: return "$MissingHit:$handleId"
+        val track = waitForOnScreen(trackId) ?: return "$MissingHit:$trackId"
+        val startX = handle.right - (track.right - track.left) / 2f
+        val startY = (handle.top + handle.bottom) / 2f
+        val handleHeight = handle.bottom - handle.top
+        val endY = track.top + handleHeight / 2f +
+            (track.bottom - track.top - handleHeight).coerceAtLeast(0f) * fraction.coerceIn(0f, 1f)
+        val moves = CliHumanPointer.movePath(startX, startY, startX, endY, SwipeSteps, CliHumanPointer.salt(handleId), fling = false)
+        Log.i(TAG, "dragAlongTrack id=$handleId fraction=$fraction start=$startX,$startY endY=$endY")
+        injectSamples(view, CliHumanPointer.downSample(startX, startY), moves, holdMs = PressHoldMs)
         Thread.sleep(settleMs.coerceAtLeast(MinSettleMs))
         return null
     }
