@@ -29,6 +29,10 @@ data class CliUserStep(
     /** 滑动沿纵向：fraction 是命中框高度的比例，正数向下。默认横向。 */
     val vertical: Boolean = false,
     val text: String? = null,
+    /** 竖向滑块（[vertical] 的 [CliHitKind.SLIDER]）：按此轨道换算 [fraction] 的终点。 */
+    val trackId: String? = null,
+    /** 滑块只在滚动时出现：没露出来先在这里短滑一下。 */
+    val revealId: String? = null,
     val coverageNeedle: String = hitId,
     val waitForHit: Boolean = false,
 )

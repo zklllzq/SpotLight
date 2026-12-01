@@ -61,6 +61,7 @@ fun ArticleWafChallengeWebView(
     interstitialHtml: String? = null,
     onNeedsVisible: () -> Unit = {},
     resolveTimeoutMs: Long = ArticleWafResolveTimeoutMs,
+    userInitiated: Boolean = false,
 ) {
     val expectedHost = remember(articleUrl) {
         runCatching { URI(articleUrl).host?.lowercase() }.getOrNull()
@@ -73,6 +74,8 @@ fun ArticleWafChallengeWebView(
     var mainFrameFailed by remember(articleUrl) { mutableStateOf(false) }
     var requestedVisible by remember(articleUrl) { mutableStateOf(false) }
     var mainDocumentLoaded by remember(articleUrl) { mutableStateOf(false) }
+    var mainResourceMimeType by remember(articleUrl) { mutableStateOf<String?>(null) }
+    var mainResourceUrl by remember(articleUrl) { mutableStateOf<String?>(null) }
     val navigation = remember(articleUrl) { ChallengeNavigationState() }
 
     LaunchedEffect(articleUrl) {
@@ -129,8 +132,22 @@ fun ArticleWafChallengeWebView(
                     mainDocumentLoaded = mainDocumentLoaded,
                     leftChallengeDocument = navigation.leftChallengeDocument,
                     elapsedMs = SystemClock.uptimeMillis() - startedAtUptimeMs,
+                    mainResourceMimeType = mainResourceMimeType,
+                    mainResourceUrl = mainResourceUrl,
+                    userInitiated = userInitiated || visible,
                 ),
             )
+            if (round.endForNonHtml || round.failAsClientRender) {
+                completed = true
+                Log.w(
+                    TAG,
+                    "resolve fail policy endForNonHtml=${round.endForNonHtml} " +
+                        "failAsClientRender=${round.failAsClientRender} mime=$mainResourceMimeType",
+                )
+                ArticleWafObservability.recordWebViewFailed(articleUrl)
+                failedCallback()
+                return@LaunchedEffect
+            }
             if (round.requestVisible) {
                 requestedVisible = true
                 Log.i(TAG, "human captcha detected host=$expectedHost")
@@ -227,6 +244,7 @@ fun ArticleWafChallengeWebView(
                 webViewClient = object : WebViewClient() {
                     override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
                         Log.d(TAG, "pageStarted url=$url")
+                        if (!url.isNullOrBlank()) mainResourceUrl = url
                         if (navigation.firstDocumentFinished && !navigation.leftChallengeDocument) {
                             navigation.leftChallengeDocument = true
                             Log.i(TAG, "left challenge document host=$expectedHost")
@@ -236,8 +254,19 @@ fun ArticleWafChallengeWebView(
 
                     override fun onPageFinished(view: WebView, url: String?) {
                         Log.d(TAG, "pageFinished url=$url")
+                        if (!url.isNullOrBlank()) mainResourceUrl = url
                         navigation.firstDocumentFinished = true
                         mainDocumentLoaded = true
+                    }
+
+                    override fun shouldInterceptRequest(
+                        view: WebView,
+                        request: WebResourceRequest,
+                    ): WebResourceResponse? {
+                        if (request.isForMainFrame) {
+                            mainResourceUrl = request.url?.toString()
+                        }
+                        return super.shouldInterceptRequest(view, request)
                     }
 
                     override fun onReceivedHttpError(
@@ -246,9 +275,12 @@ fun ArticleWafChallengeWebView(
                         errorResponse: WebResourceResponse,
                     ) {
                         if (!request.isForMainFrame) return
+                        mainResourceMimeType = errorResponse.mimeType
+                        mainResourceUrl = request.url?.toString()
                         Log.w(
                             TAG,
-                            "mainFrame http ${errorResponse.statusCode} url=${request.url}",
+                            "mainFrame http ${errorResponse.statusCode} " +
+                                "mime=${errorResponse.mimeType} url=${request.url}",
                         )
                         // 405 captcha 仍要渲染响应体，禁止当导航失败拆掉。
                     }
@@ -278,9 +310,6 @@ fun ArticleWafChallengeWebView(
                     v.parent?.requestDisallowInterceptTouchEvent(true)
                     if (event.actionMasked == android.view.MotionEvent.ACTION_UP) v.performClick()
                     false
-                }
-                if (visible) {
-                    expireAwsWafTokenCookie(articleUrl)
                 }
                 val html = interstitialHtml
                 if (!html.isNullOrBlank()) {
@@ -328,17 +357,5 @@ private suspend fun WebView.awaitJsResult(script: String): String? =
             if (cont.isActive) cont.resume(value) { _, _, _ -> }
         }
     }
-
-private fun expireAwsWafTokenCookie(articleUrl: String) {
-    WafTokenCookieStore.clear(articleUrl)
-    val host = runCatching { URI(articleUrl).host }.getOrNull() ?: return
-    val manager = CookieManager.getInstance()
-    val expire = "aws-waf-token=; Max-Age=0; Path=/"
-    manager.setCookie(articleUrl, expire)
-    manager.setCookie("https://$host/", expire)
-    manager.setCookie("https://$host/", "$expire; Domain=$host")
-    manager.setCookie("https://$host/", "$expire; Domain=.$host")
-    manager.flush()
-}
 
 private const val TAG = "ArticleWafUnlock"

@@ -2,7 +2,6 @@ package com.xmankevin.lightspot.ui.screens
 
 import android.widget.Toast
 import com.xmankevin.lightspot.ui.unified.DisplayText
-import com.xmankevin.lightspot.util.display.DisplayTextKind
 import com.xmankevin.lightspot.ui.unified.showDisplayToast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -331,12 +330,14 @@ fun AiCapabilitySettingsScreen(
                 val blockedTitles = (baseRows + mergedRows)
                     .filter { !aiCapabilityCanEnable(it.id, pageAvailability) }
                     .map { it.title }
-                val setupTip = listOfNotNull(
-                    blockedTitles.takeIf { it.isNotEmpty() }?.let {
-                        "${it.joinToString("、")}还不能打开：先配置云端密钥，或导入端侧模型。"
-                    },
-                    "请导入 Main 模型后，端侧能力才能使用。".takeIf { !pageAvailability.mainReady },
-                ).joinToString("\n")
+                // 有云端即可开能力时不催 Main；两端皆无时必须提示。禁止「仅 cloud 缺 Main」时刷无关 tip。
+                val setupTip = when {
+                    blockedTitles.isNotEmpty() ->
+                        "${blockedTitles.joinToString("、")}还不能打开：先配置云端密钥，或导入端侧模型。"
+                    !pageAvailability.deepSeekReady && !pageAvailability.mainReady ->
+                        "还不能使用 AI 能力：先配置云端密钥，或导入端侧模型。"
+                    else -> ""
+                }
                 var lastSetupTip by remember { mutableStateOf(setupTip) }
                 LaunchedEffect(setupTip) { if (setupTip.isNotEmpty()) lastSetupTip = setupTip }
                 UnifiedTipBanner(

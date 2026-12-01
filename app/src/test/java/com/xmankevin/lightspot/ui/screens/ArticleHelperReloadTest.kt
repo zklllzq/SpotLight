@@ -168,6 +168,7 @@ class ArticleHelperReloadTest {
             readLaterDataStore = ReadLaterDataStore(ctx, ListSqlStore(ctx)),
             articleContentEngine = mockk<ArticleContentEngine>(relaxed = true),
             appScope = helperScope,
+            appContext = ctx,
             appendReadingFacts = { _, _ -> },
             setArticleOpenForPreVectorization = {},
         )

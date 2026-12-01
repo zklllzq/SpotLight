@@ -3,12 +3,7 @@ package com.xmankevin.lightspot.ui.screens
 import android.os.SystemClock
 import android.util.Log
 import androidx.lifecycle.viewModelScope
-import com.xmankevin.lightspot.core.startup.FeedCacheWarmupCoordinator
-import com.xmankevin.lightspot.data.feed.FeedDisplayCopySidecarSync
-import com.xmankevin.lightspot.data.insight.triage.HomeFeedListMode
-import com.xmankevin.lightspot.data.insight.triage.HomeTopicVisibleHeap
 import com.xmankevin.lightspot.data.insight.triage.InboxTriageBucketsResult
-import com.xmankevin.lightspot.data.insight.topic.TopicClassificationRunGuard
 import com.xmankevin.lightspot.data.insight.triage.absorbUncategorizedIntoIncomingHeaps
 import com.xmankevin.lightspot.data.insight.triage.buildInboxTriageHeapCandidates
 import com.xmankevin.lightspot.data.insight.triage.buildInboxTriagePendingForLlm
@@ -18,9 +13,6 @@ import com.xmankevin.lightspot.data.insight.anomaly.mergeInboxTriageAnomalyAlert
 import com.xmankevin.lightspot.data.insight.triage.InboxTriageHeapUserPolicy
 import com.xmankevin.lightspot.data.insight.triage.InboxTriageRefreshTipPolicy
 import com.xmankevin.lightspot.data.insight.triage.mergeInboxTriageHeapRecords
-import com.xmankevin.lightspot.data.insight.triage.orOrdinaryIfDisabled
-import com.xmankevin.lightspot.data.llm.orchestration.AI_INSIGHT_WAITING_FOR_TRIAGE_PHASE
-import com.xmankevin.lightspot.data.llm.ForegroundWorkOutcome
 import com.xmankevin.lightspot.data.llm.orchestration.HomeForegroundPipeline
 import com.xmankevin.lightspot.data.llm.orchestration.HomeForegroundSchedulingContext
 import com.xmankevin.lightspot.data.llm.InboxTriageDuplicateException
@@ -31,50 +23,20 @@ import com.xmankevin.lightspot.data.llm.commitInboxTriageBatchForegroundStats
 import com.xmankevin.lightspot.data.llm.orchestration.isInboxTriageTerminalBatchResumeReason
 import com.xmankevin.lightspot.data.model.FeedItem
 import com.xmankevin.lightspot.data.prefs.AiCapability
-import com.xmankevin.lightspot.data.prefs.ConfigExportImport
 import com.xmankevin.lightspot.data.prefs.InboxTriageHeapRecord
-import com.xmankevin.lightspot.data.prefs.InboxTriageHomeSnapshot
-import com.xmankevin.lightspot.data.prefs.ModelChoice
-import com.xmankevin.lightspot.data.prefs.ModelSlot
-import com.xmankevin.lightspot.data.prefs.PodcastStatus
-import com.xmankevin.lightspot.data.prefs.PodcastType
-import com.xmankevin.lightspot.data.prefs.ReadLaterDataStore
-import com.xmankevin.lightspot.data.prefs.TOPIC_STATUS_COMPLETED
-import com.xmankevin.lightspot.data.prefs.shouldRestoreToHomeUi
-import com.xmankevin.lightspot.data.prefs.usableAsHeapSnapshot
-import com.xmankevin.lightspot.data.remote.CloudModelResolver
-import com.xmankevin.lightspot.data.remote.SummaryCloudModelDisplayLabels
-import com.xmankevin.lightspot.data.article.autocache.ArticleContentAutoCache
-import com.xmankevin.lightspot.data.source.feedLinkSetsEqual
-import com.xmankevin.lightspot.data.source.isFeedUnchangedForRefresh
-import com.xmankevin.lightspot.data.source.shouldDeferFeedCacheReplaceDuringRefresh
-import com.xmankevin.lightspot.data.source.uiIsAheadOfFeedSnapshot
-import com.xmankevin.lightspot.data.article.ReadLinksUiUpdateGate
-import com.xmankevin.lightspot.util.image.FeedCoverLoadCoordinator
-import com.xmankevin.lightspot.data.llm.translate.LanguageDetector
-import com.xmankevin.lightspot.util.time.getDateLabel
-import com.xmankevin.lightspot.util.time.parsePubDateForLabelWithFallback
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
-import kotlinx.coroutines.yield
 import java.util.concurrent.atomic.AtomicBoolean
 
 internal fun HomeViewModel.installHomeInitTriageRun() {
@@ -164,6 +126,7 @@ internal fun HomeViewModel.installHomeInitTriageRun() {
                 return@collect
             }
             claimInboxTriageCandidateKey(triageKeySnapshot)
+            InboxTriageResumeGate.consumeUserStop()
             Log.i(
                 TAG,
                 "inboxTriageStart: enqueued taskId=$inboxTriageTaskId " +
@@ -393,9 +356,7 @@ internal fun HomeViewModel.installHomeInitTriageRun() {
                             memberItems = heapMemberFeedItems(),
                         )
                         persistedInboxHeapsThisRun = true
-                        deps.process.inboxTriageDataStore.setLastTriagedCandidateKey(
-                            triageKeySnapshot,
-                        )
+                        markInboxTriageCandidatePersisted(triageKeySnapshot)
                         persistDisplayedHomeSnapshot(feedItemsForWork())
                     }
                     withContext(Dispatchers.IO) {
@@ -420,12 +381,20 @@ internal fun HomeViewModel.installHomeInitTriageRun() {
                 val triageFailed = ended != null && ended.isFailure &&
                     error !is CancellationException &&
                     error !is InboxTriageDuplicateException
+                val cancelled = error is CancellationException
+                val cancelledByUser = cancelled && InboxTriageResumeGate.consumeUserStop()
                 _inboxTriageUiState.update {
                     it.copy(
                         running = false,
                         triageExecuting = false,
                         anotherTaskAhead = false,
                         capsuleFailure = triageFailed,
+                        // 用户停止：保留本批 claim，避免 autoRun 立刻把同 key 当新候选。
+                        lastAutoBumpKey = if (cancelledByUser && !triageKeySnapshot.isNullOrEmpty()) {
+                            triageKeySnapshot
+                        } else {
+                            it.lastAutoBumpKey
+                        },
                     )
                 }
                 releasePullTriageFollowIfBound(gen)
@@ -439,10 +408,10 @@ internal fun HomeViewModel.installHomeInitTriageRun() {
                     withContext(NonCancellable) {
                         withContext(Dispatchers.IO) {
                             if (persistedInboxHeapsThisRun) {
-                                deps.process.inboxTriageDataStore.setLastTriagedCandidateKey(
-                                    triageKeySnapshot,
-                                )
+                                markInboxTriageCandidatePersisted(triageKeySnapshot)
                                 persistDisplayedHomeSnapshot(feedItemsForWork())
+                            } else if (cancelled && !cancelledByUser) {
+                                unclaimInboxTriageIncomplete(triageKeySnapshot)
                             }
                             deps.process.inboxTriageDataStore.setRunPending(false)
                         }

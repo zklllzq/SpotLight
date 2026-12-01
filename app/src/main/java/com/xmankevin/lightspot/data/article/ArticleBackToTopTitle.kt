@@ -11,3 +11,6 @@ internal fun resolveArticleTopBarTitleVisible(
     if (backToTopInProgress) return false
     return firstVisibleItemIndex > 0
 }
+
+/** PDF 正文里没有标题项：一离开顶部就在顶栏显示标题，回到顶部时收起。 */
+internal fun resolveArticlePdfTopBarTitleVisible(scrolledPx: Int): Boolean = scrolledPx > 0

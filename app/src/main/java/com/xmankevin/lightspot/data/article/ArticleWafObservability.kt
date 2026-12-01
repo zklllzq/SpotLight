@@ -17,7 +17,6 @@ object ArticleWafObservability {
     private const val TAG = "ArticleWafObs"
 
     val challengeDetectedCount = AtomicInteger(0)
-    val registryBypassCount = AtomicInteger(0)
     val webViewAttemptCount = AtomicInteger(0)
     val webViewSuccessCount = AtomicInteger(0)
     val webViewFailureCount = AtomicInteger(0)
@@ -37,11 +36,6 @@ object ArticleWafObservability {
     fun recordChallengeDetected(link: String) {
         challengeDetectedCount.incrementAndGet()
         logSummary("challenge", link)
-    }
-
-    fun recordRegistryBypass(link: String) {
-        registryBypassCount.incrementAndGet()
-        logSummary("registry_bypass", link)
     }
 
     fun recordWebViewAttempt(link: String) {
@@ -125,7 +119,6 @@ object ArticleWafObservability {
 
     internal fun resetForTests() {
         challengeDetectedCount.set(0)
-        registryBypassCount.set(0)
         webViewAttemptCount.set(0)
         webViewSuccessCount.set(0)
         webViewFailureCount.set(0)
@@ -150,7 +143,6 @@ object ArticleWafObservability {
             Log.i(
                 TAG,
                 "event=$event host=$host challenge=${challengeDetectedCount.get()} " +
-                    "registryBypass=${registryBypassCount.get()} " +
                     "webView=${webViewSuccessCount.get()}/${webViewAttemptCount.get()} " +
                     "webViewFail=${webViewFailureCount.get()} webViewRate=$webViewRate " +
                     "tokenImported=${tokenImportedCount.get()} tokenMissing=${tokenMissingCount.get()} " +

@@ -61,8 +61,10 @@ internal fun HomeFeedViewModel.createArticleHelper(): ArticleSessionCoordinator 
     readLaterDataStore = deps.library.readLaterDataStore,
     articleContentEngine = deps.process.articleContentEngine,
     appScope = deps.process.appScope,
+    appContext = deps.process.appContext,
     appendReadingFacts = { snapshot, links ->
         deps.insight.aiProfileReadingFactsWriter.appendOrAccumulateSession(snapshot, links)
     },
     setArticleOpenForPreVectorization = deps.process.setArticleOpenForPreVectorization,
+    ioDispatcher = ioDispatcher,
 )

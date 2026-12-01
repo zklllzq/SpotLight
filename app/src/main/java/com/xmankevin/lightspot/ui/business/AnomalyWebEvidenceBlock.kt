@@ -10,6 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.xmankevin.lightspot.data.insight.anomaly.AnomalyAlert
 import com.xmankevin.lightspot.data.insight.anomaly.evidenceChainNodes
+import com.xmankevin.lightspot.data.insight.anomaly.formatEvidenceTimeLabel
 import com.xmankevin.lightspot.data.insight.anomaly.toEvidenceChainMembers
 import com.xmankevin.lightspot.data.insight.triage.HomeTopicHeapArticle
 import com.xmankevin.lightspot.data.insight.triage.inboxTriageBucketDisplayLabel
@@ -27,7 +28,6 @@ import com.xmankevin.lightspot.ui.unified.cardListSoftVisual
 import com.xmankevin.lightspot.ui.unified.rememberCardListSoftVisual
 import com.xmankevin.lightspot.ui.unified.display.displayCopyForUi
 import com.xmankevin.lightspot.util.display.DisplayTextKind
-import com.xmankevin.lightspot.util.time.formatPubDateDisplay
 
 /**
  * 异常组标题下的证据链。每张可见卡是列表项，整项挂着和资讯卡相同的列表动画。
@@ -182,7 +182,7 @@ private fun evidenceTitleLabel(raw: String): String {
 }
 
 private fun evidenceTimeLabel(raw: String): String {
-    val text = raw.trim()
-    if (text.isEmpty()) return ""
-    return displayCopyForUi(formatPubDateDisplay(text), DisplayTextKind.Tag)
+    val formatted = formatEvidenceTimeLabel(raw)
+    if (formatted.isEmpty()) return ""
+    return displayCopyForUi(formatted, DisplayTextKind.Tag)
 }

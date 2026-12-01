@@ -42,6 +42,16 @@ class AnomalyWebEnricher(
     )
 
     private val semaphore = Semaphore(MAX_PARALLEL)
+    private var seenLruEpoch: Int = evidenceTimeParseLruEpoch
+
+    /** 升级刷新证据时间后丢掉旧 ENRICHED 快照，避免挡住新抽日期。 */
+    private fun dropLruIfParseRevBumped() {
+        val epoch = evidenceTimeParseLruEpoch
+        if (epoch != seenLruEpoch) {
+            lru.clear()
+            seenLruEpoch = epoch
+        }
+    }
 
     /**
      * 并发增强一批 [alerts]。返回**新对象列表**（同一下标一一对应），调用方在主线程以
@@ -52,6 +62,7 @@ class AnomalyWebEnricher(
         localItems: List<FeedItem> = emptyList(),
     ): List<AnomalyAlert> = coroutineScope {
         if (alerts.isEmpty()) return@coroutineScope emptyList()
+        dropLruIfParseRevBumped()
         val webEnabled = runCatching { dataStore.webSearchEnabled.first() }.getOrDefault(false)
         if (!webEnabled) {
             return@coroutineScope alerts.map { it.copy(enrichState = AnomalyAlert.EnrichState.DISABLED) }
@@ -115,10 +126,12 @@ class AnomalyWebEnricher(
             nowMillis = System.currentTimeMillis(),
         )
         val (sources, timeline) = attachCachedFeedArticles(merged.sources, merged.timeline, localItems)
-        val enriched = alert.copy(
-            evidenceSources = sources.takeIf { it.isNotEmpty() },
-            timeline = timeline.takeIf { it.isNotEmpty() },
-            enrichState = AnomalyAlert.EnrichState.ENRICHED,
+        val enriched = refreshAnomalyEvidenceTimes(
+            alert.copy(
+                evidenceSources = sources.takeIf { it.isNotEmpty() },
+                timeline = timeline.takeIf { it.isNotEmpty() },
+                enrichState = AnomalyAlert.EnrichState.ENRICHED,
+            ),
         )
         if (!hasPrior) lru[alert.signature] = enriched
         return enriched
@@ -164,7 +177,7 @@ class AnomalyWebEnricher(
         for (r in raw) {
             if (out.size >= max) break
             val host = extractHost(r.url) ?: continue
-            val hit = timelineDate(r.snippet, r.url) ?: continue
+            val hit = extractEvidenceTimelineDate(r.snippet, r.url) ?: continue
             val key = "$host|$hit"
             if (!seenKeys.add(key)) continue
             val summary = AnomalyEvidenceTextPolicy.displaySummary(r.snippet, r.title) ?: continue
@@ -206,28 +219,6 @@ class AnomalyWebEnricher(
         return out
     }
 
-    /** 正文里的年份和链接路径差超过 1 年时，用链接上的日期。避免 2026 年的稿被抽成「2022年3月」。 */
-    private fun timelineDate(snippet: String, url: String): String? {
-        val fromSnippet = DATE_REGEXES.firstNotNullOfOrNull { regex -> regex.find(snippet)?.value }
-        val fromUrl = urlDate(url)
-        if (fromSnippet == null) return fromUrl
-        if (fromUrl == null) return fromSnippet
-        val snippetYear = YEAR.find(fromSnippet)?.groupValues?.get(1)?.toIntOrNull()
-        val urlYear = YEAR.find(fromUrl)?.groupValues?.get(1)?.toIntOrNull()
-        if (snippetYear != null && urlYear != null && kotlin.math.abs(snippetYear - urlYear) > 1) {
-            return fromUrl
-        }
-        return fromSnippet
-    }
-
-    private fun urlDate(url: String): String? {
-        val match = URL_DATE.find(url) ?: return null
-        val year = match.groupValues[1]
-        val month = match.groupValues[2].padStart(2, '0')
-        val day = match.groupValues[3]
-        return if (day.isNotEmpty()) "$year-$month-${day.padStart(2, '0')}" else "$year-$month"
-    }
-
     private fun extractHost(url: String): String? = runCatching {
         URI(url.trim()).host?.removePrefix("www.")?.lowercase()?.takeIf { it.isNotEmpty() }
     }.getOrNull()
@@ -240,15 +231,5 @@ class AnomalyWebEnricher(
         private const val EvidenceSearchCount = 20
         private const val EvidenceSourceCap = 10
         private const val EvidenceTimelineCap = 20
-
-        /** 日期匹配：优先 ISO / 斜杠 / 中文 / 相对时间 */
-        private val YEAR = Regex("""(20\d{2})""")
-        private val URL_DATE = Regex("""/(20\d{2})[-/](\d{1,2})(?:[-/](\d{1,2}))?(?:/|\?|$)""")
-        private val DATE_REGEXES: List<Regex> = listOf(
-            Regex("""\b\d{4}[-/.]\d{1,2}[-/.]\d{1,2}\b"""),
-            Regex("""\b\d{4}\s*年\s*\d{1,2}\s*月(?:\s*\d{1,2}\s*日)?"""),
-            Regex("""\b\d{1,2}\s*月\s*\d{1,2}\s*日"""),
-            Regex("""(?:昨日|今日|今天|昨天|前天|刚刚|[0-9]{1,2}\s*小时前|[0-9]{1,2}\s*分钟前)"""),
-        )
     }
 }

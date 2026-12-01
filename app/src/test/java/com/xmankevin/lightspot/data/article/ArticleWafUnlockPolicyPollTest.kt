@@ -22,6 +22,57 @@ class ArticleWafUnlockPolicyPollTest {
     }
 
     @Test
+    fun nonHtml_endsVisibleChallenge() {
+        assertTrue(
+            ArticleWafUnlockPolicy.shouldEndVisibleChallengeForNonHtml(
+                mimeType = "application/pdf",
+                mainResourceUrl = "https://example.com/doc",
+            ),
+        )
+        assertTrue(
+            ArticleWafUnlockPolicy.shouldEndVisibleChallengeForNonHtml(
+                mimeType = null,
+                mainResourceUrl = "https://example.com/a.pdf",
+            ),
+        )
+        assertFalse(
+            ArticleWafUnlockPolicy.shouldEndVisibleChallengeForNonHtml(
+                mimeType = "text/html",
+                mainResourceUrl = "https://example.com/a",
+            ),
+        )
+    }
+
+    @Test
+    fun diagnosticShell_isNotArticleAndFailsPoll() = runBlocking {
+        val html = """
+            <html><body><h1>BootError</h1><p>wasm.gz failed to download</p></body></html>
+        """.trimIndent()
+        assertTrue(ArticleWafUnlockPolicy.isClientRenderDiagnosticShell(html))
+        assertFalse(ArticleWafUnlockPolicy.isBrowserResolvedArticleHtml(html))
+        // 硬标记：外包再长的营销正文也不能当文章。
+        val spaShell = """
+            <html><body><article>${"正文段落。".repeat(200)}</article>
+            <pre>BootError: Fetching unkernel-up.wasm.gz failed: network error
+            The kernel could not be downloaded. Copy diagnostics</pre></body></html>
+        """.trimIndent()
+        assertTrue(ArticleWafUnlockPolicy.isClientRenderDiagnosticShell(spaShell))
+        val round = ArticleWafUnlockPolicy.interpretPollRound(
+            ArticleWafUnlockPolicy.PollRoundInput(
+                articleUrl = "https://example.com/spa",
+                textLength = 40,
+                snippet = html,
+                html = html,
+                tokenImported = false,
+                alreadyRequestedVisible = false,
+                mainDocumentLoaded = true,
+            ),
+        )
+        assertTrue(round.failAsClientRender)
+        assertFalse(round.complete)
+    }
+
+    @Test
     fun challengePage_isNotAcceptedAsArticle() {
         val html = """
             <html><body>
@@ -388,4 +439,17 @@ class ArticleWafUnlockPolicyPollTest {
         assertTrue(ArticleWafUnlockPolicy.CAPTCHA_SNIPPET_SCRIPT.contains("${WafChallengeDetector.DATADOME_CHALLENGE_HOST}/captcha"))
         assertTrue(ArticleWafUnlockPolicy.CAPTCHA_SNIPPET_SCRIPT.contains(WafChallengeDetector.HUMAN_CAPTCHA_WIDGET_MARKER))
     }
+
+    @Test
+    fun directPdfUrl_isNonHtmlArticle() {
+        assertTrue(
+            ArticleWafUnlockPolicy.isDirectNonHtmlArticleUrl(
+                "http://www.johngustafson.net/pdfs/BeatingFloatingPoint.pdf",
+            ),
+        )
+        assertTrue(ArticleWafUnlockPolicy.isNonHtmlContentType("application/pdf"))
+        assertFalse(ArticleWafUnlockPolicy.isDirectNonHtmlArticleUrl("https://example.com/post/1"))
+        assertFalse(ArticleWafUnlockPolicy.isNonHtmlContentType("text/html; charset=utf-8"))
+    }
+
 }

@@ -403,7 +403,11 @@ class ColdStartWorkPolicyTest {
         val triageRun = SourceGuard.readExact("ui/screens/HomeViewModelInitTriageRun.kt")
         assertTrue(triageRun.hasCode("allowReorder = true"))
         assertTrue(triageRun.hasCode("persistDisplayedHomeSnapshot"))
-        assertTrue(triageRun.hasCode("setLastTriagedCandidateKey"))
+        assertTrue(triageRun.hasCode("markInboxTriageCandidatePersisted(triageKeySnapshot)"))
+        val triageGate = SourceGuard.readExact("data/llm/inboxtriage/InboxTriageCoordinator.kt")
+        assertTrue(
+            KotlinAst.functionTail(triageGate, "markCandidatePersisted").hasCode("setLastTriagedCandidateKey(key)"),
+        )
         assertTrue(triageRun.hasCode("persistedInboxHeapsThisRun"))
         val apply = SourceGuard.readExact("ui/screens/HomeFeedRefreshApply.kt")
         assertTrue(apply.hasCode("uiItemsForCompleteArrival"))

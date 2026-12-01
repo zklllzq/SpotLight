@@ -109,7 +109,7 @@ internal object CliSampleArgs {
         id == "home.not_interested.reason" -> mapOf("type" to "x")
         id == "settings.cloud.history.apply" || id == "settings.cloud.history.delete" ->
             mapOf("index" to "0")
-        id == "podcast.seek" -> mapOf("percent" to "50")
+        id == "podcast.seek" || id == "article.pdf.scrub" -> mapOf("percent" to "50")
         id == "podcast.player.speed" -> mapOf("speed" to "1.0")
         id == "home.summary.date" -> mapOf("label" to "x")
         id == "settings.rss.add.name" || id == "settings.rss.update.name" -> mapOf("name" to "x")

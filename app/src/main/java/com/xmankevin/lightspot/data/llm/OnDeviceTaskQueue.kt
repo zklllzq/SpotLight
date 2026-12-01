@@ -349,12 +349,13 @@ class OnDeviceTaskQueue(
                                     val translateOutcome = resultWrapper?.getOrNull() as? OnDeviceTranslateOutcome
                                     val partial = bucketResult?.onDeviceRunOutcome is OnDeviceTriageRunOutcome.Partial ||
                                         translateOutcome?.partialSuccess == true
+                                    // 先乐观隐藏已中断卡，再清 active，避免完成瞬间闪红「进程被杀」原因文案。
+                                    if (!task.externalCoordinatorLifecycle) interruptedLedger.remove(task.taskId)
                                     if (!task.externalCoordinatorLifecycle &&
                                         !shouldDeferCoordinatorCompletionForBatch(task.taskType)
                                     ) {
                                         coordinator?.taskCompleted(task.taskId, partialSuccess = partial)
                                     }
-                                    shouldRemoveInterruptedAfterRun = !task.externalCoordinatorLifecycle
                                 }
                             }
                         }

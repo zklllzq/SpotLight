@@ -2,6 +2,8 @@ package com.xmankevin.lightspot.ui.unified.icon
 
 import com.xmankevin.lightspot.test.guard.KotlinAst
 import com.xmankevin.lightspot.test.guard.SourceGuard
+import com.xmankevin.lightspot.test.guard.hasCode
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -27,5 +29,21 @@ class UnifiedIconCallGuardTest {
             }
         }
         assertTrue(offenders.joinToString(), offenders.isEmpty())
+    }
+
+    @Test
+    fun summaryAndPullRefresh_hourglassOnlyViaAppIconStore() {
+        for (rel in listOf("ui/business/SummaryCard.kt", "ui/screens/HomePullRefresh.kt")) {
+            val src = SourceGuard.read(rel)
+            assertTrue(src.hasCode("AppIconStore as Icons"))
+            assertTrue(src.hasCode("Icons.Filled.HourglassTop"))
+            assertFalse(
+                "$rel 不得直 import Material Filled.HourglassTop",
+                src.hasCode("import androidx.compose.material.icons.filled.HourglassTop"),
+            )
+        }
+        assertTrue(
+            SourceGuard.read("ui/business/SummaryCard.kt").hasCode("rememberPullRefreshSpinDegrees"),
+        )
     }
 }

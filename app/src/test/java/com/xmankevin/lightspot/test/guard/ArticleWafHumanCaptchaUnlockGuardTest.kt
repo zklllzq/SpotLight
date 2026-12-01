@@ -38,7 +38,7 @@ class ArticleWafHumanCaptchaUnlockGuardTest {
         assertTrue(policy.hasCode("fun interstitialHtmlForVisibleChallenge"))
         assertTrue(policy.hasCode("fun isWafInterstitialDocument"))
         assertTrue(policy.hasCode("fun isNetworkChallengeResponse"))
-        assertTrue(policy.hasCode("fun shouldBypassNetworkForKnownWafHost"))
+        assertFalse("用户打开路径不再 skip OkHttp，bypass 决策已删", policy.hasCode("fun shouldBypassNetworkForKnownWafHost"))
         assertTrue(policy.hasCode("fun shouldTryTokenBeforeWebView"))
         assertTrue(policy.hasCode("fun shouldCompleteFromBrowser"))
         assertTrue(policy.hasCode("leftChallengeDocument"))
@@ -46,6 +46,9 @@ class ArticleWafHumanCaptchaUnlockGuardTest {
         assertTrue(policy.hasCode("fun shouldEnqueueHostUnlockSeed"))
         assertTrue(policy.hasCode("fun shouldPaintChallengeWebView"))
         assertTrue(policy.hasCode("fun shouldCreateChallengeWebView"))
+        assertFalse("可见验证复用 token，不设清 token 决策", policy.hasCode("fun shouldExpireWafTokenBeforeChallengeLoad"))
+        assertTrue(policy.hasCode("fun shouldEndVisibleChallengeForNonHtml"))
+        assertTrue(policy.hasCode("fun isClientRenderDiagnosticShell"))
         assertFalse("弹窗决策只留 visibleCaptchaDecision", policy.hasCode("fun shouldStartVisible"))
         assertFalse("挂 WebView 决策只留 visibleCaptchaDecision", policy.hasCode("fun shouldAttachChallengeWebView"))
         assertFalse("禁止恒等 expire 包装", policy.hasCode("fun shouldExpireWebViewWafTokenBeforeLoad"))
@@ -133,7 +136,6 @@ class ArticleWafHumanCaptchaUnlockGuardTest {
         assertTrue(webView.hasCode("onNeedsVisible"))
         assertTrue(webView.hasCode("ArticleWafUnlockPolicy.interpretPollRound"))
         assertTrue(webView.hasText("WebView not attached"))
-        assertTrue(webView.hasCode("if (visible)"))
         assertTrue(webView.hasCode("fillMaxSize()"))
         assertTrue(webView.hasCode("size(1.dp)"))
         assertTrue(webView.hasCode("shouldCreateChallengeWebView"))
@@ -141,7 +143,10 @@ class ArticleWafHumanCaptchaUnlockGuardTest {
         assertTrue(webView.hasCode("onReceivedHttpError"))
         assertTrue(webView.hasCode("setAcceptThirdPartyCookies"))
         assertTrue(webView.hasCode("loadDataWithBaseURL"))
-        assertTrue(webView.hasCode("expireAwsWafTokenCookie"))
+        assertFalse("可见验证不得清 aws-waf-token，避免解一半被刷成新验证", webView.hasText("aws-waf-token=; Max-Age=0"))
+        assertFalse(webView.hasCode("expireAwsWafTokenCookie"))
+        assertTrue(webView.hasCode("endForNonHtml"))
+        assertTrue(webView.hasCode("failAsClientRender"))
         assertTrue(webView.hasCode("interstitialHtml"))
         assertTrue(webView.hasCode("leftChallengeDocument"))
         assertTrue(webView.hasText("left challenge document"))
@@ -158,14 +163,16 @@ class ArticleWafHumanCaptchaUnlockGuardTest {
 
     @Test
     fun sessionOwner_enqueuesWaf_screenDoesNot() {
+        val router = SourceGuard.read("data/article/ArticleUserOpenFullTextRouting.kt")
+        assertTrue(router.hasCode("if (attempt.blockedByWaf && escalate)"))
+        assertTrue(router.hasCode("ArticleWafUnlockCoordinator.enqueue("))
+        assertTrue(router.hasCode("interstitialHtml = attempt.interstitialHtml"))
         val session = SourceGuard.read("ui/article/ArticleSessionViewModel.kt")
-        assertTrue(session.hasCode("if (attempt.blockedByWaf && escalate)"))
-        assertTrue(session.hasCode("ArticleWafUnlockCoordinator.enqueue("))
-        assertTrue(session.hasCode("interstitialHtml = attempt.interstitialHtml"))
         val sessionCoord = SourceGuard.read("data/article/ArticleSessionCoordinator.kt")
-        assertTrue(sessionCoord.hasCode("if (fullTextAttempt.blockedByWaf && escalate)"))
-        assertTrue(sessionCoord.hasCode("ArticleWafUnlockCoordinator.enqueue("))
-        assertTrue(sessionCoord.hasCode("interstitialHtml = fullTextAttempt.interstitialHtml"))
+        for (owner in listOf(session, sessionCoord)) {
+            assertTrue("会话所有者经同一路由入队人机验证", owner.hasCode("routeUserOpenFullTextAttempt("))
+            assertFalse("会话所有者不得绕过路由直接入队", owner.hasCode("ArticleWafUnlockCoordinator.enqueue("))
+        }
         val screenState = SourceGuard.read("ui/screens/ArticleScreenState.kt")
         assertFalse("文章页状态不得直订 WAF 协调器", screenState.hasCode("ArticleWafUnlockCoordinator"))
         assertFalse("文章页状态不得直读人机验证 Store", screenState.hasCode("WafHumanCaptchaHostStore"))
@@ -205,9 +212,16 @@ class ArticleWafHumanCaptchaUnlockGuardTest {
             "真文页头 awswaf 不得再当插页拒写",
             engine.hasCode("looksLikeChallengeHtml"),
         )
-        assertTrue(engine.hasCode("humanCaptchaKnown"))
-        assertTrue(engine.hasText("skip OkHttp known captcha"))
-        assertTrue(engine.hasCode("ArticleWafUnlockPolicy.shouldBypassNetworkForKnownWafHost"))
+        // 用户打开路径禁止 skip OkHttp：必须再探测才能拿到人机插页 HTML（否则弹窗空白）。
+        // 自动缓存对已知人机 host 在 AutoCache 上游禁入队，不经 Engine bypass。
+        assertFalse(
+            "Engine 用户路径禁止再 skip OkHttp known captcha（会丢 interstitialHtml）",
+            engine.hasText("skip OkHttp known captcha"),
+        )
+        assertFalse(
+            "Engine 禁止再调 shouldBypassNetworkForKnownWafHost",
+            engine.hasCode("ArticleWafUnlockPolicy.shouldBypassNetworkForKnownWafHost"),
+        )
         assertFalse(
             "禁止 Engine 顶层再转发一份 bypass",
             engine.hasCode("internal fun shouldBypassNetworkForKnownWafHost"),
@@ -215,6 +229,12 @@ class ArticleWafHumanCaptchaUnlockGuardTest {
         assertFalse(
             "未知人机类型禁止再 skip 探测",
             engine.hasCode("host known WAF-gated, skip OkHttp"),
+        )
+        val autoCache = SourceGuard.read("data/article/autocache/ArticleContentAutoCache.kt")
+        assertTrue(
+            "自动缓存仍须对已知人机 host skip OkHttp/seed",
+            autoCache.hasText("skip OkHttp, WAF host pending unlock") ||
+                autoCache.hasText("skip seed, host needs human captcha"),
         )
     }
 

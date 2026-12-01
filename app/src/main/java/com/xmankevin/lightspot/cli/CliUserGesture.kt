@@ -46,7 +46,11 @@ object CliUserGesture {
                     val toOn = step.toOn ?: return "${CliFinger.MissingHit}:${step.hitId}"
                     CliSwitchTap.to(step.hitId, toOn) { false }
                 }
-                CliHitKind.SLIDER -> CliFinger.swipeSlider(step.hitId, step.fraction ?: 0f)
+                CliHitKind.SLIDER -> if (step.vertical) {
+                    CliFinger.dragAlongTrack(step.hitId, step.trackId ?: step.hitId, step.fraction ?: 0f, step.revealId)
+                } else {
+                    CliFinger.swipeSlider(step.hitId, step.fraction ?: 0f)
+                }
                 CliHitKind.SWIPE -> CliFinger.swipe(step.hitId, step.fraction ?: 0f, vertical = step.vertical)
                 CliHitKind.TYPE -> {
                     val text = step.text ?: return "${CliFinger.MissingHit}:${step.hitId}"

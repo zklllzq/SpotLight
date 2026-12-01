@@ -1,181 +1,57 @@
 package com.xmankevin.lightspot.ui.screens
 
 import com.xmankevin.lightspot.ui.unified.fade.pageBottomEdgeClearance
+import com.xmankevin.lightspot.ui.unified.observe.unifiedHit
 import com.xmankevin.lightspot.ui.article.toRectPx
-import com.xmankevin.lightspot.ui.article.toIntRect
 
 import android.content.Intent
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.os.Build
 import android.content.Context
-import android.graphics.Bitmap
-import android.graphics.drawable.Drawable
 import android.net.Uri
-import android.os.Handler
-import android.graphics.Color
 import android.util.Log
-import android.view.GestureDetector
-import com.xmankevin.lightspot.BuildConfig
-import com.xmankevin.lightspot.data.media.LivePhotoDetector
-import com.xmankevin.lightspot.data.media.LivePhotoOriginalBytes
-import com.xmankevin.lightspot.data.media.LivePhotoPairedAssetResolver
-import com.xmankevin.lightspot.ui.article.LivePhotoStillHost
-import com.xmankevin.lightspot.ui.unified.IconScaffolding
 import com.xmankevin.lightspot.data.model.ArticleBlock
-import com.xmankevin.lightspot.data.model.ArticleBlockJson
 import com.xmankevin.lightspot.data.model.FeedItem
-import com.xmankevin.lightspot.data.parser.ArticleContentNormalizer
-import com.xmankevin.lightspot.data.insight.profile.AiUserProfile
-import com.xmankevin.lightspot.data.insight.profile.AiUserProfileConsumer
 import com.xmankevin.lightspot.data.insight.store.ArticleInsight
-import com.xmankevin.lightspot.data.prefs.ArticleBlockCacheEntry
 import com.xmankevin.lightspot.util.video.VideoPlatformLauncher
-import com.xmankevin.lightspot.util.network.UrlOriginUtil
-import com.xmankevin.lightspot.util.article.setCoilAnimatablePlaying
 import com.xmankevin.lightspot.data.model.ArticleMediaGalleryItem
-import com.xmankevin.lightspot.data.model.orderedMediaGalleryItems
 import com.xmankevin.lightspot.ui.article.ArticleBlockList
-import com.xmankevin.lightspot.data.article.resolveArticleTopBarTitleVisible
 import com.xmankevin.lightspot.data.article.ArticleFullscreenGalleryAnchorKeys
 import com.xmankevin.lightspot.data.article.ArticleFullscreenGalleryAnchorRegistry
 import com.xmankevin.lightspot.data.article.ArticleFullscreenGalleryCoordinator
-import com.xmankevin.lightspot.data.article.ARTICLE_BLOCK_CACHE_VERSION
-import com.xmankevin.lightspot.data.article.SummaryOnlyArticlePolicy
-import com.xmankevin.lightspot.ui.adaptive.LocalAdaptiveInfo
-import androidx.compose.foundation.layout.widthIn
 import com.xmankevin.lightspot.ui.article.ArticleDetailWindowDebugTracker
-import com.xmankevin.lightspot.data.article.collectInlineArticleLinks
-import com.xmankevin.lightspot.ui.navigation.NavTransitions
-import com.xmankevin.lightspot.ui.theme.ProvideUiWidthDensity
 import android.os.SystemClock
-import android.view.MotionEvent
-import android.view.View
-import android.view.ViewGroup
 import android.widget.Toast
 import com.xmankevin.lightspot.ui.unified.showDisplayToast
-import androidx.compose.foundation.background
-import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
-import androidx.appcompat.R as AppCompatR
-import androidx.appcompat.view.ContextThemeWrapper
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateMapOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.DisposableEffect
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import com.xmankevin.lightspot.data.insight.article.ArticleReadingSessionTracker
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.snapshotFlow
-import androidx.compose.runtime.withFrameNanos
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.layout.boundsInWindow
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.unit.sp
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.core.view.WindowCompat
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
-import androidx.activity.compose.BackHandler
-import androidx.compose.runtime.CompositionLocalProvider
-import com.xmankevin.lightspot.ui.unified.InferenceTaskListGroupPlacementDurationMs
-import com.xmankevin.lightspot.ui.unified.LocalProgrammaticScrollInProgress
-import com.xmankevin.lightspot.ui.screens.home.LocalFeedBackToTopLitePresentation
-import com.xmankevin.lightspot.data.image.HdrImageDetector
-import com.xmankevin.lightspot.ui.unified.LocalHdrDisplayEnabled
-import com.xmankevin.lightspot.ui.unified.UnifiedBackHandler
-import com.xmankevin.lightspot.ui.unified.glass.TopBarFrostedBackdropHost
-import com.xmankevin.lightspot.ui.unified.glass.topBarBackplateAlpha
-import com.xmankevin.lightspot.ui.unified.glass.topBarBackplateThresholdPx
-import androidx.compose.ui.viewinterop.AndroidView
-import android.graphics.drawable.BitmapDrawable
-import com.xmankevin.lightspot.ui.business.UnifiedImageGallerySaver
-import com.xmankevin.lightspot.ui.unified.glass.LocalInsidePageBackdropSource
-import com.xmankevin.lightspot.ui.unified.glass.LocalInsidePageHazeSource
-import com.xmankevin.lightspot.ui.unified.glass.LocalPageContentBackdrop
-import com.xmankevin.lightspot.ui.unified.glass.LocalTopBarBackdrop
-import com.kyant.backdrop.backdrops.layerBackdrop
-import com.kyant.backdrop.backdrops.rememberLayerBackdrop
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntRect
-import com.xmankevin.lightspot.ui.unified.UnifiedCircleButton
-import com.xmankevin.lightspot.ui.unified.UnifiedBackToTop
-import com.xmankevin.lightspot.ui.unified.ProvideUnifiedListScroll
-import com.xmankevin.lightspot.ui.business.VideoPlayerView
 import com.xmankevin.lightspot.util.video.VideoUrlParser
 import com.xmankevin.lightspot.data.prefs.PodcastEntry
 import com.xmankevin.lightspot.data.podcast.PlaybackState
-import com.xmankevin.lightspot.data.insight.store.QuestionBoxEntry
-import com.xmankevin.lightspot.data.insight.triage.InboxTriageBucketsResult
-import com.xmankevin.lightspot.data.insight.store.ReadLaterEntry
-import com.xmankevin.lightspot.ui.article.ArticleHeavyContentGateMemory
-import com.xmankevin.lightspot.data.article.TransitionGate
-import com.xmankevin.lightspot.R
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
+import com.xmankevin.lightspot.data.article.ArticleFileBody
+import com.xmankevin.lightspot.ui.unified.icon.AppIconStore
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.util.UUID
-import kotlinx.coroutines.yield
-import androidx.core.view.doOnDetach
-import com.github.chrisbanes.photoview.PhotoView
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.MutableIntState
@@ -190,6 +66,7 @@ internal fun ArticleScreenAnimatedBody(
     uiState: ArticleScreenState,
     blocks: List<ArticleBlock>?,
     nativeListState: androidx.compose.foundation.lazy.LazyListState,
+    pdfScrollStore: com.xmankevin.lightspot.ui.business.ArticlePdfScrollStore,
     navBarBottom: Dp,
     topBarHeightDp: Dp,
     displayedTitleForBody: String,
@@ -291,6 +168,55 @@ internal fun ArticleScreenAnimatedBody(
                                                         .fillMaxSize()
                                                         .padding(top = topBarHeightDp + 16.dp),
                                                 )
+                                            }
+                                            targetKey.startsWith("file_pdf_loading_") -> {
+                                                ArticleLoadingPlaceholder(
+                                                    title = displayedTitleForBody,
+                                                    modifier = Modifier
+                                                        .fillMaxSize()
+                                                        .padding(top = topBarHeightDp + 16.dp),
+                                                )
+                                            }
+                                            targetKey.startsWith("file_failed_") -> {
+                                                ArticlePdfFailedTip(topPadding = topBarHeightDp + 16.dp)
+                                            }
+                                            targetKey.startsWith("file_unsupported_") -> {
+                                                ArticleFileBodyTip(
+                                                    text = "暂不支持在应用内打开这类文件",
+                                                    icon = AppIconStore.AutoMirrored.Filled.OpenInNew,
+                                                    topPadding = topBarHeightDp + 16.dp,
+                                                    onClick = { openUrlInBrowser(context, article.link) },
+                                                    cliId = "article.file.browse",
+                                                )
+                                            }
+                                            targetKey.startsWith("file_pdf_") -> {
+                                                val pdfReady = uiState.article.fileBody as? ArticleFileBody.PdfReady
+                                                val placeholder: @Composable () -> Unit = {
+                                                    ArticleLoadingPlaceholder(
+                                                        title = displayedTitleForBody,
+                                                        modifier = Modifier
+                                                            .fillMaxSize()
+                                                            .padding(top = topBarHeightDp + 16.dp),
+                                                    )
+                                                }
+                                                if (pdfReady == null) {
+                                                    placeholder()
+                                                } else {
+                                                    com.xmankevin.lightspot.ui.business.ArticlePdfViewerHost(
+                                                        pdfUri = Uri.parse(pdfReady.uri),
+                                                        scrollStore = pdfScrollStore,
+                                                        contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                                                            top = topBarHeightDp + 16.dp,
+                                                            bottom = 16.dp + navBarBottom + pageBottomEdgeClearance(),
+                                                        ),
+                                                        placeholder = placeholder,
+                                                        failure = { ArticlePdfFailedTip(topPadding = topBarHeightDp + 16.dp) },
+                                                        modifier = Modifier
+                                                            .fillMaxSize()
+                                                            .testTag("article_pdf_body")
+                                                            .unifiedHit("article.pdf.body"),
+                                                    )
+                                                }
                                             }
                                             targetKey.startsWith("overlay_enter_hold") -> {
                                                 ArticleLoadingPlaceholder(
@@ -446,11 +372,7 @@ internal fun ArticleScreenAnimatedBody(
                                                                         cachedArticleMap = cachedArticleMap + (url to cachedFromStore)
                                                                         articleSession.openArticle(cachedFromStore, isDark)
                                                                     } else {
-                                                                        try {
-                                                                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-                                                                        } catch (_: Exception) {
-                                                                            showDisplayToast(context, "无法打开链接", Toast.LENGTH_SHORT)
-                                                                        }
+                                                                        openUrlInBrowser(context, url)
                                                                     }
                                                                 }
                                                             }
@@ -458,11 +380,7 @@ internal fun ArticleScreenAnimatedBody(
                                                     },
                                                     onOpenExternalUrl = { url ->
                                                         if (!VideoPlatformLauncher.launchUrl(context, url)) {
-                                                            try {
-                                                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-                                                            } catch (_: Exception) {
-                                                                showDisplayToast(context, "无法打开链接", Toast.LENGTH_SHORT)
-                                                            }
+                                                            openUrlInBrowser(context, url)
                                                         }
                                                     }
                                                 )
@@ -473,4 +391,37 @@ internal fun ArticleScreenAnimatedBody(
                                         }
                                     }
 
+}
+
+private fun openUrlInBrowser(context: android.content.Context, url: String) {
+    try {
+        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+    } catch (_: Exception) {
+        showDisplayToast(context, "无法打开链接", Toast.LENGTH_SHORT)
+    }
+}
+
+@Composable
+private fun ArticlePdfFailedTip(topPadding: androidx.compose.ui.unit.Dp) {
+    ArticleFileBodyTip(text = "无法打开这份 PDF", icon = AppIconStore.Default.Error, topPadding = topPadding)
+}
+
+/** 文件正文面的提示条：普通高度，左右 16dp，贴在顶栏下方。 */
+@Composable
+private fun ArticleFileBodyTip(
+    text: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    topPadding: androidx.compose.ui.unit.Dp,
+    onClick: (() -> Unit)? = null,
+    cliId: String? = null,
+) {
+    Box(Modifier.fillMaxSize().padding(top = topPadding, start = 16.dp, end = 16.dp)) {
+        com.xmankevin.lightspot.ui.unified.UnifiedTip(
+            text = text,
+            icon = icon,
+            onClick = onClick,
+            cliId = cliId,
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
 }

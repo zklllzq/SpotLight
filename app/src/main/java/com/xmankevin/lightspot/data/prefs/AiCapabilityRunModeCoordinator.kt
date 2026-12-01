@@ -2,6 +2,7 @@ package com.xmankevin.lightspot.data.prefs
 
 import com.xmankevin.lightspot.data.llm.OnDeviceLlmManager
 import com.xmankevin.lightspot.util.perf.PerfTrace
+import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.combine
@@ -10,10 +11,12 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /**
- * 进程级：DeepSeek / 火山账号 / 端侧部署变化时，按 [aiCapabilityReconcileChoice] 纠偏各能力运行方式。
- * 不依赖设置页是否打开。
+ * 进程级：DeepSeek / 火山账号 / 端侧部署「从有变无」时，按 [CapabilityAvailabilityPolicy] 强制 DISABLED。
+ * 不依赖设置页是否打开；首帧只记快照不写（mem-143）。
  */
 object AiCapabilityRunModeCoordinator {
+
+    private val previousSnapshot = AtomicReference<CapabilityAvailabilityPolicy.Snapshot?>(null)
 
     suspend fun reconcileNow(
         deepSeekDataStore: DeepSeekDataStore,
@@ -21,19 +24,29 @@ object AiCapabilityRunModeCoordinator {
         onDeviceLlmManager: OnDeviceLlmManager,
         onDeviceLlmDataStore: OnDeviceLlmDataStore,
     ): Unit = PerfTrace.asyncSection("AiCapabilityRunModeCoordinator.reconcileNow") {
-        val availability = snapshotAvailability(
+        val current = snapshotPolicy(
             deepSeekDataStore = deepSeekDataStore,
             volcEngineTtsDataStore = volcEngineTtsDataStore,
             onDeviceLlmManager = onDeviceLlmManager,
         )
-        for (capability in AiCapability.entries) {
-            val rowId = aiCapabilityReconcileRowId(capability.key)
-            val current = onDeviceLlmDataStore.getModelChoiceForCapability(capability)
-            val next = aiCapabilityReconcileChoice(rowId, current, availability)
-            if (next != current) {
-                onDeviceLlmDataStore.setModelChoiceForCapability(capability, next)
-            }
+        val previous = previousSnapshot.get()
+        if (previous == null) {
+            previousSnapshot.set(current)
+            return@asyncSection
         }
+        val choices = AiCapability.entries.associate { cap ->
+            cap.key to onDeviceLlmDataStore.getModelChoiceForCapability(cap)
+        }
+        val toDisable = CapabilityAvailabilityPolicy.capabilitiesToForceDisable(
+            previous = previous,
+            current = current,
+            currentChoiceByCapabilityKey = choices,
+        )
+        for (key in toDisable) {
+            val cap = AiCapability.fromKey(key) ?: continue
+            onDeviceLlmDataStore.setModelChoiceForCapability(cap, ModelChoice.DISABLED)
+        }
+        previousSnapshot.set(current)
     }
 
     /** [ioDispatcher]：判定端侧部署要读模型文件，不得落在进程作用域的主线程上。 */
@@ -76,17 +89,16 @@ object AiCapabilityRunModeCoordinator {
         }
     }
 
-    private suspend fun snapshotAvailability(
+    private suspend fun snapshotPolicy(
         deepSeekDataStore: DeepSeekDataStore,
         volcEngineTtsDataStore: VolcEngineTtsDataStore,
         onDeviceLlmManager: OnDeviceLlmManager,
-    ): AiCapabilityRunAvailability {
-        return AiCapabilityRunAvailability(
-            deepSeekReady = deepSeekDataStore.getEffectiveApiKey().isNotBlank(),
+    ): CapabilityAvailabilityPolicy.Snapshot =
+        CapabilityAvailabilityPolicy.Snapshot(
+            deepSeekKeyPresent = deepSeekDataStore.getEffectiveApiKey().isNotBlank(),
             volcReady = volcEngineTtsDataStore.getAccount().isComplete,
-            mainReady = onDeviceLlmManager.isModelDeployed(ModelSlot.SUMMARY) ||
+            mainDeployed = onDeviceLlmManager.isModelDeployed(ModelSlot.SUMMARY) ||
                 onDeviceLlmManager.isMainLiteDeployed(ModelSlot.SUMMARY),
-            embedReady = onDeviceLlmManager.isModelDeployed(ModelSlot.EMBED),
+            embedDeployed = onDeviceLlmManager.isModelDeployed(ModelSlot.EMBED),
         )
-    }
 }

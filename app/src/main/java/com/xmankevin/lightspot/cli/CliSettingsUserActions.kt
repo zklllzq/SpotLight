@@ -92,7 +92,7 @@ internal object CliSettingsUserActions {
         CliSurfaceCommand("settings.rss.open", "点开 RSS 源", "点开 RSS 源"),
         CliSurfaceCommand("debug.hdr.verification", "打开 HDR 验证", "打开 HDR 验证"),
         CliSurfaceCommand("debug.live.verification", "打开实况验证", "打开实况验证"),
-        CliSurfaceCommand("settings.llm.import_slot", "导入模型槽", "导入模型槽"),
+        CliSurfaceCommand("settings.llm.import_slot", "导入模型 Zip 压缩包", "导入模型 Zip 压缩包"),
         CliSurfaceCommand("settings.inference.edit", "推理列表编辑", "推理列表编辑"),
         CliSurfaceCommand("settings.inference.open", "打开推理任务详情", "打开推理任务详情"),
         CliSurfaceCommand("settings.inference.edit.select_all", "推理编辑全选", "推理编辑全选"),

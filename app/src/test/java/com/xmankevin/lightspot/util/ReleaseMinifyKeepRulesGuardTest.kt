@@ -1,5 +1,6 @@
 package com.xmankevin.lightspot.util
 
+import com.xmankevin.lightspot.test.guard.hasCode
 import com.xmankevin.lightspot.test.guard.readCode
 import com.xmankevin.lightspot.test.guard.SourceGuard
 
@@ -60,6 +61,24 @@ class ReleaseMinifyKeepRulesGuardTest {
         assertTrue(
             "不得再 keep 已不存在的 PointerInputScopeImpl",
             !rules.contains("-keep class androidx.compose.ui.input.pointer.PointerInputScopeImpl"),
+        )
+    }
+
+    @Test
+    fun pdfReflectedMembers_keptUnderSameNames() {
+        val rules = repoFile("proguard-rules.pro").readCode()
+        val host = repoFile("src/main/java/com/xmankevin/lightspot/ui/business/ArticlePdfViewerHost.kt").readCode()
+        assertTrue(
+            "PDF 宿主反射的阅读器视图取值方法须 keep，否则正式包横竖屏恢复与回顶动画失效",
+            rules.contains("class androidx.pdf.compose.PdfViewerState") &&
+                rules.contains("androidx.pdf.view.PdfView getPdfView\$pdf_compose();") &&
+                host.hasCode("getMethod(\"getPdfView\\\$pdf_compose\")"),
+        )
+        assertTrue(
+            "PDF 宿主反射的惯性滚动器字段须 keep，否则正式包回顶停不住惯性",
+            rules.contains("class androidx.pdf.view.PdfView") &&
+                rules.contains("androidx.pdf.view.RelativeScroller scroller;") &&
+                host.hasCode("getDeclaredField(\"scroller\")"),
         )
     }
 }

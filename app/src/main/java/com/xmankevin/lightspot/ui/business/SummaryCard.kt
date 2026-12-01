@@ -3,34 +3,24 @@ import com.xmankevin.lightspot.ui.unified.chrome.GradientCardChromeScope
 import com.xmankevin.lightspot.ui.unified.icon.UnifiedIcon
 import com.xmankevin.lightspot.ui.unified.icon.UnifiedIconSize
 import com.xmankevin.lightspot.ui.unified.DisplayText
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import com.xmankevin.lightspot.ui.unified.icon.AppIconStore as Icons
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import com.xmankevin.lightspot.ui.unified.UnifiedMenuItem
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.key
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -41,7 +31,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -53,12 +42,12 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import com.xmankevin.lightspot.ui.unified.UnifiedCapsuleButton
 import com.xmankevin.lightspot.ui.unified.UnifiedCircleButton
+import com.xmankevin.lightspot.ui.unified.rememberPullRefreshSpinDegrees
 import com.xmankevin.lightspot.ui.unified.chrome.UnifiedFormFieldChromeHost
 import com.xmankevin.lightspot.ui.unified.chrome.UnifiedFormFieldChromeTuning
 import com.xmankevin.lightspot.ui.unified.CompactFieldLeadingIconEdgePadding
@@ -75,7 +64,6 @@ import com.xmankevin.lightspot.ui.unified.UnifiedMenu
 import com.xmankevin.lightspot.util.time.formatDailyDatePickerLabel
 import com.xmankevin.lightspot.util.display.DisplayTextKind
 import com.xmankevin.lightspot.util.time.todayDateYmd
-import com.xmankevin.lightspot.data.model.FeedItem
 import kotlinx.coroutines.delay
 
 private val SummaryCardPadding = 16.dp
@@ -95,6 +83,7 @@ private fun SummaryCardHeader(
     trailingContent: @Composable (() -> Unit)?,
     onGenerateClick: () -> Unit,
     isLoading: Boolean,
+    isWaiting: Boolean = false,
     generateEnabled: Boolean = true,
     cancelledState: Boolean,
     justFailed: Boolean,
@@ -164,6 +153,16 @@ private fun SummaryCardHeader(
             if (trailingContent != null) {
                 trailingContent.invoke()
             }
+            val showWaiting = isWaiting && isLoading && !justCompleted && !justFailed && !cancelledState
+            val showGenerating = isLoading && !showWaiting && !justCompleted && !justFailed && !cancelledState
+            // 常驻转圈只在等待态挂载，离开等待即停帧（§16.3）
+            val waitingRotation: (() -> Float)? = if (showWaiting) {
+                val waitingSpin = rememberPullRefreshSpinDegrees()
+                val readSpin: () -> Float = { waitingSpin.value }
+                readSpin
+            } else {
+                null
+            }
             UnifiedCapsuleButton(
                 onClick = onGenerateClick,
                 cliId = generateCliId,
@@ -171,13 +170,15 @@ private fun SummaryCardHeader(
                     cancelledState -> Icons.Default.Close
                     justFailed -> Icons.Default.Error
                     justCompleted -> Icons.Default.Check
+                    showWaiting -> Icons.Filled.HourglassTop
                     else -> Icons.Default.AutoAwesome
                 },
                 text = when {
                     cancelledState -> "已取消"
                     justFailed -> "生成失败"
                     justCompleted -> "已完成"
-                    isLoading -> "生成中⋯"
+                    showWaiting -> "等待前序任务"
+                    showGenerating -> "生成中⋯"
                     else -> "生成"
                 },
                 resultText = when {
@@ -188,9 +189,11 @@ private fun SummaryCardHeader(
                 },
                 // 收藏摘要等场景需在关键词为空时仍可点击，以便触发 toast 与按钮动效
                 enabled = true,
-                loading = isLoading && !justCompleted && !justFailed && !cancelledState,
+                // waiting：沙漏转圈，禁止 capsule Progress 环
+                loading = showGenerating,
                 clickableWhenLoading = true,
                 loadingText = "生成中⋯",
+                iconRotationZ = waitingRotation,
                 containerColor = gradientBtn.containerColor,
                 borderColor = gradientBtn.borderColor,
                 iconTint = gradientBtn.iconTint,
@@ -266,6 +269,7 @@ fun SummaryCard(
     titleIcon: ImageVector,
     summaryText: String,
     isLoading: Boolean,
+    isWaiting: Boolean = false,
     generatedAtSuffix: String?,
     onGenerateClick: () -> Unit,
     expanded: Boolean,
@@ -361,6 +365,7 @@ fun SummaryCard(
                         onGenerateClick()
                     },
                     isLoading = isLoading,
+                    isWaiting = isWaiting,
                     cancelledState = cancelledState,
                     justFailed = justFailed,
                     justCompleted = justCompleted,

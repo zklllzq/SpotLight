@@ -9,6 +9,8 @@ import org.junit.Test
 
 import com.xmankevin.lightspot.data.llm.engine.ResourcePressureState
 import com.xmankevin.lightspot.data.llm.residency.ResidencyRetryUnloadPolicy
+import com.xmankevin.lightspot.test.guard.SourceGuard
+import com.xmankevin.lightspot.test.guard.hasCode
 class ResidencyRetryUnloadPolicyTest {
 
     @Test
@@ -242,5 +244,17 @@ class ResidencyRetryUnloadPolicyTest {
                 forceUnload = false,
             ),
         )
+    }
+
+    @Test
+    fun structuredParseFailureReload_forcesUnloadUnderResidency() {
+        val generate = SourceGuard.read("data/llm/engine/LlmOnDeviceGenerate.kt")
+        val favorite = SourceGuard.read("data/llm/favoritesummary/FavoriteSummaryRunner.kt")
+        for (src in listOf(generate, favorite)) {
+            assertTrue(src.hasCode("if (!skipExpensiveReload) {"))
+            assertFalse("解析失败重载禁止只 resetSession", src.hasCode("safeUnloadForRetry()"))
+        }
+        assertTrue(generate.hasCode("if (router.engine.isLoaded()) { router.safeUnloadForRetry(forceUnload = true) }"))
+        assertTrue(favorite.hasCode("if (rt.engineAccess.engine.isLoaded()) { llm.safeUnloadForRetry(forceUnload = true) }"))
     }
 }

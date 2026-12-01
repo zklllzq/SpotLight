@@ -58,7 +58,16 @@ class DesignChangeLedgerGuardTest {
         val aggregated = aggregatedCatalogObjects(file).flatMap { name ->
             literalCommandIds(KotlinAst.parse(SourceGuard.repoFile("$CliDir/$name.kt")), "CliSurfaceCommand")
         }
-        return literalCommandIds(file, "cmd") + aggregated + expandedRouteIds(file)
+        return literalCommandIds(file, "cmd") + aggregated + expandedRouteIds(file) + listRailIds()
+    }
+
+    /** 列表滑动目录：每条 `rail("list.scroll.x")` 同时产出滑动与回顶 `list.top.x` 两条命令。 */
+    private fun listRailIds(): Set<String> {
+        val scrollIds = literalCommandIds(
+            KotlinAst.parse(SourceGuard.repoFile("$CliDir/CliListScrollSurfaces.kt")),
+            "rail",
+        ).filter { it.startsWith("list.scroll.") }
+        return (scrollIds + scrollIds.map { it.replace("list.scroll.", "list.top.") }).toSet()
     }
 
     /** 产品面 `addAll(CliXxx.commands())` 拼进来的同包目录对象。 */

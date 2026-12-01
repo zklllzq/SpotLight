@@ -2,76 +2,28 @@ package com.xmankevin.lightspot.ui.screens
 
 import android.util.Log
 import androidx.lifecycle.viewModelScope
-import com.xmankevin.lightspot.core.startup.FeedCacheWarmupCoordinator
 import com.xmankevin.lightspot.data.feed.FeedDisplayCopySidecarSync
 import com.xmankevin.lightspot.debugpack.debugResumeSwitchReplacesRefresh
 import com.xmankevin.lightspot.debugpack.debugTimedAutoRefreshReplacesNetwork
-import com.xmankevin.lightspot.data.insight.triage.HomeFeedListMode
-import com.xmankevin.lightspot.data.insight.triage.HomeTopicVisibleHeap
-import com.xmankevin.lightspot.data.insight.triage.InboxTriageBucketsResult
-import com.xmankevin.lightspot.data.insight.topic.TopicClassificationRunGuard
-import com.xmankevin.lightspot.data.insight.triage.absorbUncategorizedIntoIncomingHeaps
 import com.xmankevin.lightspot.data.insight.triage.buildInboxTriageHeapCandidates
 import com.xmankevin.lightspot.data.insight.triage.buildInboxTriagePendingForLlm
 import com.xmankevin.lightspot.data.insight.triage.inboxTriageAssignedLinks
 import com.xmankevin.lightspot.data.insight.triage.inboxTriageCandidateKey
-import com.xmankevin.lightspot.data.insight.anomaly.mergeInboxTriageAnomalyAlerts
-import com.xmankevin.lightspot.data.insight.triage.mergeInboxTriageHeapRecords
-import com.xmankevin.lightspot.data.insight.triage.orOrdinaryIfDisabled
-import com.xmankevin.lightspot.data.llm.orchestration.AI_INSIGHT_WAITING_FOR_TRIAGE_PHASE
-import com.xmankevin.lightspot.data.llm.ForegroundWorkOutcome
-import com.xmankevin.lightspot.data.llm.orchestration.HomeForegroundPipeline
-import com.xmankevin.lightspot.data.llm.orchestration.HomeForegroundSchedulingContext
-import com.xmankevin.lightspot.data.llm.InboxTriageDuplicateException
 import com.xmankevin.lightspot.data.llm.orchestration.InboxTriageResumeGate
-import com.xmankevin.lightspot.data.llm.InferenceTaskCoordinator
-import com.xmankevin.lightspot.data.llm.commitInboxTriageBatchForegroundStats
-import com.xmankevin.lightspot.data.llm.orchestration.isInboxTriageTerminalBatchResumeReason
 import com.xmankevin.lightspot.data.model.FeedItem
 import com.xmankevin.lightspot.data.prefs.AiCapability
-import com.xmankevin.lightspot.data.prefs.ConfigExportImport
-import com.xmankevin.lightspot.data.prefs.InboxTriageHomeSnapshot
-import com.xmankevin.lightspot.data.prefs.ModelChoice
-import com.xmankevin.lightspot.data.prefs.ModelSlot
-import com.xmankevin.lightspot.data.prefs.PodcastStatus
-import com.xmankevin.lightspot.data.prefs.PodcastType
-import com.xmankevin.lightspot.data.prefs.ReadLaterDataStore
-import com.xmankevin.lightspot.data.prefs.TOPIC_STATUS_COMPLETED
-import com.xmankevin.lightspot.data.prefs.shouldRestoreToHomeUi
-import com.xmankevin.lightspot.data.prefs.usableAsHeapSnapshot
-import com.xmankevin.lightspot.data.remote.CloudModelResolver
-import com.xmankevin.lightspot.data.remote.SummaryCloudModelDisplayLabels
-import com.xmankevin.lightspot.data.article.autocache.ArticleContentAutoCache
 import com.xmankevin.lightspot.data.source.feedLinkSetsEqual
 import com.xmankevin.lightspot.data.source.isFeedUnchangedForRefresh
-import com.xmankevin.lightspot.data.source.shouldDeferFeedCacheReplaceDuringRefresh
 import com.xmankevin.lightspot.data.source.uiIsAheadOfFeedSnapshot
-import com.xmankevin.lightspot.data.article.ReadLinksUiUpdateGate
-import com.xmankevin.lightspot.util.image.FeedCoverLoadCoordinator
-import com.xmankevin.lightspot.data.llm.translate.LanguageDetector
-import com.xmankevin.lightspot.util.time.getDateLabel
-import com.xmankevin.lightspot.util.time.parsePubDateForLabelWithFallback
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.debounce
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import kotlinx.coroutines.yield
-import java.util.concurrent.atomic.AtomicBoolean
 
 fun HomeViewModel.refreshImpl() {
     refreshJob?.cancel()
@@ -104,6 +56,9 @@ fun HomeViewModel.cancelRefreshImpl() {
 
 /** 刷新胶囊处在等待分流或正在分流时，取消这次 AI 分流，胶囊改走「分流已取消」。 */
 fun HomeViewModel.cancelPullRefreshTriageImpl() {
+    // 用户主动停止：本批只在本进程保留认领，autoRun 不再拉起；重启后照常分流。
+    // 手动「重新分流」仍走 forceInboxTriageFromUser → unclaimIncomplete。
+    InboxTriageResumeGate.markUserStop()
     cancelInboxTriageInferenceTasks()
     viewModelScope.launch(ioDispatcher) {
         runCatching { deps.process.inboxTriageDataStore.setRunPending(false) }
@@ -142,6 +97,28 @@ fun HomeViewModel.clearRefreshCompletedWithoutItemChanges() {
     _state.update { it.copy(feed = it.feed.copy(refreshCompletedWithoutItemChanges = false)) }
 }
 
+/**
+ * AI 摘要（[AiCapability.MULTI_SUMMARY] / 每日简报）自动检查：与是否走网络刷新无关。
+ * debug preview / 清理后跳过网络 不得再把这条一并跳掉。
+ */
+internal fun HomeViewModel.scheduleYesterdaySummaryCheckIfNeeded(reason: String) {
+    if (yesterdayCheckTriggered) {
+        Log.d("LightSpot/Yesterday", "scheduleYesterdaySummaryCheck: already triggered reason=$reason")
+        return
+    }
+    // 能力关闭时不占「已触发」名额，开启后下次 launch/resume 仍可自动检查
+    if (llmTaskRouter.isCapabilityDisabledNow(AiCapability.MULTI_SUMMARY)) {
+        Log.i("LightSpot/Yesterday", "scheduleYesterdaySummaryCheck: skip (MULTI_SUMMARY disabled) reason=$reason")
+        return
+    }
+    yesterdayCheckTriggered = true
+    Log.i("LightSpot/Yesterday", "scheduleYesterdaySummaryCheck: start reason=$reason")
+    summaryHelper.summaryGenerationJob?.cancel()
+    summaryHelper.summaryGenerationJob = viewModelScope.launch(exceptionHandler) {
+        summaryHelper.checkAndGenerateYesterdaySummary()
+    }
+}
+
 fun HomeViewModel.autoRefreshOnLaunch() {
     if (hasAutoRefreshed) {
         Log.d("LightSpot/Yesterday", "autoRefreshOnLaunch: hasAutoRefreshed=true, skip")
@@ -165,6 +142,7 @@ fun HomeViewModel.autoRefreshOnLaunch() {
                 if (!feedCacheUiAlreadyHydrated()) {
                     loadFromCacheOnly()
                 }
+                scheduleYesterdaySummaryCheckIfNeeded("launch-cleanup-skip-network")
                 return@launch
             }
             val pastLaunchInterval = lastRefreshCompletedAt <= 0 || (System.currentTimeMillis() - lastRefreshCompletedAt) >= 30 * 60 * 1000
@@ -189,15 +167,13 @@ fun HomeViewModel.autoRefreshOnLaunch() {
                         refreshFeeds(incremental = true)
                     }
                 }
-                if (!yesterdayCheckTriggered) {
-                    yesterdayCheckTriggered = true
-                    summaryHelper.summaryGenerationJob?.cancel()
-                    summaryHelper.summaryGenerationJob = viewModelScope.launch(exceptionHandler) { summaryHelper.checkAndGenerateYesterdaySummary() }
-                }
+                scheduleYesterdaySummaryCheckIfNeeded("launch-within-30min")
                 return@launch
             }
             if (debugTimedAutoRefreshReplacesNetwork()) {
                 Log.i("LightSpot/Feed", "autoRefreshOnLaunch: debug preview only")
+                // debug 只替网络刷新预览，禁止顺带跳过 AI 摘要自动检查
+                scheduleYesterdaySummaryCheckIfNeeded("launch-debug-preview")
                 return@launch
             }
             try {
@@ -209,11 +185,7 @@ fun HomeViewModel.autoRefreshOnLaunch() {
                     refreshFeeds(incremental = true)
                 }
                 // 无论 refresh 是否超时完成，仅在本进程内触发一次昨日简报检查
-                if (!yesterdayCheckTriggered) {
-                    yesterdayCheckTriggered = true
-                    summaryHelper.summaryGenerationJob?.cancel()
-                    summaryHelper.summaryGenerationJob = viewModelScope.launch(exceptionHandler) { summaryHelper.checkAndGenerateYesterdaySummary() }
-                }
+                scheduleYesterdaySummaryCheckIfNeeded("launch-after-network")
             } finally {
                 _state.update { it.copy(feed = it.feed.copy(isRefreshing = false)) }
             }
@@ -234,6 +206,7 @@ fun HomeViewModel.autoRefreshOnResume() {
     viewModelScope.launch(exceptionHandler) {
         if (debugResumeSwitchReplacesRefresh()) {
             Log.i("LightSpot/Feed", "autoRefreshOnResume: debug preview only")
+            scheduleYesterdaySummaryCheckIfNeeded("resume-debug-switch")
             return@launch
         }
         if (System.currentTimeMillis() - lastResumeRefreshAtMs < 60_000L) return@launch
@@ -244,6 +217,7 @@ fun HomeViewModel.autoRefreshOnResume() {
             if (!feedCacheUiAlreadyHydrated()) {
                 loadFromCacheOnly()
             }
+            scheduleYesterdaySummaryCheckIfNeeded("resume-cleanup-skip-network")
             return@launch
         }
         val pastInterval = lastRefreshCompletedAt <= 0 || (System.currentTimeMillis() - lastRefreshCompletedAt) >= 30 * 60 * 1000
@@ -261,15 +235,12 @@ fun HomeViewModel.autoRefreshOnResume() {
             }
             // 未走网络刷新时 feedState.items 引用可能不变，LaunchedEffect 不会重跑；仍尝试排队批量 AI 速览（例如正文已缓存、待升级全文速览）
             scheduleAiInsightForFeedItems(_state.value.feed.items)
-            if (!yesterdayCheckTriggered) {
-                yesterdayCheckTriggered = true
-                summaryHelper.summaryGenerationJob?.cancel()
-                summaryHelper.summaryGenerationJob = viewModelScope.launch(exceptionHandler) { summaryHelper.checkAndGenerateYesterdaySummary() }
-            }
+            scheduleYesterdaySummaryCheckIfNeeded("resume-within-30min")
             return@launch
         }
         if (debugTimedAutoRefreshReplacesNetwork()) {
             Log.i("LightSpot/Feed", "autoRefreshOnResume: debug preview only, skip network")
+            scheduleYesterdaySummaryCheckIfNeeded("resume-debug-preview")
             return@launch
         }
         runSharedNetworkRefresh("autoRefreshOnResume") {
@@ -278,11 +249,7 @@ fun HomeViewModel.autoRefreshOnResume() {
                 withTimeoutOrNull(45_000L) {
                     refreshFeeds(incremental = true)
                 }
-                if (!yesterdayCheckTriggered) {
-                    yesterdayCheckTriggered = true
-                    summaryHelper.summaryGenerationJob?.cancel()
-                    summaryHelper.summaryGenerationJob = viewModelScope.launch(exceptionHandler) { summaryHelper.checkAndGenerateYesterdaySummary() }
-                }
+                scheduleYesterdaySummaryCheckIfNeeded("resume-after-network")
             } finally {
                 _state.update { it.copy(feed = it.feed.copy(isRefreshing = false)) }
             }
@@ -441,7 +408,7 @@ internal fun HomeViewModel.applyDeferredFeedRefreshToUi(
 
 /**
  * 刷新结果落地后判断胶囊要不要接着显示分流。
- * 开关关着、当前不是 AI 列表、或没有待分流资讯时，不进入这一阶段。
+ * 开关关着或没有待分流资讯时不进入；普通列表与 AI 列表同等跟随（取消仍走 unclaim）。
  */
 internal fun HomeViewModel.schedulePullTriageFollowAfterRefresh(items: List<FeedItem>) {
     // 同一次刷新会从「先记下」和「再上屏」各进来一次。判定还没写完时不要把跟随旗标打回未定。
@@ -453,7 +420,6 @@ internal fun HomeViewModel.schedulePullTriageFollowAfterRefresh(items: List<Feed
         var generationAfter = inboxTriageTriggerGeneration.value
         val follow = runCatching {
             if (!isInboxTriageCapabilityEnabledNow()) return@runCatching false
-            if (_inboxTriageUiState.value.listMode != HomeFeedListMode.AI) return@runCatching false
             val pending = buildInboxTriagePendingForLlm(
                 allCandidates = buildInboxTriageHeapCandidates(items),
                 assignedLinks = inboxTriageAssignedLinks(_inboxTriageUiState.value.heapRecords),

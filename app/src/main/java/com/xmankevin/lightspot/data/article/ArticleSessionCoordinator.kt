@@ -28,6 +28,8 @@ import com.xmankevin.lightspot.data.prefs.ShowOriginalTitleInListDataStore
 import com.xmankevin.lightspot.data.prefs.TranslationCacheEntry
 import com.xmankevin.lightspot.data.source.FeedRepository
 import com.xmankevin.lightspot.data.llm.OnDeviceTaskQueue
+import com.xmankevin.lightspot.data.article.pdf.launchArticleFileBody
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -86,12 +88,25 @@ class ArticleSessionCoordinator(
     private val readLaterDataStore: ReadLaterDataStore,
     private val articleContentEngine: ArticleContentEngine,
     private val appScope: CoroutineScope,
+    private val appContext: android.content.Context,
     private val appendReadingFacts: suspend (ArticleReadingSessionSnapshot, Set<String>) -> Unit,
     private val setArticleOpenForPreVectorization: (Boolean) -> Unit,
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
     var translationJob: Job? = null
     var closeArticleJob: Job? = null
+    private var fileBodyJob: Job? = null
     private val closeAnimation = ArticleCloseAnimationGate()
+
+    /** 文件正文面的唯一入口：打开文章与补全文都走这里，同一篇不重复下载。 */
+    fun openArticleFileBody(link: String, kind: ArticleFileKind) {
+        val current = _session.value.article
+        if (current.selectedArticle?.link != link) return
+        val pdfInFlightOrReady = fileBodyJob?.isActive == true || current.fileBody is ArticleFileBody.PdfReady
+        if (kind == ArticleFileKind.PDF && pdfInFlightOrReady) return
+        fileBodyJob?.cancel()
+        fileBodyJob = launchArticleFileBody(appScope, ioDispatcher, appContext, _session, link, kind)
+    }
 
     fun onCloseAnimationFinished() {
         _session.update { it.copy(article = it.article.copy(selectionBorderReleased = true)) }
@@ -260,6 +275,8 @@ class ArticleSessionCoordinator(
             newLink = item.link,
         )
         com.xmankevin.lightspot.util.perf.PerfTrace.begin("Article.openArticle.instantNavigateCommit")
+        fileBodyJob?.cancel()
+        fileBodyJob = null
         _session.update {
             it.copy(
                     article = it.article.copy(
@@ -276,6 +293,7 @@ class ArticleSessionCoordinator(
                     currentArticleAutoSummary = null,
                     preloadedTranslatedBlocks = null,
                     suppressHeavyContentOverlayHoldForSnapshot = false,
+                    fileBody = null,
                     // 无内存译文：须等磁盘 IO 合并后再展示正文。有内存译文且要展示译文正文：异步生成块期间保持 false，避免原文块冒充译文。
                     translationHydratedFromDisk = !pendingMemTranslatedBlocks && memTrans != null,
                 ),
@@ -654,18 +672,12 @@ class ArticleSessionCoordinator(
                         isFullTextAlready = false,
                     )
                 }
-                val escalate = ArticleWafUnlockPolicy.shouldEscalateToBrowserChannel(staged.rawBlocksForFullText, item.title)
-                if (fullTextAttempt.blockedByWaf && escalate) {
-                    ArticleWafUnlockCoordinator.enqueue(
-                        item.link,
-                        item.title,
-                        visibleCaptcha = fullTextAttempt.humanCaptcha,
-                        interstitialHtml = fullTextAttempt.interstitialHtml,
-                    )
-                }
-                if (fullTextAttempt.needsBrowserRender && escalate) {
-                    ArticleWafUnlockCoordinator.enqueueClientRender(item.link, item.title)
-                }
+                // 升级判定必须看用户已见正文：early 空时补齐与 Screen 同源的块缓存/RSS 摘要，禁止空块误升。
+                routeUserOpenFullTextAttempt(item.link, item.title, fullTextAttempt, visibleBlocks = {
+                    val opened = _session.value.article.preloadedBlocks?.takeIf { it.isNotEmpty() }
+                        ?: staged.displayBlocks?.takeIf { it.isNotEmpty() } ?: staged.rawBlocksForFullText
+                    withContext(ioDispatcher) { resolveBlocksForBrowserChannelEscalate(feedRepo, item, opened) }
+                }) { kind -> openArticleFileBody(item.link, kind) }
                 val fullTextOutcome = fullTextAttempt.outcome
                 if (fullTextOutcome != null &&
                     ArticleEnterIdleCommitGate.shouldCommitMerge(

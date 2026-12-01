@@ -78,7 +78,7 @@ internal fun failFavoriteTagsOnlyParse(message: String, cause: String, raw: Stri
 }
 
 internal fun parseFavoriteOneLineResult(raw: String, hiddenTags: Set<String> = emptySet()): Result<Pair<String, List<String>>> {
-    val prepared = repairFavoriteFullwidthFieldSplit(raw)
+    val prepared = repairEscapedFavoriteFieldBoundary(repairFavoriteFullwidthFieldSplit(raw))
     val jsonStr = mergeAdjacentFavoriteJsonObjects(prepared)
         ?: extractJsonObjectFromRaw(prepared)
         ?: run {

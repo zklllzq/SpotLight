@@ -4,7 +4,6 @@ import com.xmankevin.lightspot.data.json.LightSpotJsonEngine
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonPrimitive
-import kotlinx.serialization.json.boolean
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -25,6 +24,9 @@ import com.xmankevin.lightspot.data.llm.favoritesummary.mergeAdjacentFavoriteJso
 import com.xmankevin.lightspot.data.llm.favoritesummary.profileRawHasUsableReaderSummary
 import com.xmankevin.lightspot.data.llm.favoritesummary.repairFavoriteFullwidthFieldSplit
 import com.xmankevin.lightspot.data.llm.favoritesummary.repairJsonStructuralSymbols
+import com.xmankevin.lightspot.data.llm.favoritesummary.clipSalvagedFavoriteSummary
+import com.xmankevin.lightspot.data.llm.favoritesummary.isFavoriteInstructionEchoRaw
+import com.xmankevin.lightspot.data.llm.favoritesummary.repairEscapedFavoriteFieldBoundary
 import com.xmankevin.lightspot.data.llm.favoritesummary.salvageFavoriteResultFromRaw
 import com.xmankevin.lightspot.data.llm.favoritesummary.salvageFavoriteTagsOnlyFromRaw
 import com.xmankevin.lightspot.data.llm.favoritesummary.sanitizeFavoriteJsonCandidate
@@ -177,6 +179,59 @@ class FavoriteJsonRepairTest {
         val (summary, tags) = salvaged!!
         assertTrue(summary.startsWith("李卫铳于2014年起"))
         assertEquals(listOf("具身智能", "机器人", "李卫铃", "里工实业", "国际竞争"), tags)
+    }
+
+    @Test
+    fun `摘要未闭合导致标签 key 带反斜杠时仍应打捞标签`() {
+        // 01:49 真机：摘要未闭合，模型写出 \"标签\":[...]
+        val raw = "{\"摘要\":\"德系最大 SUV 奥迪 Q9 于广州车展首秀\",\\\"标签\\\":[\\\"奥迪 Q9\\\",\\\"德系 SUV\\\",\\\"广州车展\\\",\\\"六座布局\\\"]}"
+        val salvaged = salvageFavoriteResultFromRaw(raw)
+        assertNotNull(salvaged)
+        val (summary, tags) = salvaged!!
+        assertTrue(summary.contains("奥迪 Q9"))
+        assertFalse("摘要不得吞进标签字段", summary.contains("标签"))
+        assertEquals(listOf("奥迪 Q9", "德系 SUV", "广州车展", "六座布局"), tags)
+    }
+
+    @Test
+    fun `vivo 摘要转义未闭合时不得把标签 JSON 并进摘要`() {
+        // 11-30 12:12 真机：调色盘。\",\"标签\":[…] — salvage 曾把尾巴写进用户可见摘要
+        val raw = """```json {"摘要":"vivo S70 新增\"闪光定格 Live\"，暗光下按快门即可定格最好看的一帧，实现人物立起后再自动环绕运镜，由清晰人像生成真实空间感知。同时\"趣贴\"功能自动识别画面主体生成动态贴纸，保留 Live 调色盘。\",\"标签\":[\"vivo S70\",\"闪光定格 Live\",\"暗光人像\",\"空间影像\",\"趣贴\",\"Live 调色盘\"]}" ```"""
+        val boundaryFixed = repairEscapedFavoriteFieldBoundary(raw)
+        assertTrue("须还原成 \",\"标签\":（含摘要闭合引号）", boundaryFixed.contains("\",\"标签\":"))
+        assertFalse("不得只修成 ,\"标签\": 而丢掉摘要闭合引号", Regex("""。,"标签":""").containsMatchIn(boundaryFixed))
+        val salvaged = salvageFavoriteResultFromRaw(raw)
+        assertNotNull(salvaged)
+        val (summary, tags) = salvaged!!
+        assertTrue(summary.contains("闪光定格 Live"))
+        assertTrue(summary.contains("调色盘"))
+        assertFalse(summary.contains("\"标签\""))
+        assertFalse(summary.contains("暗光人像"))
+        assertFalse("摘要末不得残留字段分隔逗号", summary.endsWith(","))
+        assertEquals(
+            listOf("vivo S70", "闪光定格 Live", "暗光人像", "空间影像", "趣贴", "Live 调色盘"),
+            tags,
+        )
+        assertTrue(summary.endsWith("调色盘。"))
+    }
+
+    @Test
+    fun `clipSalvagedFavoriteSummary 截断标签残片`() {
+        val dirty = """正文结束。","标签":["A","B"]}"""
+        assertEquals("正文结束。", clipSalvagedFavoriteSummary(dirty))
+    }
+
+    @Test
+    fun `instruction-echo 占位输出可识别`() {
+        assertTrue(isFavoriteInstructionEchoRaw("{摘要描述} 标签：[简短标签短语]"))
+        assertTrue(isFavoriteInstructionEchoRaw("{摘要，标签}"))
+        assertTrue(
+            isFavoriteInstructionEchoRaw(
+                "``` [提取核心事实、时间、人物、事件、影响、意义等关键信息，按重要性排序] ``` （已为您生成符合要求的摘要和标签）",
+            ),
+        )
+        assertTrue(isFavoriteEmptyShellOrRefusalRaw("{摘要描述}"))
+        assertFalse(isFavoriteInstructionEchoRaw("""{"摘要":"稀土价格波动","标签":["稀土"]}"""))
     }
 
     @Test

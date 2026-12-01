@@ -4,5 +4,4 @@
     <color name="ic_launcher_background">#FF0A0E1A</color>
     <!-- 与 LightSpotTheme 暗色 contentAreaBg 一致（纯黑），避免 window 用 surface_dark 时与正文区 #000000 闪变 -->
     <color name="window_content_area">#FF000000</color>
-    <color name="brand_splash_background">#FF0A0E1A</color>
-</resources>
+    <color name="brand_splash_background">#FF0A0E1A</color></resources>

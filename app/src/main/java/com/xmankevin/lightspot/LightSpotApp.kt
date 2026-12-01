@@ -49,6 +49,8 @@ class LightSpotApp : Application(), SingletonImageLoader.Factory {
 
     override fun onCreate() {
         super.onCreate()
+        // 隔离进程（PDF 沙箱服务等）无文件权限、不得注册广播；应用级初始化会让其启动即崩，服务永不连上。
+        if (android.os.Process.isIsolated()) return
         ReleaseMinifyIntegrityProbe.run()
         com.xmankevin.lightspot.cli.installUnifiedObserveHookStore(debug = BuildConfig.DEBUG)
         com.xmankevin.lightspot.ui.installUnifiedHostHookStore()

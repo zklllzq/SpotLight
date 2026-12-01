@@ -232,7 +232,8 @@ internal class LlmOnDeviceGenerate(
         }
         if (!skipExpensiveReload) {
             if (router.engine.isLoaded()) {
-                router.safeUnloadForRetry()
+                // 非空壳解析失败：驻留下也必须 forceUnload，禁止仅 resetSession
+                router.safeUnloadForRetry(forceUnload = true)
             }
             if (router.ensureEngineLoaded(
                     ModelSlot.SUMMARY,

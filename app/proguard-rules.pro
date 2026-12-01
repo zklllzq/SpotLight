@@ -26,6 +26,14 @@
     <init>(android.app.Application);
 }
 
+# PDF 阅读面：ArticlePdfViewerHost 按名字反射取阅读器视图与惯性滚动器（横竖屏恢复位置、回顶停惯性）。
+-keepclassmembers class androidx.pdf.compose.PdfViewerState {
+    androidx.pdf.view.PdfView getPdfView$pdf_compose();
+}
+-keepclassmembers class androidx.pdf.view.PdfView {
+    androidx.pdf.view.RelativeScroller scroller;
+}
+
 # === Compose（手势包；PointerInputScopeImpl 在当前 Compose 已不存在，不再 keep 过时类名）===
 -keep class androidx.compose.foundation.gestures.** { *; }
 

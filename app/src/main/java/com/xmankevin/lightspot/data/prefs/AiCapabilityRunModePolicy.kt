@@ -70,43 +70,6 @@ fun aiCapabilityChoiceBlockMessage(
     }
 }
 
-/** 端/云配置变化后，把已保存但不再合法的运行方式纠到仍可用的选项；两端都没有则关闭。 */
-fun aiCapabilityReconcileChoice(
-    rowId: String,
-    current: String,
-    availability: AiCapabilityRunAvailability,
-): String {
-    if (current == ModelChoice.DISABLED) return ModelChoice.DISABLED
-    if (aiCapabilityChoiceAllowed(rowId, current, availability)) return current
-
-    fun allowed(choice: String): Boolean = aiCapabilityChoiceAllowed(rowId, choice, availability)
-
-    return when (current) {
-        ModelChoice.CLOUD_ONLY, ModelChoice.CLOUD_TEXT_SYSTEM_TTS -> when {
-            allowed(ModelChoice.ALWAYS_ON_DEVICE) -> ModelChoice.ALWAYS_ON_DEVICE
-            current == ModelChoice.CLOUD_TEXT_SYSTEM_TTS && allowed(ModelChoice.CLOUD_ONLY) ->
-                ModelChoice.CLOUD_ONLY
-            // 播客缺火山账号但 DeepSeek 在：留在云端文本，语音退到系统朗读。
-            current == ModelChoice.CLOUD_ONLY && allowed(ModelChoice.CLOUD_TEXT_SYSTEM_TTS) ->
-                ModelChoice.CLOUD_TEXT_SYSTEM_TTS
-            else -> ModelChoice.DISABLED
-        }
-        ModelChoice.ON_DEVICE_WHEN_OFFLINE -> when {
-            allowed(ModelChoice.ALWAYS_ON_DEVICE) -> ModelChoice.ALWAYS_ON_DEVICE
-            allowed(ModelChoice.CLOUD_ONLY) -> ModelChoice.CLOUD_ONLY
-            allowed(ModelChoice.CLOUD_TEXT_SYSTEM_TTS) -> ModelChoice.CLOUD_TEXT_SYSTEM_TTS
-            else -> ModelChoice.DISABLED
-        }
-        // 播客火山账号可用时走云端语音，只有 DeepSeek 时才退到系统朗读。
-        ModelChoice.ALWAYS_ON_DEVICE -> when {
-            allowed(ModelChoice.CLOUD_ONLY) -> ModelChoice.CLOUD_ONLY
-            allowed(ModelChoice.CLOUD_TEXT_SYSTEM_TTS) -> ModelChoice.CLOUD_TEXT_SYSTEM_TTS
-            else -> ModelChoice.DISABLED
-        }
-        else -> ModelChoice.DISABLED
-    }
-}
-
 /** 能力纠偏时用的设置行 id：语义搜索 / 播客单独，其余按 Main 云端规则。 */
 fun aiCapabilityReconcileRowId(capabilityKey: String): String = when (capabilityKey) {
     "semantic_search" -> "semantic_search"

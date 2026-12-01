@@ -10,6 +10,9 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import com.xmankevin.lightspot.data.insight.anomaly.AnomalyAlert
+import com.xmankevin.lightspot.data.insight.anomaly.EVIDENCE_TIME_PARSE_REV
+import com.xmankevin.lightspot.data.insight.anomaly.bumpEvidenceTimeParseLruEpoch
+import com.xmankevin.lightspot.data.insight.anomaly.refreshAnomalyEvidenceTimesList
 import com.xmankevin.lightspot.data.insight.triage.HomeFeedListMode
 import com.xmankevin.lightspot.data.insight.triage.InboxTriageBucketsResult
 import com.xmankevin.lightspot.data.insight.triage.InboxTriageHeapMemberOrderPolicy
@@ -125,6 +128,7 @@ class InboxTriageDataStore(private val context: Context, private val db: ListSql
     private var bucketsCache: InboxTriageHomeSnapshot? = null
     @Volatile
     private var bucketsCacheReady = false
+    @Volatile private var evidenceTimeParseChecked = false
     @Volatile
     private var heapsCache: List<InboxTriageHeapRecord> = emptyList()
     @Volatile
@@ -175,6 +179,7 @@ class InboxTriageDataStore(private val context: Context, private val db: ListSql
         private const val ROW_RUN_PENDING = "inbox_triage_run_pending"
         private const val ROW_FULL_RERUN_PENDING = "inbox_triage_full_rerun_pending"
         private const val ROW_LAST_CANDIDATE_KEY = "inbox_triage_last_candidate_key"
+        private const val ROW_EVIDENCE_TIME_PARSE_REV = "inbox_triage_evidence_time_parse_rev"
 
         /** 组内资讯行键 = 组名 + 分隔符 + 组内位置；按位置而非 link 作键，同组重复 link 也不丢。 */
         private const val BUCKET_ITEM_SEPARATOR = '\u0001'
@@ -324,7 +329,9 @@ class InboxTriageDataStore(private val context: Context, private val db: ListSql
 
     /** 与内存里挂着的组同一口径：不按条数截断，否则冷启动只剩最早两组、新组丢失。 */
     private fun sanitizeAnomalyAlerts(alerts: List<AnomalyAlert>): List<AnomalyAlert> =
-        alerts.filter { it.signature.isNotBlank() }.distinctBy { it.signature }
+        refreshAnomalyEvidenceTimesList(
+            alerts.filter { it.signature.isNotBlank() }.distinctBy { it.signature },
+        )
 
     private fun sanitizeHeaps(heaps: List<InboxTriageHeapRecord>): List<InboxTriageHeapRecord> =
         heaps.mapNotNull { heap ->
@@ -608,6 +615,40 @@ class InboxTriageDataStore(private val context: Context, private val db: ListSql
         val userRules: InboxTriageUserRulesBlob,
     )
 
+    /**
+     * 升级一次性：旧版 snippet 优先抽错的证据时间按 URL 优先重写落盘，并抬 LRU epoch。
+     * 仅 IO；幂等。本进程确认过版本后不再开写事务（冷启动预载每次都会走到这里）。
+     */
+    private suspend fun ensureEvidenceTimeParseMigrated() {
+        if (evidenceTimeParseChecked) return
+        legacy.ensure()
+        var bumped = false
+        var refreshedSnap: InboxTriageHomeSnapshot? = null
+        db.edit(SNAPSHOT_NS) { tx ->
+            val rev = scalar(tx, ROW_EVIDENCE_TIME_PARSE_REV)?.toIntOrNull() ?: 0
+            if (rev >= EVIDENCE_TIME_PARSE_REV) return@edit
+            val snap = readBucketsSnapshot(tx)
+            if (snap != null) {
+                val alerts = sanitizeAnomalyAlerts(snap.anomalyAlertsOrEmpty)
+                val next = snap.copy(anomalyAlerts = alerts)
+                refreshedSnap = next
+                writeBucketsSnapshot(tx, next)
+            }
+            putScalar(tx, ROW_EVIDENCE_TIME_PARSE_REV, EVIDENCE_TIME_PARSE_REV.toString())
+            bumped = true
+        }
+        evidenceTimeParseChecked = true
+        if (bumped) {
+            bumpEvidenceTimeParseLruEpoch()
+            refreshedSnap?.let { snap ->
+                bucketsMutex.withLock {
+                    bucketsCache = snap
+                    bucketsCacheReady = true
+                }
+            }
+        }
+    }
+
     /** 冷启动一次读齐首页要 peek 的全部状态（单个只读快照）。 */
     suspend fun preloadHomeDisplaySnapshot() {
         if (bucketsCacheReady && heapsCacheReady && listModeCacheReady && userRulesCacheReady) {
@@ -615,6 +656,7 @@ class InboxTriageDataStore(private val context: Context, private val db: ListSql
             return
         }
         legacy.ensure()
+        ensureEvidenceTimeParseMigrated()
         val disk = db.query { tx ->
             DiskHome(
                 buckets = readBucketsSnapshot(tx),
@@ -656,6 +698,7 @@ class InboxTriageDataStore(private val context: Context, private val db: ListSql
     /** 摘要/每日选材只用三桶，禁止为了摘要去解析主题堆。 */
     suspend fun loadHomeBucketsSnapshot(): InboxTriageHomeSnapshot? {
         if (bucketsCacheReady) return bucketsCache
+        ensureEvidenceTimeParseMigrated()
         return bucketsMutex.withLock {
             if (bucketsCacheReady) return@withLock bucketsCache
             legacy.ensure()

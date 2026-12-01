@@ -393,6 +393,8 @@ object CliProductSurface {
         cmd("article.gallery.live", "实况播放", "实况播放", needsContent = true),
         cmd("article.gallery.save", "保存画廊图片", "保存画廊图片", needsContent = true),
         cmd("article.video.close", "关闭视频", "关闭视频", needsContent = true),
+        cmd("article.file.browse", "文件类文章用浏览器打开", "文件类文章用浏览器打开", needsContent = true),
+        cmd("article.pdf.scrub", "PDF 拖页码滑块到 --percent 处", "PDF 拖页码滑块到 --percent 处", needsContent = true),
         cmd("home.filter.date", "日期筛选", "日期筛选", vmFile = "HomeViewModel.kt", vmFunction = "toggleDateLabels"),
         cmd("home.filter.source", "来源筛选", "来源筛选", vmFile = "HomeViewModel.kt", vmFunction = "toggleSources"),
         cmd("home.filter.mode", "筛选模式", "筛选模式", vmFile = "HomeViewModel.kt", vmFunction = "toggleFilterModes"),

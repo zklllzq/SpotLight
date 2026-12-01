@@ -4,18 +4,13 @@ import com.xmankevin.lightspot.ui.adaptive.LocalListExtendsUnderNavigationRail
 import com.xmankevin.lightspot.ui.adaptive.listUnderNavigationRailStartPadding
 import com.xmankevin.lightspot.ui.unified.UnifiedHorizontalPager
 import com.xmankevin.lightspot.ui.unified.UnifiedPagerIndicator
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import com.xmankevin.lightspot.ui.unified.icon.AppIconStore as Icons
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -28,7 +23,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
@@ -46,7 +40,6 @@ import com.xmankevin.lightspot.data.prefs.AiCapability
 import com.xmankevin.lightspot.data.remote.CloudModelResolver
 import com.xmankevin.lightspot.util.time.last7DaysDatesYmd
 import com.xmankevin.lightspot.util.time.normalizeDailySummaryDateYmd
-import com.xmankevin.lightspot.util.source.sortBySourceName
 import com.xmankevin.lightspot.util.time.todayDateYmd
 import com.xmankevin.lightspot.ui.unified.ExpandableContentMotion
 import kotlinx.coroutines.delay
@@ -60,17 +53,20 @@ data class SummarySectionState(
     val summary: String = "",
     val lastDailySummaryTopic: String? = null,
     val summaryLoading: Boolean = false,
+    val summaryWaiting: Boolean = false,
     val summaryLastFailed: Boolean = false,
     val summaryForDate: String? = null,
     val summaryGeneratedAt: Long? = null,
     val weeklySummary: String = "",
     val lastWeeklySummaryTopic: String? = null,
     val weeklySummaryLoading: Boolean = false,
+    val weeklySummaryWaiting: Boolean = false,
     val weeklySummaryLastFailed: Boolean = false,
     val weeklySummaryGeneratedAt: Long? = null,
     val weeklySummaryDateLabel: String? = null,
     val favoriteSummary: String = "",
     val favoriteSummaryLoading: Boolean = false,
+    val favoriteSummaryWaiting: Boolean = false,
     val favoriteSummaryLastFailed: Boolean = false,
     val favoriteSummaryGeneratedAt: Long? = null,
     val summaryUsedOnDevice: Boolean = false,
@@ -119,17 +115,20 @@ fun UnifiedSummarySection(
     val summary = summarySectionState.summary
     val lastDailySummaryTopic = summarySectionState.lastDailySummaryTopic
     val summaryLoading = summarySectionState.summaryLoading
+    val summaryWaiting = summarySectionState.summaryWaiting
     val summaryLastFailed = summarySectionState.summaryLastFailed
     val summaryForDate = summarySectionState.summaryForDate
     val summaryGeneratedAt = summarySectionState.summaryGeneratedAt
     val weeklySummary = summarySectionState.weeklySummary
     val lastWeeklySummaryTopic = summarySectionState.lastWeeklySummaryTopic
     val weeklySummaryLoading = summarySectionState.weeklySummaryLoading
+    val weeklySummaryWaiting = summarySectionState.weeklySummaryWaiting
     val weeklySummaryLastFailed = summarySectionState.weeklySummaryLastFailed
     val weeklySummaryGeneratedAt = summarySectionState.weeklySummaryGeneratedAt
     val weeklySummaryDateLabel = summarySectionState.weeklySummaryDateLabel
     val favoriteSummary = summarySectionState.favoriteSummary
     val favoriteSummaryLoading = summarySectionState.favoriteSummaryLoading
+    val favoriteSummaryWaiting = summarySectionState.favoriteSummaryWaiting
     val favoriteSummaryLastFailed = summarySectionState.favoriteSummaryLastFailed
     val favoriteSummaryGeneratedAt = summarySectionState.favoriteSummaryGeneratedAt
     val summaryUsedOnDevice = summarySectionState.summaryUsedOnDevice
@@ -226,6 +225,7 @@ fun UnifiedSummarySection(
                         summary = summary,
                         lastSummaryTopic = lastDailySummaryTopic,
                         isLoading = summaryLoading,
+                        isWaiting = summaryWaiting,
                         lastRunFailed = summaryLastFailed,
                         summaryForDate = summaryForDate,
                         summaryGeneratedAt = summaryGeneratedAt,
@@ -251,6 +251,7 @@ fun UnifiedSummarySection(
                         weeklySummary = weeklySummary,
                         lastSummaryTopic = lastWeeklySummaryTopic,
                         isLoading = weeklySummaryLoading,
+                        isWaiting = weeklySummaryWaiting,
                         lastRunFailed = weeklySummaryLastFailed,
                         weeklySummaryGeneratedAt = weeklySummaryGeneratedAt,
                         weeklySummaryDateLabel = weeklySummaryDateLabel,
@@ -273,6 +274,7 @@ fun UnifiedSummarySection(
                         modifier = Modifier.fillMaxWidth(),
                         favoriteSummary = favoriteSummary,
                         isLoading = favoriteSummaryLoading,
+                        isWaiting = favoriteSummaryWaiting,
                         lastRunFailed = favoriteSummaryLastFailed,
                         favoriteSummaryGeneratedAt = favoriteSummaryGeneratedAt,
                         onGenerateClick = onGenerateFavorite,
@@ -328,6 +330,7 @@ private fun CollapsibleBar(
     summary: String,
     lastSummaryTopic: String?,
     isLoading: Boolean,
+    isWaiting: Boolean = false,
     lastRunFailed: Boolean,
     summaryForDate: String?,
     summaryGeneratedAt: Long?,
@@ -357,6 +360,7 @@ private fun CollapsibleBar(
         titleIcon = Icons.Default.Summarize,
         summaryText = displaySummary,
         isLoading = isLoading,
+        isWaiting = isWaiting,
         generatedAtSuffix = dailySummarySourceDateSubtitle(summaryForDate, summaryGeneratedAt),
         onGenerateClick = { onGenerateClick(customTopic.ifBlank { null }, selectedDateYmd) },
         generateCliId = "home.summary.daily",
@@ -386,6 +390,7 @@ private fun WeeklyOverviewBar(
     weeklySummary: String,
     lastSummaryTopic: String?,
     isLoading: Boolean,
+    isWaiting: Boolean = false,
     lastRunFailed: Boolean,
     weeklySummaryGeneratedAt: Long?,
     weeklySummaryDateLabel: String?,
@@ -412,6 +417,7 @@ private fun WeeklyOverviewBar(
         titleIcon = Icons.Default.CalendarMonth,
         summaryText = displaySummary,
         isLoading = isLoading,
+        isWaiting = isWaiting,
         generatedAtSuffix = summaryCutoffDateSubtitle(weeklySummaryDateLabel, weeklySummaryGeneratedAt),
         onGenerateClick = { onGenerateClick(customTopic.ifBlank { null }) },
         generateCliId = "home.summary.weekly",
@@ -437,6 +443,7 @@ private fun WeeklyOverviewBar(
 private fun FavoriteSummaryBar(
     favoriteSummary: String,
     isLoading: Boolean,
+    isWaiting: Boolean = false,
     lastRunFailed: Boolean,
     favoriteSummaryGeneratedAt: Long?,
     onGenerateClick: (customTopic: String?) -> Unit,
@@ -460,6 +467,7 @@ private fun FavoriteSummaryBar(
         titleIcon = Icons.Default.Star,
         summaryText = favoriteSummary,
         isLoading = isLoading,
+        isWaiting = isWaiting,
         generatedAtSuffix = summaryCutoffDateSubtitle(null, favoriteSummaryGeneratedAt),
         onGenerateClick = { onGenerateClick(customTopic.ifBlank { null }) },
         generateCliId = "home.summary.favorite",
