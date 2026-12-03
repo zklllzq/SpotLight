@@ -58,7 +58,11 @@ object CliListFling {
         val startY = CliListFlingLane.startY(lane, towardEnd)
         val naturalEnd = CliListFlingLane.endY(lane, towardEnd)
         val requestedTravel = travelPx ?: travelFraction?.let { fraction ->
-            kotlin.math.abs(naturalEnd - startY) * fraction.coerceIn(0.05f, 1f)
+            CliListFlingLane.fractionalTravelPx(
+                lane.height(),
+                kotlin.math.abs(naturalEnd - startY),
+                fraction,
+            )
         }
         val endY = if (requestedTravel == null) {
             naturalEnd

@@ -173,9 +173,10 @@ object ArticleWafUnlockPolicy {
         documentClassified: Boolean,
         humanCaptchaKnown: Boolean = false,
         leftChallengeDocument: Boolean = false,
+        textLength: Int = ArticleReadyTextLength,
     ): Boolean = when {
         stillHumanCaptcha && !leftChallengeDocument -> false
-        articleHtmlReady -> true
+        articleHtmlReady && textLength >= ArticleReadyTextLength -> true
         tokenImported && leftChallengeDocument -> true
         !documentClassified -> false
         humanCaptchaKnown -> false
@@ -252,7 +253,7 @@ object ArticleWafUnlockPolicy {
     const val WEBVIEW_ATTACH_WAIT_MS = 8_000L
 
     const val DOCUMENT_HTML_SCRIPT =
-        "(function(){return document.documentElement ? document.documentElement.outerHTML : '';})()"
+        "(function(){var parts=[];function absorb(root){if(!root||!root.querySelectorAll)return;var nodes=root.querySelectorAll('*');for(var i=0;i<nodes.length;i++){var sr=nodes[i].shadowRoot;if(sr){parts.push(sr.innerHTML);absorb(sr);}if(nodes[i].tagName==='IFRAME'){try{var doc=nodes[i].contentDocument;if(doc&&doc.body)parts.push(doc.body.innerHTML);}catch(e){}}}}absorb(document);var html=document.documentElement?document.documentElement.outerHTML:'';if(!parts.length)return html;var extra='<div>'+parts.join('')+'</div>';var end=html.lastIndexOf('</body>');return end<0?html+extra:html.slice(0,end)+extra+html.slice(end);})()"
 
     const val CAPTCHA_SNIPPET_SCRIPT =
         "(function(){var t=document.title||'';var b=document.body?(document.body.innerHTML||'').slice(0,1200):'';" +
@@ -322,6 +323,16 @@ object ArticleWafUnlockPolicy {
         if (mime == "text/html" || mime == "application/xhtml+xml" || mime.startsWith("text/")) return false
         if (isNonHtmlContentType(mime)) return true
         return isDirectNonHtmlArticleUrl(mainResourceUrl.orEmpty())
+    }
+
+    /** Cloudflare 源站错误页（520 等）不是正文，不能写进文章。 */
+    fun isOriginErrorDocument(html: String?): Boolean {
+        if (html.isNullOrBlank()) return false
+        val lower = html.lowercase()
+        if (!lower.contains("cloudflare")) return false
+        return lower.contains("error code 52") ||
+            lower.contains("web server is returning an unknown error") ||
+            lower.contains("unknown connection issue between cloudflare")
     }
 
     /**
@@ -454,6 +465,7 @@ object ArticleWafUnlockPolicy {
             documentClassified = documentClassified,
             humanCaptchaKnown = humanCaptchaKnown,
             leftChallengeDocument = input.leftChallengeDocument,
+            textLength = input.textLength,
         )
         if (complete && input.tokenImported) {
             WafChallengeHostRegistry.markBrowserResolutionRequired(input.articleUrl)

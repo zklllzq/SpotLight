@@ -24,8 +24,10 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -41,9 +43,11 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
@@ -68,9 +72,12 @@ import com.xmankevin.lightspot.data.model.FeedItem
 import com.xmankevin.lightspot.BuildConfig
 import com.xmankevin.lightspot.data.image.scheduleImageCachePersist
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import com.xmankevin.lightspot.ui.business.UnifiedImage
 import com.xmankevin.lightspot.data.image.ArticleImageUrls
 import com.xmankevin.lightspot.ui.unified.DisplayText
+import com.xmankevin.lightspot.ui.unified.UnifiedCircleButton
+import com.xmankevin.lightspot.ui.unified.icon.AppIconStore as Icons
 import com.xmankevin.lightspot.data.article.svg.ArticleSvgRenderer
 import com.xmankevin.lightspot.util.image.BitmapContentAnalyzer
 import com.xmankevin.lightspot.util.display.DisplayTextKind
@@ -162,6 +169,8 @@ internal fun ImageBlockView(
     var hdBitmap by remember(block.url) {
         mutableStateOf(ImageBlockHdBitmapCache.get(block.url))
     }
+    var reportedWidth by remember(block.url) { mutableIntStateOf(0) }
+    var reportedHeight by remember(block.url) { mutableIntStateOf(0) }
     LaunchedEffect(block.url, hdBitmap) {
         hdBitmap?.takeIf { !it.isRecycled }?.let { bmp ->
             updateImageAspectRatioIfNeeded(
@@ -172,6 +181,9 @@ internal fun ImageBlockView(
         }
     }
     var remoteSvgDecodeFailed by remember(block.url) { mutableStateOf(false) }
+    var imageFailed by remember(block.url) {
+        mutableStateOf(ArticleImageDecodeFailureCache.isFailed(block.url))
+    }
     val imageContext = LocalContext.current
     val isRemoteSvg = ArticleImageUrls.isRemoteSvgUrl(block.url)
 
@@ -190,6 +202,9 @@ internal fun ImageBlockView(
             ),
     ) {
         val paneWidthPx = decodeWidth.widthPx
+        val svgSlotPx = ArticleImageBlockLayout.svgRasterSidePx(
+            ArticleImageBlockLayout.slotWidthPx(paneWidthPx, block.width, block.height, 0, 0),
+        )
         val previewCacheKey = remember(block.url, paneWidthPx) {
             ArticleImageCacheKeys.preview(block.url, paneWidthPx)
         }
@@ -246,9 +261,10 @@ internal fun ImageBlockView(
                     return@LaunchedEffect
                 }
             }
+            val svgTargetWidthPx = ArticleSvgRenderer.articleSvgTargetWidthPx(svgSlotPx)
             if (isRemoteSvg) {
                 val referer = UrlOriginUtil.urlOrigin(currentArticle?.link)
-                val targetWidthPx = ArticleSvgRenderer.articleSvgTargetWidthPx(paneWidthPx)
+                val targetWidthPx = svgTargetWidthPx
                 val svgLoaded = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                     ArticleSvgRenderer.loadRemoteSvgUrlAsBitmap(
                         svgUrl = block.url,
@@ -266,7 +282,7 @@ internal fun ImageBlockView(
                 .data(block.url)
                 .memoryCacheKey(ArticleImageCacheKeys.full(block.url))
                 .diskCacheKey(ArticleImageCacheKeys.full(block.url))
-                .size(coil3.size.Size.ORIGINAL)
+                .size(coil3.size.Size(svgTargetWidthPx, svgTargetWidthPx))
                 .allowHardware(false)
             UrlOriginUtil.urlOrigin(currentArticle?.link)?.let { referer ->
                 if (block.url.startsWith("http", ignoreCase = true)) {
@@ -337,13 +353,60 @@ internal fun ImageBlockView(
         }
 
         Column(modifier = Modifier.fillMaxWidth()) {
-            val imageShape = ArticleImageShape
             val imageBoundsHolder = remember(block.url) { ArticleImageWindowBoundsHolder() }
             var livePlaying by remember(block.url) { mutableStateOf(false) }
-            DisableSelection {
+            val density = LocalDensity.current
+            val liveBitmap = hdBitmap?.takeIf { !it.isRecycled }
+            // SVG 按显示宽的倍数光栅，折回显示像素；位图图块已是后台裁好的实图。
+            val svgRasterScale = if (isRemoteSvg) {
+                ArticleSvgRenderer.articleSvgTargetWidthPx(svgSlotPx).toFloat() / svgSlotPx
+            } else {
+                1f
+            }
+            val declaredPx = ArticleImageBlockLayout.declaredContentWidthPx(block.url)
+            val declaredSmall = declaredPx in 1..ArticleImageBlockLayout.INLINE_HTML_MAX_DIMENSION_PX
+            val declaredContent = declaredPx > ArticleImageBlockLayout.INLINE_HTML_MAX_DIMENSION_PX
+            val measuredWidth = liveBitmap?.let { (it.width / svgRasterScale).toInt() } ?: reportedWidth
+            val measuredHeight = liveBitmap?.let { (it.height / svgRasterScale).toInt() } ?: reportedHeight
+            val slotPx = if (
+                declaredContent &&
+                measuredWidth <= ArticleImageBlockLayout.INLINE_HTML_MAX_DIMENSION_PX
+            ) {
+                paneWidthPx.coerceAtLeast(1)
+            } else {
+                ArticleImageBlockLayout.slotWidthPx(
+                    paneWidthPx,
+                    block.width,
+                    block.height,
+                    measuredWidth,
+                    measuredHeight,
+                )
+            }.let { width ->
+                if (declaredSmall) minOf(width, declaredPx).coerceAtLeast(1) else width
+            }
+            val pendingSvg = isRemoteSvg && liveBitmap == null
+            val plainImage = imageFailed || pendingSvg || isRemoteSvg || hidePngShadow ||
+                declaredSmall ||
+                slotPx <= ArticleImageBlockLayout.INLINE_HTML_MAX_DIMENSION_PX
+            val imageShape = if (plainImage) {
+                androidx.compose.ui.graphics.RectangleShape
+            } else {
+                articleImageShapeForSlot(slotPx, density)
+            }
+            val slotWidthModifier = if (pendingSvg) {
+                Modifier.width(120.dp)
+            } else if (paneWidthPx > 0 && slotPx in 1 until paneWidthPx) {
+                with(density) { Modifier.width(slotPx.toDp()) }
+            } else {
+                Modifier.fillMaxWidth()
+            }
+            if (imageFailed) {
+                ArticleImageExternalOpen(
+                    onClick = { onLinkClick?.invoke(block.url) },
+                )
+            } else DisableSelection {
             Box(
-                modifier = Modifier
-                    .fillMaxWidth()
+                modifier = slotWidthModifier
                     .then(
                         if (safeAspectRatio != null) {
                             Modifier.aspectRatio(safeAspectRatio)
@@ -367,8 +430,8 @@ internal fun ImageBlockView(
                     modifier = Modifier
                         .fillMaxSize()
                         .then(
-                            if (hidePngShadow) {
-                                Modifier.clip(imageShape)
+                            if (plainImage) {
+                                Modifier
                             } else {
                                 Modifier
                                     .shadow(6.dp, imageShape, spotColor = Color.Black.copy(alpha = 0.2f))
@@ -380,6 +443,13 @@ internal fun ImageBlockView(
                     if (!canRenderImage || !offlineCoilWarmReady) {
                         ArticleImageBlockPlaceholder()
                     } else {
+                        val svgHdReady = !isLikelyGif &&
+                            hdBitmap?.takeIf { !it.isRecycled } != null
+                        val svgRevealAlpha by animateFloatAsState(
+                            targetValue = if (svgHdReady) 1f else 0f,
+                            animationSpec = tween(UnifiedContentFadeDurationMs, easing = FastOutSlowInEasing),
+                            label = "articleSvgHdAlpha",
+                        )
                         ArticleImageBlockContent(
                             url = block.url,
                             contentDescription = block.caption,
@@ -390,9 +460,15 @@ internal fun ImageBlockView(
                             preferredReferer = preferredReferer,
                             allowLowMemoryDecode = !isRemoteSvg,
                             animationPlaying = animationPlaying,
-                            modifier = Modifier.fillMaxSize(),
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .graphicsLayer { alpha = if (svgHdReady) 1f - svgRevealAlpha else 1f },
                             onImageSizeResolved = { width, height ->
-                                hidePngShadow = ArticleOpaqueCropCache.get(block.url)?.hasTransparency == true
+                                reportedWidth = width
+                                reportedHeight = height
+                                ArticleOpaqueCropCache.bitmap(block.url)?.let { hdBitmap = it }
+                                hidePngShadow = ArticleOpaqueCropCache.get(block.url)?.hasTransparency == true ||
+                                    ArticleOpaqueCropCache.bitmap(block.url) != null
                                 updateImageAspectRatioIfNeeded(
                                     block,
                                     resolvedAspectRatio,
@@ -404,15 +480,10 @@ internal fun ImageBlockView(
                                 }
                             },
                             onImageCached = if (isLikelyGif) null else ::scheduleImageCachePersist,
+                            onImageLoadFailed = { imageFailed = true },
                             livePlaying = livePlaying,
                         )
-                        if (isRemoteSvg && !isLikelyGif) {
-                            val svgHdReady = hdBitmap?.takeIf { !it.isRecycled } != null
-                            val svgRevealAlpha by animateFloatAsState(
-                                targetValue = if (svgHdReady) 1f else 0f,
-                                animationSpec = tween(UnifiedContentFadeDurationMs, easing = FastOutSlowInEasing),
-                                label = "articleSvgHdAlpha",
-                            )
+                        if (!isLikelyGif) {
                             hdBitmap?.takeIf { !it.isRecycled }?.let { bmp ->
                                 androidx.compose.foundation.Image(
                                     bitmap = bmp.asImageBitmap(),
@@ -441,6 +512,7 @@ internal fun ImageBlockView(
                         .fillMaxSize()
                         .pointerInput(block.url) {
                             detectTapGestures(
+                                // 单击进全屏、长按播实况，改尺寸时不得对调。
                                 onTap = {
                                     onImageClick?.invoke(block.url, imageBoundsHolder.bounds)
                                 },
@@ -477,5 +549,50 @@ internal fun ImageBlockView(
             }
         }
     }
+}
+
+@Composable
+private fun ArticleImageExternalOpen(onClick: () -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        com.xmankevin.lightspot.ui.article.ArticleListChromePortal(
+            modifier = Modifier.size(com.xmankevin.lightspot.ui.unified.UnifiedCircleButtonHitSize),
+        ) {
+            UnifiedCircleButton(
+                onClick = onClick,
+                icon = Icons.AutoMirrored.Filled.OpenInNew,
+                contentDescription = "外部打开",
+            )
+        }
+        Spacer(modifier = Modifier.height(10.dp))
+        DisplayText(
+            text = "外部打开",
+            kind = DisplayTextKind.Title,
+            style = MaterialTheme.typography.titleSmall,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+        DisplayText(
+            text = "此图片无法在应用内显示",
+            kind = DisplayTextKind.Description,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+        )
+    }
+}
+
+internal fun articleImageShapeForSlot(
+    slotPx: Int,
+    density: androidx.compose.ui.unit.Density,
+): androidx.compose.ui.graphics.Shape {
+    val side = with(density) { slotPx.toDp() }
+    val radius = minOf(com.xmankevin.lightspot.ui.unified.UnifiedCardCornerRadius, side / 2)
+    return androidx.compose.foundation.shape.RoundedCornerShape(radius)
 }
 

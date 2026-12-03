@@ -177,14 +177,21 @@ internal fun rememberArticleBlocksState(
             } else {
                 null
             }
+            val cachedIsOriginError = !cachedBlocks.isNullOrEmpty() &&
+                com.xmankevin.lightspot.data.article.ArticleWafUnlockPolicy.isOriginErrorDocument(
+                    com.xmankevin.lightspot.data.insight.article.articleBlocksPlainTextForLlm(cachedBlocks, 2_000),
+                )
             when {
-                !cachedBlocks.isNullOrEmpty() -> {
+                !cachedBlocks.isNullOrEmpty() && !cachedIsOriginError -> {
                     val resolved = ArticleContentNormalizer.resolveBlockMediaUrls(cachedBlocks, article.link)
                     resolved to (cachedEntry?.isFullTextVersion == true)
                 }
                 else -> {
                     val html = articleSession.getFeedDescriptionHtml(article)
-                        ?: cachedEntry?.rawContentBackup?.takeIf { it.isNotBlank() }
+                        ?: cachedEntry?.rawContentBackup?.takeIf {
+                            it.isNotBlank() &&
+                                !com.xmankevin.lightspot.data.article.ArticleWafUnlockPolicy.isOriginErrorDocument(it)
+                        }
                     val normalized = ArticleContentNormalizer.normalizeFromHtml(html, article.link)
                     val resolved = ArticleContentNormalizer.resolveBlockMediaUrls(normalized.blocks, article.link)
                     // 旧解析器存下的全文只是读不了，不能拿摘要盖掉：重抓成功会按质量覆盖，重抓失败（离线 / 要人工验证）还留着它。

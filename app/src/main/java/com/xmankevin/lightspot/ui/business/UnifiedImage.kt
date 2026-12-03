@@ -17,6 +17,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -41,7 +43,6 @@ import coil3.request.bitmapConfig
 import coil3.request.crossfade
 import coil3.size.Dimension
 import coil3.size.Size
-import coil3.toBitmap
 import com.xmankevin.lightspot.R
 import com.xmankevin.lightspot.data.image.scheduleImageCachePersistFromCoil
 /** 抽样步长与最大边长，控制透明检测性能 */
@@ -301,6 +302,7 @@ fun UnifiedImage(
             }
         }
         val context = LocalContext.current
+        val opaqueCropScope = rememberCoroutineScope()
         val isFastScrolling = LocalFastScrolling.current
         // 显式 cacheKeyOverride（如视频封面）用固定 cacheKey + 固定 size，不参与 isFastScrolling 切换，
         // 避免滚动时 cacheKey/size 变化触发重新加载→SubcomposeAsyncImage slot 切换闪烁
@@ -354,12 +356,14 @@ fun UnifiedImage(
                         val width = img.width
                         val height = img.height
                         if (width > 0 && height > 0) {
-                            val reported = if (detectTransparentPadding) {
-                                reportDecodedImageSize(model, img, width, height)
+                            if (detectTransparentPadding) {
+                                opaqueCropScope.launch {
+                                    val (w, h) = reportDecodedImageSize(model, img, width, height)
+                                    onImageSizeResolved?.invoke(w, h)
+                                }
                             } else {
-                                width to height
+                                onImageSizeResolved?.invoke(width, height)
                             }
-                            onImageSizeResolved?.invoke(reported.first, reported.second)
                         }
                         if (shouldPersistRemoteImageOnLoad(
                                 model = model,
@@ -439,21 +443,4 @@ fun UnifiedImage(
     } else {
         Box(modifier = modifier.background(loadErrorColor))
     }
-}
-
-internal fun reportDecodedImageSize(
-    model: String?,
-    img: coil3.Image,
-    width: Int,
-    height: Int,
-): Pair<Int, Int> {
-    if (model.isNullOrBlank() || !com.xmankevin.lightspot.data.article.ArticleImageBlockLayout.looksLikePngUrl(model)) {
-        return width to height
-    }
-    val bmp = runCatching { img.toBitmap() }.getOrNull() ?: return width to height
-    val crop = com.xmankevin.lightspot.data.article.opaqueCropOf(bmp)
-    if (crop != null && crop.hasTransparency) {
-        com.xmankevin.lightspot.data.article.ArticleOpaqueCropCache.set(model, crop)
-    }
-    return width to height
 }

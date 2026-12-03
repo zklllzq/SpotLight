@@ -155,18 +155,20 @@ internal fun ArticleContentParser.pickSrcFromSrcSet(srcset: String): String {
             .orEmpty()
     }
 
-    /** srcset 中取最大宽度的非 SVG 候选，避免 WordPress 懒加载占位 `.svg`。 */
+    /** srcset 优先最大宽度的位图；没有任何位图时保留 SVG，避免唯一图标被丢掉。 */
 internal fun ArticleContentParser.pickBestRasterFromSrcSet(srcset: String): String {
         if (srcset.isBlank()) return ""
-        return srcset.split(',')
+        val parsed = srcset.split(',')
             .map { it.trim() }
             .mapNotNull { entry ->
                 val parts = entry.split(Regex("\\s+"))
                 val url = parts.firstOrNull()?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
-                if (ArticleImageUrls.isRemoteSvgUrl(url)) return@mapNotNull null
                 val width = parts.getOrNull(1)?.removeSuffix("w")?.toIntOrNull() ?: 0
                 url to width
             }
+        val rasters = parsed.filter { (url, _) -> !ArticleImageUrls.isRemoteSvgUrl(url) }
+        val pool = if (rasters.isNotEmpty()) rasters else parsed
+        return pool
             .maxWithOrNull(compareBy<Pair<String, Int>> { it.second }.thenBy { it.first.length })
             ?.first
             .orEmpty()

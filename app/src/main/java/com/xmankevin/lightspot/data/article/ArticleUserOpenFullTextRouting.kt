@@ -26,6 +26,10 @@ internal suspend fun routeUserOpenFullTextAttempt(
         openFileBody(kind)
         return
     }
+    if (attempt.openOriginalPage) {
+        ArticleWafUnlockCoordinator.enqueueClientRender(link, title)
+        return
+    }
     if (!attempt.blockedByWaf && !attempt.needsBrowserRender) return
     val blocks = visibleBlocks()
     val escalate = ArticleWafUnlockPolicy.shouldEscalateToBrowserChannel(blocks, title)

@@ -59,6 +59,26 @@ class ArticleImageBlockLayoutTest {
     }
 
     @Test
+    fun displayWidthPx_icon_stays_intrinsic() {
+        assertEquals(40, ArticleImageBlockLayout.displayWidthPx(1080, 40, 40))
+    }
+
+    @Test
+    fun displayWidthPx_wide_content_fills_column() {
+        assertEquals(1080, ArticleImageBlockLayout.displayWidthPx(1080, 2000, 1000))
+    }
+
+    @Test
+    fun displayWidthPx_content_image_fills_column() {
+        assertEquals(1080, ArticleImageBlockLayout.displayWidthPx(1080, 400, 300))
+    }
+
+    @Test
+    fun svgRasterSidePx_is_positive() {
+        assertTrue(ArticleImageBlockLayout.svgRasterSidePx(0) > 0)
+    }
+
+    @Test
     fun hasReliableHtmlAspectRatio_detects_block_level_dimensions() {
         val reliable = ArticleBlock.ImageBlock(
             url = "https://img.ithome.com/a.jpg",

@@ -315,6 +315,7 @@ class ArticleSessionCoordinator(
                 )
             }
         com.xmankevin.lightspot.util.perf.PerfTrace.end()
+        if (ArticleWafUnlockPolicy.isPdfArticleUrl(item.link)) openArticleFileBody(item.link, ArticleFileKind.PDF)
         // Fix 1: 并行化 IO — archive 与翻译/showOriginal/blocks/nativeEnabled/autoSummary 同批并行（coroutineScope 提供 launch/async 所需 scope）
         var earlyTranslation: com.xmankevin.lightspot.data.prefs.TranslationCacheEntry? = null
         var earlyShowOriginal: Boolean? = null
@@ -903,6 +904,5 @@ class ArticleSessionCoordinator(
 /** 与 [rememberArticleHeavyContentReady] 门控对齐后再留出列表 animateItem 窗口，避免 archive 与进页叠帧。 */
 private const val READ_LATER_LIST_MUTATION_AFTER_HEAVY_BUFFER_MS = 180L
 
-private fun readLaterArchiveDeferAfterArticleEnterMs(fastSnapshotPath: Boolean): Long {
-    return TransitionGate.enterIdleCommitDelayMs(fastSnapshotPath) + READ_LATER_LIST_MUTATION_AFTER_HEAVY_BUFFER_MS
-}
+private fun readLaterArchiveDeferAfterArticleEnterMs(fastSnapshotPath: Boolean): Long =
+    TransitionGate.enterIdleCommitDelayMs(fastSnapshotPath) + READ_LATER_LIST_MUTATION_AFTER_HEAVY_BUFFER_MS

@@ -29,6 +29,7 @@ import com.xmankevin.lightspot.ui.adaptive.repairSettingsStackAfterOrientationCh
 import com.xmankevin.lightspot.ui.adaptive.overlayRouteOrNull
 import com.xmankevin.lightspot.ui.adaptive.ChildPaneRoute
 import com.xmankevin.lightspot.ui.unified.fluxCovered
+import com.xmankevin.lightspot.cli.LocalCliHitLive
 import com.xmankevin.lightspot.ui.adaptive.LocalPaneActive
 import com.xmankevin.lightspot.ui.adaptive.ChildPaneStackState
 import com.xmankevin.lightspot.ui.adaptive.AdaptivePaneWidthHolder
@@ -199,7 +200,16 @@ internal fun LightSpotPodcastTabLayer(
                         },
                     ),
             ) {
-                CompositionLocalProvider(LocalPaneActive provides (selectedTab == 1)) {
+                CompositionLocalProvider(
+                    LocalPaneActive provides (selectedTab == 1),
+                    LocalCliHitLive provides rememberTabLayerHitLive(
+                        isSelected = selectedTab == 1,
+                        offset = { podcastOffset },
+                        leavingVisible = {
+                            tabLeaving && (podcastTabFade.value > 0f || podcastRightFade.value > 0f)
+                        },
+                    ),
+                ) {
                 if (composePodcastTabLayer) {
                     ProvideFirstTabMountSnap(visible = selectedTab == 1) {
                     LaunchedEffect(Unit) {
@@ -433,9 +443,11 @@ internal fun LightSpotPodcastTabLayer(
                                     .fluxPadRightFade(podcastRightFade),
                                 contentAlignment = androidx.compose.ui.Alignment.Center,
                             ) {
+                                // 右栏残留时整栏未选中，命中不能跟着左栏一起撤。
                                 CompositionLocalProvider(
                                     LocalFluxColumnTraveling provides
                                         (kotlin.math.abs(podcastOffset) > 0.02f),
+                                    LocalCliHitLive provides true,
                                 ) {
                                 // 空页面也是父级：子栈压着时同样缩小压暗，返回时退回原样。
                                 val lampCoverDepth = podcastChildStack.stack

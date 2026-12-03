@@ -26,7 +26,7 @@ internal fun launchArticleFileBody(
     kind: ArticleFileKind,
 ): Job? {
     val initial = when (kind) {
-        ArticleFileKind.PDF -> ArticleFileBody.PdfLoading
+        ArticleFileKind.PDF -> ArticleFileBody.PdfLoading()
         ArticleFileKind.UNSUPPORTED -> ArticleFileBody.Unsupported
     }
     writeFileBody(session, articleUrl, initial)
@@ -35,6 +35,8 @@ internal fun launchArticleFileBody(
         return null
     }
     return scope.launch {
+        val cached = ArticlePdfDocumentStore.isCached(appContext, articleUrl, ioDispatcher)
+        writeFileBody(session, articleUrl, ArticleFileBody.PdfLoading(cached))
         val uri = ArticlePdfDocumentStore.ensureContentUri(appContext, articleUrl, ioDispatcher)
         Log.i(TAG, "fileBody pdf ${if (uri == null) "failed" else "ready"} link=$articleUrl")
         writeFileBody(

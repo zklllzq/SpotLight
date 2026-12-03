@@ -189,8 +189,18 @@ internal suspend fun loadFullscreenRemoteImage(
     val cached = peekArticleImageHdBitmap(url)
     android.util.Log.i("LightSpot/FullscreenLoad", "loadFullscreenRemoteImage url=$url cached=${cached != null}")
     cached?.let {
-        if (com.xmankevin.lightspot.data.image.LongImageDisplayPolicy.acceptsAsFinal(it.width, it.height, pane)) {
-            copyBitmapPreservingGainmap(it)?.let { copy ->
+        val shown = if (ArticleImageUrls.isRemoteSvgUrl(url)) {
+            ArticleSvgRenderer.cropToDrawnContent(it) ?: it
+        } else {
+            it
+        }
+        val accepted = com.xmankevin.lightspot.data.image.LongImageDisplayPolicy.acceptsAsFinal(shown.width, shown.height, pane)
+        if (shown !== it) {
+            // 裁出来的是新图，不与缓存共用，直接交给全屏；不收就回收。
+            if (accepted) return FullscreenPageImage.StaticBitmap(shown)
+            shown.recycle()
+        } else if (accepted) {
+            copyBitmapPreservingGainmap(shown)?.let { copy ->
                 android.util.Log.i(
                     "LightSpot/FullscreenLoad",
                     "cache hit copy OK url=$url hasGainmap=${com.xmankevin.lightspot.data.image.HdrImageDetector.hasGainmap(copy)}",

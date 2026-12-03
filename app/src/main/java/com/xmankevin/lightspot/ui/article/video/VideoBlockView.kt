@@ -420,25 +420,14 @@ internal fun CoverThumbnail(
                 crossfadeDurationMs = FeedCoverLoadCoordinator.COVER_CROSSFADE_MS,
             )
             if (unsupported && !coverPainted) {
-                // 废封面 / 加载中：禁止 0.45 黑罩把暗色槽压回近 #000（截图实测纯黑）。
-                VideoExternalOpenChrome(onCover = false)
+                VideoExternalOpenChrome(onCover = false, onClick = onClick)
             } else {
                 Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(
-                            Color.Black.copy(
-                                alpha = when {
-                                    !unsupported -> 0.3f
-                                    // 外开有真封面：轻罩即可，禁止 0.45 把槽缘也吃掉
-                                    else -> 0.22f
-                                },
-                            ),
-                        ),
+                    modifier = Modifier.fillMaxSize(),
                     contentAlignment = Alignment.Center,
                 ) {
                     if (unsupported) {
-                        VideoExternalOpenChrome(onCover = true)
+                        VideoExternalOpenChrome(onCover = true, onClick = onClick)
                     } else {
                         Icon(
                             imageVector = Icons.Default.PlayArrow,
@@ -450,7 +439,7 @@ internal fun CoverThumbnail(
                 }
             }
         } else if (unsupported) {
-            VideoExternalOpenChrome(onCover = false)
+            VideoExternalOpenChrome(onCover = false, onClick = onClick)
         } else {
             Icon(
                 imageVector = Icons.Default.PlayArrow,
@@ -464,7 +453,7 @@ internal fun CoverThumbnail(
 
 /** 未知平台 / 无封面：居中示意，禁止角标小字 + 黑底空槽。 */
 @Composable
-private fun VideoExternalOpenChrome(onCover: Boolean) {
+private fun VideoExternalOpenChrome(onCover: Boolean, onClick: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     // 跟资讯页底 luminance 同步；亮色保持最初 primary@0.14，不抬色。
     val articleChromeDark = LocalContentAreaBackground.current.luminance() < 0.5f
@@ -487,18 +476,13 @@ private fun VideoExternalOpenChrome(onCover: Boolean) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Box(
-            modifier = Modifier
-                .size(56.dp)
-                .clip(CircleShape)
-                .background(glyphBg),
-            contentAlignment = Alignment.Center,
+        com.xmankevin.lightspot.ui.article.ArticleListChromePortal(
+            modifier = Modifier.size(com.xmankevin.lightspot.ui.unified.UnifiedCircleButtonHitSize),
         ) {
-            Icon(
-                imageVector = Icons.AutoMirrored.Filled.OpenInNew,
-                contentDescription = null,
-                tint = iconTint,
-                modifier = Modifier.size(26.dp),
+            com.xmankevin.lightspot.ui.unified.UnifiedCircleButton(
+                onClick = onClick,
+                icon = Icons.AutoMirrored.Filled.OpenInNew,
+                contentDescription = "外部打开",
             )
         }
         Spacer(modifier = Modifier.height(10.dp))
@@ -594,13 +578,15 @@ internal fun launchFullscreenActivity(
     context: android.content.Context,
     blockId: String,
     source: VideoSource,
-    coverUrl: String?
+    coverUrl: String?,
+    articlePageUrl: String? = null,
 ) {
     val intent = VideoPlayerActivity.intentFor(
         context = context,
         blockId = blockId,
         source = source,
-        coverUrl = coverUrl
+        coverUrl = coverUrl,
+        articlePageUrl = articlePageUrl,
     )
     runCatching { context.startActivity(intent) }
 }

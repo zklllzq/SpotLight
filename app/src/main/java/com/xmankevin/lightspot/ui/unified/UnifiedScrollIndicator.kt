@@ -25,6 +25,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
@@ -35,6 +36,18 @@ import com.xmankevin.lightspot.ui.unified.chrome.topBarButtonFrostedScrimAlpha
 import com.xmankevin.lightspot.ui.unified.glass.LocalTopBarButtonFrostedScrim
 import com.xmankevin.lightspot.ui.unified.observe.unifiedHitIf
 import kotlin.math.roundToInt
+
+@Composable
+private fun scrollThumbColor(backdropLuminance: Float?): Color {
+    val scheme = MaterialTheme.colorScheme.onSurface
+    if (backdropLuminance == null || backdropLuminance.isNaN()) return scheme
+    val target = if (backdropLuminance >= 0.5f) Color.Black else Color.White
+    return androidx.compose.animation.animateColorAsState(
+        targetValue = target,
+        animationSpec = tween(280, easing = FastOutSlowInEasing),
+        label = "pdfScrollChrome",
+    ).value
+}
 
 /** 滑块触控区宽；可见竖条贴其右侧。 */
 private val ScrollThumbTouchWidth = 24.dp
@@ -69,6 +82,7 @@ fun BoxScope.UnifiedScrollIndicator(
     onDragEnd: () -> Unit,
     cliId: String? = null,
     trackCliId: String? = null,
+    backdropLuminance: Float? = null,
 ) {
     val density = LocalDensity.current
     val thumbHeightPx = with(density) { ScrollThumbHeight.roundToPx() }
@@ -78,6 +92,7 @@ fun BoxScope.UnifiedScrollIndicator(
     val latestOnDrag by rememberUpdatedState(onDrag)
     val latestOnDragEnd by rememberUpdatedState(onDragEnd)
     val interaction = remember { MutableInteractionSource() }
+    val chromeColor = scrollThumbColor(backdropLuminance)
 
     if (visible && trackCliId != null) {
         Box(
@@ -134,6 +149,7 @@ fun BoxScope.UnifiedScrollIndicator(
                 UnifiedCapsuleButton(
                     onClick = {},
                     text = label,
+                    textColor = if (backdropLuminance != null) chromeColor else null,
                     clickHandledByParent = true,
                     interactionSource = interaction,
                     // 玻璃走和刷新胶囊同一条顶栏路径。浮动投影在白页上会透出一块重阴影，刷新胶囊的投影落在顶栏上，这里不画。
@@ -149,7 +165,7 @@ fun BoxScope.UnifiedScrollIndicator(
                         .padding(end = ScrollThumbBarEndPadding)
                         .size(ScrollThumbBarWidth, ScrollThumbHeight)
                         .background(
-                            MaterialTheme.colorScheme.onSurface.copy(alpha = ScrollThumbBarAlpha),
+                            chromeColor.copy(alpha = ScrollThumbBarAlpha),
                             RoundedCornerShape(percent = 50),
                         ),
                 )

@@ -58,6 +58,10 @@ object ArticlePdfDocumentStore {
         }.getOrNull()
     }
 
+    /** 本地已有完整 PDF（文件头校验过）。只给加载画面挑文案，不改下载流程。 */
+    suspend fun isCached(context: Context, articleUrl: String, ioDispatcher: CoroutineDispatcher): Boolean =
+        withContext(ioDispatcher) { hasPdfMagic(fileFor(context, articleUrl)) }
+
     private fun fileFor(context: Context, articleUrl: String): File {
         val dir = File(context.cacheDir, DIR).apply { mkdirs() }
         return File(dir, "${sha16(articleUrl)}.pdf")

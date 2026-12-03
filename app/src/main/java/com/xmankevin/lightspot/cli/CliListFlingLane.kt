@@ -113,6 +113,19 @@ object CliListFlingLane {
         return (h * fraction).coerceAtMost(maxInside.coerceAtLeast(1f))
     }
 
+    /**
+     * 调用方给的是整段行程的比例。高视口按这个比例走。
+     * 矮视口里 12% 只剩几十像素，贴在屏幕下方的入口几乎不动；至少走空档高度的 45%，
+     * 仍不超过整段行程，避免一下甩过紧挨在下面的入口。
+     */
+    fun fractionalTravelPx(laneHeight: Float, naturalSpan: Float, fraction: Float): Float {
+        val span = naturalSpan.coerceAtLeast(1f)
+        val asked = span * fraction.coerceIn(0.05f, 1f)
+        if (laneHeight >= ShortLaneHeightPx) return asked
+        val notch = laneHeight.coerceAtLeast(1f) * 0.45f
+        return asked.coerceAtLeast(notch).coerceAtMost(span)
+    }
+
     /** 把行中心送回 [targetY]，单次行程封顶，免得一次甩出父栏。 */
     fun liftTravelPx(centerY: Float, targetY: Float, laneHeight: Float): Float {
         val need = kotlin.math.abs(centerY - targetY)

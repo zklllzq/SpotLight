@@ -15,6 +15,7 @@ import com.xmankevin.lightspot.ui.article.ArticleBlockList
 import com.xmankevin.lightspot.data.article.resolveArticlePdfTopBarTitleVisible
 import com.xmankevin.lightspot.data.article.resolveArticleTopBarTitleVisible
 import com.xmankevin.lightspot.data.article.ArticleFileBody
+import com.xmankevin.lightspot.data.article.ArticleWafUnlockPolicy
 import com.xmankevin.lightspot.data.article.ArticleFullscreenGalleryAnchorRegistry
 import com.xmankevin.lightspot.data.article.SummaryOnlyArticlePolicy
 import com.xmankevin.lightspot.ui.adaptive.LocalAdaptiveInfo
@@ -70,6 +71,9 @@ import com.xmankevin.lightspot.ui.unified.InferenceTaskListGroupPlacementDuratio
 import com.xmankevin.lightspot.ui.unified.ProvideListScrollFlags
 import com.xmankevin.lightspot.ui.screens.home.LocalFeedBackToTopLitePresentation
 import com.xmankevin.lightspot.ui.unified.UnifiedBackHandler
+import com.xmankevin.lightspot.ui.article.ArticleListChromeHost
+import com.xmankevin.lightspot.ui.article.ArticleListChromeStore
+import com.xmankevin.lightspot.ui.article.LocalArticleListChromeStore
 import com.xmankevin.lightspot.ui.unified.glass.TopBarFrostedBackdropHost
 import com.xmankevin.lightspot.ui.unified.glass.topBarBackplateAlpha
 import com.xmankevin.lightspot.ui.unified.glass.topBarBackplateThresholdPx
@@ -345,6 +349,8 @@ fun ArticleScreen(
         contentOffsetPx = 0,
         thresholdPx = topBarBackplateThresholdPx(),
     )
+    val listChrome = remember { ArticleListChromeStore() }
+    CompositionLocalProvider(LocalArticleListChromeStore provides listChrome) {
     TopBarFrostedBackdropHost(
         backplateAlpha = topBarBackplateAlphaValue,
         reportShellChrome = reportShellChrome,
@@ -686,11 +692,11 @@ fun ArticleScreen(
                                     val useOverlayEnterHold = !effectiveHeavy &&
                                         baseContentKey.startsWith("blocks_")
                                     val fileBodyKey = when (uiState.article.fileBody) {
-                                        null -> null
-                                        ArticleFileBody.PdfLoading -> "file_pdf_loading_"
                                         is ArticleFileBody.PdfReady -> "file_pdf_"
+                                        is ArticleFileBody.PdfLoading -> "file_pdf_loading_"
                                         ArticleFileBody.PdfFailed -> "file_failed_"
                                         ArticleFileBody.Unsupported -> "file_unsupported_"
+                                        null -> if (ArticleWafUnlockPolicy.isPdfArticleUrl(article.link)) "file_pdf_loading_" else null
                                     }
                                     val contentKey = when {
                                         fileBodyKey != null -> fileBodyKey + article.link.hashCode()
@@ -753,6 +759,8 @@ fun ArticleScreen(
             )  // 结束Scaffold
         },
         overlayContent = {
+        // 列表采样层外的圆钮，与顶栏同一条玻璃；须画在顶栏之下，滑到顶栏后面时被顶栏盖住。
+        ArticleListChromeHost()
         // TopBar层（在内容上层）；正文主干仍在上方 Scaffold lambda，组合边界见 [ArticleScreenTopChrome]
         ArticleScreenTopChrome(
             article = article,
@@ -840,4 +848,5 @@ fun ArticleScreen(
         }
         },
     )
+    }
 }

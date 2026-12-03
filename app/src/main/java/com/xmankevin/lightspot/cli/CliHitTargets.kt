@@ -222,6 +222,21 @@ object CliHitTargets {
     private val viewports = ConcurrentHashMap<String, Box>()
     private val occlusions = ConcurrentHashMap<String, Box>()
 
+    /** 本进程里刚点中的播客卡。播放键必须落在这一张上，不能改去点更靠上的另一张。 */
+    @Volatile
+    private var pinnedPodcastSelectId: String? = null
+
+    fun pinPodcastSelect(id: String) {
+        if (id.startsWith("podcast.select.")) pinnedPodcastSelectId = id
+    }
+
+    fun pinnedPodcastPlayId(): String? {
+        val card = pinnedPodcastSelectId ?: return null
+        if (!card.startsWith("podcast.select.")) return null
+        val playId = "podcast.transport.play." + card.removePrefix("podcast.select.")
+        return playId.takeIf { get(it) != null }
+    }
+
     fun put(
         id: String,
         left: Float,
@@ -235,6 +250,32 @@ object CliHitTargets {
         val list = boxes.getOrPut(id) { CopyOnWriteArrayList() }
         list.removeAll { it.layer == layer }
         list.add(next)
+    }
+
+    /**
+     * 只撤掉这一层自己写下的那一框。
+     * 同一编号被当前页重新登记后，离屏栏的注销不得把新框删掉。
+     */
+    fun unpublishOwnedHit(
+        id: String,
+        layer: String,
+        left: Float,
+        top: Float,
+        right: Float,
+        bottom: Float,
+        valid: Boolean,
+    ): Boolean {
+        if (!valid) return false
+        val mine = boxes[id]?.firstOrNull { it.layer == layer }?.box ?: return false
+        if (kotlin.math.abs(mine.left - left) > 1f ||
+            kotlin.math.abs(mine.top - top) > 1f ||
+            kotlin.math.abs(mine.right - right) > 1f ||
+            kotlin.math.abs(mine.bottom - bottom) > 1f
+        ) {
+            return false
+        }
+        remove(id, layer)
+        return true
     }
 
     fun remove(id: String, layer: String? = null) {
@@ -264,15 +305,17 @@ object CliHitTargets {
      */
     fun firstLivePrefix(prefix: String): String? {
         if (prefix.isBlank()) return null
-        // 播放键必须是刚能点中的那张卡上的那一颗。最靠上的一颗往往贴在顶栏里，点下去打在顶栏上。
+        // 刚选中的那张卡优先。没选过时，播放键必须是自己还能点中的那一颗：
+        // 卡的标题露出来、播放键却被盖住时，不能拿这张卡的键去打在上一张的位置上。
+        if (prefix == "podcast.transport.play.") pinnedPodcastPlayId()?.let { return it }
+        val frame = CliWindowFrame.capture()
         if (prefix == "podcast.transport.play.") {
             val card = firstLivePrefix("podcast.select.")
             if (card != null && card.startsWith("podcast.select.")) {
                 val playId = "podcast.transport.play." + card.removePrefix("podcast.select.")
-                if (get(playId) != null) return playId
+                if (podcastPlayPress(playId, frame) != null) return playId
             }
         }
-        val frame = CliWindowFrame.capture()
         val matches = boxes.keys.filter { it.startsWith(prefix) }
         val tappable = matches
             .mapNotNull { id -> tappable(id, frame)?.let { id to it } }
@@ -302,10 +345,32 @@ object CliHitTargets {
         return button
     }
 
+    /**
+     * 这张卡上的播放键还能按的区域。
+     * 别的栏目留在树上的命中框（设置行、首页卡）会叠在同一坐标上，不能拿来把播放键判成被盖住。
+     * 只躲开真的顶栏、底栏、侧栏，以及播客页自己的控件。
+     */
+    fun podcastPlayPress(id: String, frame: CliWindowFrame?): Box? {
+        val button = playButtonOnCard(id) ?: return null
+        val chrome = snapshotHits().filter { (hit, _) ->
+            hit != id &&
+                CliListFlingLane.isChromeHitId(hit) &&
+                CliListFlingLane.hitCoversThisList(hit, "podcast")
+        }
+        return CliHitGeometry.clipAgainstChrome(
+            targetId = id,
+            box = button,
+            occlusions = snapshotOcclusions(),
+            chromeHits = chrome,
+            listViewports = snapshotViewports(),
+        )?.takeIf { it.isOnScreen(frame) }
+    }
+
     fun clear() {
         boxes.clear()
         viewports.clear()
         occlusions.clear()
+        pinnedPodcastSelectId = null
     }
 
     fun registerScroller(state: LazyListState, surface: String = "lazy") {

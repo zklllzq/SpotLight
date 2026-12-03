@@ -124,8 +124,18 @@ class HomeTabLayerCompositionTest {
             "选中必须绘制，否则预挂 skip-draw 后卡片高度动画会把设置卡收成 0",
             shouldDrawKeptTabLayer(isSelected = true, offset = 1f),
         )
+        assertFalse(tabLayerHitLive(isSelected = false, offset = 2f, leavingVisible = false))
+        assertTrue(tabLayerHitLive(isSelected = false, offset = 2f, leavingVisible = true))
+        assertTrue(tabLayerHitLive(isSelected = false, offset = 0.4f, leavingVisible = false))
+        assertTrue(tabLayerHitLive(isSelected = true, offset = 0f, leavingVisible = false))
         val pager = readMain("ui/LightSpotHomeTabPagerLayers.kt")
         val podcast = readMain("ui/LightSpotPodcastTabLayer.kt")
+        assertTrue(pager.hasCode("LocalCliHitLive provides rememberTabLayerHitLive("))
+        assertTrue(podcast.hasCode("LocalCliHitLive provides rememberTabLayerHitLive("))
+        assertFalse(pager.hasCode("LocalCliHitLive provides tabLayerHitLive("))
+        assertFalse(podcast.hasCode("LocalCliHitLive provides tabLayerHitLive("))
+        assertTrue(pager.hasCode("LocalCliHitLive provides true"))
+        assertTrue(podcast.hasCode("LocalCliHitLive provides true"))
         assertTrue(
             pager.hasCode("if (shouldMarkHomeTabLayerKeepAlive(selectedTab == 0, homeOffset))"),
         )

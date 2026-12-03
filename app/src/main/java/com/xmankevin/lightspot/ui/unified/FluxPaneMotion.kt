@@ -314,6 +314,9 @@ class FluxGrowCoordinator internal constructor(open: Boolean) {
 
     internal suspend fun close() = coroutineScope {
         trackLiveAnchor = true
+        FluxGrowOriginStore.currentFillOrNull()?.let { live ->
+            source = source?.copy(fill = live)
+        }
         glassDissolve = false
         if (closeMatchesOpen && source?.rect.let { it == null || it.width < 1f || it.height < 1f }) {
             val host = bounds.rect

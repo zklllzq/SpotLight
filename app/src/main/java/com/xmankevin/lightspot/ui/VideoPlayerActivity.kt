@@ -28,6 +28,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import com.xmankevin.lightspot.ui.business.UnifiedWebVideoPlayer
+import com.xmankevin.lightspot.ui.business.WebVideoLoginWindowStore
 import com.xmankevin.lightspot.ui.business.VideoPlayerView
 import com.xmankevin.lightspot.ui.business.buildIframeEmbedHtml
 import com.xmankevin.lightspot.ui.theme.LightSpotTheme
@@ -74,16 +75,19 @@ class VideoPlayerActivity : ComponentActivity() {
         private const val EXTRA_PLAYER_URL = "extra_player_url"
         private const val EXTRA_DIRECT_URL = "extra_direct_url"
         private const val EXTRA_ORIGINAL_URL = "extra_original_url"
+        private const val EXTRA_ARTICLE_PAGE = "extra_article_page"
 
         /** 按 [VideoSource] 构造启动 Intent，便于调用点一行启动 Activity。 */
         fun intentFor(
             context: Context,
             blockId: String,
             source: VideoSource,
-            coverUrl: String?
+            coverUrl: String?,
+            articlePageUrl: String? = null,
         ): Intent = Intent(context, VideoPlayerActivity::class.java).apply {
             putExtra(EXTRA_BLOCK_ID, blockId)
             putExtra(EXTRA_COVER, coverUrl)
+            putExtra(EXTRA_ARTICLE_PAGE, articlePageUrl)
             when (source) {
                 is VideoSource.DirectStream -> {
                     putExtra(EXTRA_SOURCE_KIND, "DIRECT")
@@ -260,6 +264,7 @@ class VideoPlayerActivity : ComponentActivity() {
                 val backCallback = remember {
                     object : OnBackPressedCallback(enabled = true) {
                         override fun handleOnBackPressed() {
+                            if (WebVideoLoginWindowStore.close()) return
                             val exit = exitFullscreenRef.value
                             if (exit != null) {
                                 exit.invoke()
@@ -298,21 +303,41 @@ class VideoPlayerActivity : ComponentActivity() {
                             )
                         }
                         is VideoSource.YoutubeEmbed -> {
-                            // 直接 loadUrl 到 youtube-nocookie 的官方 embed 页：
-                            // 绕开 loadDataWithBaseURL+iframe 场景下 parent origin 被判为空 / 非法
-                            // 导致 Player 报错 150/152（"Video unavailable on other sites"）的问题。
-                            // 带上 Referer: https://www.youtube.com/ 再叠上 UA 脱 `; wv)`，覆盖
-                            // 嵌入播放器 153 错误（部分视频对 WebView + 空 Referer 收紧策略）。
-                            val embed = "https://www.youtube-nocookie.com/embed/${source.videoId}" +
-                                "?autoplay=1&playsinline=1&rel=0&modestbranding=1&fs=1"
-                            UnifiedWebVideoPlayer(
-                                embedHtml = null,
-                                pageBaseUrl = null,
-                                directUrl = embed,
-                                onCustomViewShownChange = { isCustomViewShown = it },
-                                exitFullscreenRef = exitFullscreenRef,
-                                extraHeaders = mapOf("Referer" to "https://www.youtube.com/")
-                            )
+                            val articlePage = intent.getStringExtra(EXTRA_ARTICLE_PAGE)
+                            val base = com.xmankevin.lightspot.util.video.YoutubeEmbedPolicy
+                                .playbackDocumentBase(articlePage, source.originalUrl)
+                            var playerFailed by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+                            val bridge = androidx.compose.runtime.remember {
+                                com.xmankevin.lightspot.util.video.YoutubeEmbedErrorGate { code ->
+                                    android.util.Log.d("UnifiedWebVideo", "youtube player error code=$code")
+                                    runOnUiThread { playerFailed = true }
+                                }
+                            }
+                            if (playerFailed) {
+                                Box(Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.Center) {
+                                    com.xmankevin.lightspot.ui.unified.UnifiedCircleButton(
+                                        onClick = {
+                                            if (!com.xmankevin.lightspot.util.video.VideoPlatformLauncher.launch(this@VideoPlayerActivity, source)) {
+                                                startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(source.originalUrl)))
+                                            }
+                                        },
+                                        icon = com.xmankevin.lightspot.ui.unified.icon.AppIconStore.AutoMirrored.Filled.OpenInNew,
+                                        contentDescription = "外部打开",
+                                    )
+                                }
+                            } else {
+                                UnifiedWebVideoPlayer(
+                                    embedHtml = com.xmankevin.lightspot.util.video.YoutubeEmbedPolicy.iframeHtml(source.videoId, base),
+                                    pageBaseUrl = base,
+                                    directUrl = null,
+                                    onCustomViewShownChange = { isCustomViewShown = it },
+                                    exitFullscreenRef = exitFullscreenRef,
+                                    javascriptBridgeName = "LightSpotYt",
+                                    javascriptBridge = bridge,
+                                    loginContinueUrl = com.xmankevin.lightspot.util.video.YoutubeEmbedPolicy
+                                        .embedPageUrl(source.videoId),
+                                )
+                            }
                         }
                         is VideoSource.VimeoEmbed -> {
                             val embed = "https://player.vimeo.com/video/${source.videoId}?autoplay=1"

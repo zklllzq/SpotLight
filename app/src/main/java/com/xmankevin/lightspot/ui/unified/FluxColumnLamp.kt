@@ -1,6 +1,7 @@
 package com.xmankevin.lightspot.ui.unified
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -22,6 +23,27 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import com.xmankevin.lightspot.util.display.DisplayTextKind
+
+/** 灯柱插画加一行说明，与横屏右栏空页面同一套灯。文案由调用方给。 */
+@Composable
+fun FluxLampEmptyState(
+    text: String,
+    modifier: Modifier = Modifier,
+    kind: FluxLampKind = FluxLampKind.Home,
+) {
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        FluxColumnLamp(kind = kind, modifier = Modifier.size(160.dp))
+        DisplayText(
+            text = text,
+            kind = DisplayTextKind.Description,
+            modifier = Modifier.padding(top = 12.dp),
+        )
+    }
+}
 
 enum class FluxLampKind {
     Home,

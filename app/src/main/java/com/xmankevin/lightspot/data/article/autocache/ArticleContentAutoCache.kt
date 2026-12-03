@@ -500,6 +500,7 @@ object ArticleContentAutoCache {
                             )
                         }
                         ArticleHtmlFetchOutcome.Failed -> Unit
+                        is ArticleHtmlFetchOutcome.HttpFailed -> Unit
                         is ArticleHtmlFetchOutcome.BrowserOnly -> Unit
                         is ArticleHtmlFetchOutcome.FileResource -> Unit
                         is ArticleHtmlFetchOutcome.Success -> {

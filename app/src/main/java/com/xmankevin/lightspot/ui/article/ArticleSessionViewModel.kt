@@ -134,6 +134,7 @@ class ArticleSessionViewModel(
                 .map { it.article.selectedArticle?.link }
                 .distinctUntilChanged()
                 .collectLatest { link ->
+                    ArticleWafUnlockCoordinator.dismissPresentedPage(keepLink = link)
                     if (link.isNullOrBlank()) {
                         clearWafUnlockUi()
                         return@collectLatest

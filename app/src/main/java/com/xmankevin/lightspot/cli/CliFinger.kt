@@ -37,8 +37,11 @@ object CliFinger {
         checkOffMain()
         waitUntilInteractive()
         val live = resolveOrMissing(id) ?: return "$MissingHit:$id"
-        val onCard = CliHitTargets.playButtonOnCard(live)
-        if (onCard != null) {
+        if (live.startsWith("podcast.select.")) {
+            CliHitTargets.pinPodcastSelect(live)
+        }
+        if (live.startsWith("podcast.transport.play.")) {
+            val onCard = revealPodcastPlay(live) ?: return "$MissingHit:$live"
             val cardView = CliHost.windowView ?: return Unwired
             val (px, py) = CliHumanPointer.tapPoint(onCard, CliHumanPointer.salt(live))
             Log.i(TAG, "tap id=$live asked=$id x=$px y=$py cx=${onCard.centerX()} cy=${onCard.centerY()}")
@@ -46,7 +49,6 @@ object CliFinger {
             Thread.sleep(settleMs.coerceAtLeast(MinSettleMs))
             return null
         }
-        if (live.startsWith("podcast.transport.play.")) return "$MissingHit:$live"
         if (live.startsWith("home.heap.more.")) return tapHeapMore(live, settleMs)
         ensureVisible(live)
         val box = pressForTap(live) ?: revealOwnPress(live) ?: run {
@@ -296,6 +298,32 @@ object CliFinger {
             Thread.sleep(32)
         }
         return CliHitTargets.firstIdPrefix(prefix) != null
+    }
+
+    /**
+     * 播放键必须是选中那张卡上、自己还露出来的那一颗。
+     * 键还在屏幕下方或被盖住时，按它离播客列表空档中线的距离送上来，不改去点另一张卡。
+     */
+    private fun revealPodcastPlay(id: String): CliHitTargets.Box? {
+        for (attempt in 0 until 4) {
+            val shown = CliHitTargets.podcastPlayPress(id, CliWindowFrame.capture())
+            if (shown != null) return shown
+            val button = CliHitTargets.get(id) ?: return null
+            val viewport = CliHitTargets.viewport("podcast") ?: return null
+            val lane = CliListFlingLane.open(viewport, "podcast")
+            val before = button.centerY()
+            val towardEnd = CliHitGeometry.scrollTowardEnd(before, lane.top, lane.bottom)
+            val travel = CliHitGeometry.revealTravelPx(before, lane.top, lane.bottom)
+            Log.i(
+                TAG,
+                "play into lane id=$id attempt=$attempt cy=$before lane=${lane.top}-${lane.bottom} " +
+                    "towardEnd=$towardEnd travel=$travel",
+            )
+            if (CliListFling.page("podcast", towardEnd = towardEnd, travelPx = travel) != null) return null
+            val after = CliHitTargets.get(id)?.centerY() ?: return null
+            if (kotlin.math.abs(after - before) < 12f) break
+        }
+        return CliHitTargets.podcastPlayPress(id, CliWindowFrame.capture())
     }
 
     /**

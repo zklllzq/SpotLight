@@ -220,8 +220,8 @@ object ArticleContentParser {
     private fun parseDocumentByContainers(doc: Document, isIfanrDomain: Boolean): List<ArticleBlock> {
         val blocks = mutableListOf<ArticleBlock>()
         val body = doc.body()
-        // 优先从常见正文容器解析；同一选择器在同一篇文章里命中多段时全部接上。
-        // Ars 等站把正文拆成多个 post-content，只取第一段会丢掉后面的段落。
+        val shells = ArticleShellCandidatePolicy()
+        // 优先从常见正文容器解析；同一选择器命中多段时全部接上（Ars 等站把正文拆成多个 post-content）。
         for (selector in articleContentSelectors) {
             val candidates = body.select(selector)
             val blocks = mutableListOf<ArticleBlock>()
@@ -244,14 +244,14 @@ object ArticleContentParser {
             }
             if (blocks.isNotEmpty()) {
                 tryAppendAuthorBlock(body, blocks)
-                return blocks
+                if (shells.accept(blocks)) return blocks
             }
         }
         ArticleDominantTextPolicy.dominantArticleElement(body)?.let { article ->
             parseNodes(article.childNodes(), blocks, isIfanrDomain)
             if (blocks.isNotEmpty()) {
                 tryAppendAuthorBlock(body, blocks)
-                return blocks
+                return shells.longerOf(blocks)
             }
         }
         parseNodes(body.childNodes(), blocks, isIfanrDomain)
@@ -262,7 +262,7 @@ object ArticleContentParser {
             }
         }
         tryAppendAuthorBlock(body, blocks)
-        return blocks
+        return shells.longerOf(blocks)
     }
 
     private fun Element.hasAncestor(ancestor: Element): Boolean {

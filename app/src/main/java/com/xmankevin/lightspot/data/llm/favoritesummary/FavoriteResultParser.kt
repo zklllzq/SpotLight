@@ -102,7 +102,7 @@ internal fun parseFavoriteOneLineResult(raw: String, hiddenTags: Set<String> = e
             FavoriteParseMetrics.keyStyleOf(obj),
             "tags=${tags.size}",
         )
-        Result.success(summary to tags)
+        Result.success(stripFavoriteWordCountTail(summary) to tags)
     } catch (e: Exception) {
         if (BuildConfig.DEBUG) Log.w(TAG, "parseFavoriteOneLineResult: parse error, jsonStr=${jsonStr.take(300)}", e)
         salvageFavoriteOneLineResult(raw, hiddenTags, "json_syntax")
@@ -129,7 +129,7 @@ internal fun salvageFavoriteOneLineResult(
         "cause=$cause tags=${kept.size}",
         raw = raw,
     )
-    return Result.success(summary to kept)
+    return Result.success(stripFavoriteWordCountTail(summary) to kept)
 }
 
 internal fun failFavoriteParse(message: String, cause: String, raw: String): Result<Pair<String, List<String>>> {

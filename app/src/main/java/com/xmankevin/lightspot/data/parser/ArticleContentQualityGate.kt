@@ -55,3 +55,29 @@ private fun List<ArticleBlock>.totalTextLength(): Int {
         }
     }
 }
+
+/**
+ * 按容器解析正文时，导航壳常常先被选中。被质量门拒掉的只留最长一段作候选；
+ * 后面的容器或正文主体更短时仍用它，更长时用后者。
+ */
+internal class ArticleShellCandidatePolicy {
+    private var shell: List<ArticleBlock>? = null
+    private var shellLength = 0
+
+    /** 合格返回 true；只有一段但那段是成句正文也算合格（短讯），其余按正文长度留作候选。 */
+    fun accept(blocks: List<ArticleBlock>): Boolean {
+        val quality = ArticleContentQualityGate.evaluate(blocks, null)
+        if (quality.rejectReason == null) return true
+        if (com.xmankevin.lightspot.data.article.ArticleProsePolicy.isArticleBody(blocks)) return true
+        if (quality.textLength > shellLength) {
+            shell = blocks.toList()
+            shellLength = quality.textLength
+        }
+        return false
+    }
+
+    fun longerOf(blocks: List<ArticleBlock>): List<ArticleBlock> {
+        val kept = shell ?: return blocks
+        return if (shellLength > ArticleContentQualityGate.evaluate(blocks, null).textLength) kept else blocks
+    }
+}

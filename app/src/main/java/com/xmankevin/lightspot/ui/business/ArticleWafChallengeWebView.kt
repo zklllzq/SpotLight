@@ -62,6 +62,8 @@ fun ArticleWafChallengeWebView(
     onNeedsVisible: () -> Unit = {},
     resolveTimeoutMs: Long = ArticleWafResolveTimeoutMs,
     userInitiated: Boolean = false,
+    /** 抽不出文章时把已经打开的原网页留在正文区。 */
+    presentPage: Boolean = false,
 ) {
     val expectedHost = remember(articleUrl) {
         runCatching { URI(articleUrl).host?.lowercase() }.getOrNull()
@@ -99,6 +101,8 @@ fun ArticleWafChallengeWebView(
         }
         var attempt = 0
         var previousTextLength = -1
+        var lastHtml: String? = null
+        var lastTextLength = -1
         val startedAtUptimeMs = SystemClock.uptimeMillis()
         while (!completed && !mainFrameFailed && SystemClock.uptimeMillis() < deadline) {
             delay(ArticleWafUnlockPolicy.POLL_INTERVAL_MS)
@@ -109,6 +113,7 @@ fun ArticleWafChallengeWebView(
             val snippet = view.awaitJsResult(ArticleWafUnlockPolicy.CAPTCHA_SNIPPET_SCRIPT)
             val webViewCookies = CookieManager.getInstance().getCookie(articleUrl)
             val imported = WafTokenCookieStore.importFromWebView(articleUrl, webViewCookies)
+            lastTextLength = textLength
             val html = if (
                 ArticleWafUnlockPolicy.shouldSampleDocumentHtml(
                     tokenImported = imported,
@@ -117,7 +122,7 @@ fun ArticleWafChallengeWebView(
                     previousTextLength = previousTextLength,
                 )
             ) {
-                view.awaitJsResult(ArticleWafUnlockPolicy.DOCUMENT_HTML_SCRIPT)
+                view.awaitJsResult(ArticleWafUnlockPolicy.DOCUMENT_HTML_SCRIPT)?.also { lastHtml = it }
             } else {
                 null
             }
@@ -174,10 +179,18 @@ fun ArticleWafChallengeWebView(
         }
         if (!completed) {
             completed = true
-            Log.w(TAG, "resolve failed after ${attempt} polls mainFrameFailed=$mainFrameFailed url=$articleUrl")
-            view.stopLoading()
-            ArticleWafObservability.recordWebViewFailed(articleUrl)
-            failedCallback()
+            val pageHtml = lastHtml?.takeIf { it.isNotBlank() }
+            val originError = ArticleWafUnlockPolicy.isOriginErrorDocument(pageHtml)
+            if (pageHtml != null && !originError) {
+                Log.i(TAG, "resolve deadline deliver htmlLen=${pageHtml.length} textLen=$lastTextLength url=$articleUrl")
+                ArticleWafObservability.recordWebViewResolved(articleUrl, tokenImported = false)
+                resolvedCallback(pageHtml)
+            } else {
+                Log.w(TAG, "resolve failed after ${attempt} polls mainFrameFailed=$mainFrameFailed url=$articleUrl")
+                view.stopLoading()
+                ArticleWafObservability.recordWebViewFailed(articleUrl)
+                failedCallback()
+            }
         }
     }
 
@@ -192,26 +205,27 @@ fun ArticleWafChallengeWebView(
 
     // 宿主透明度逐帧变化；只在判断结果翻转时重组，不跟每帧透明度。
     val overlayHostAlpha = LocalUnifiedInteractiveChromeHostAlpha.current
-    val paintWebView by remember(visible, overlayHostAlpha) {
+    val paintWebView by remember(visible, presentPage, overlayHostAlpha) {
         derivedStateOf {
-            ArticleWafUnlockPolicy.shouldPaintChallengeWebView(
+            presentPage || ArticleWafUnlockPolicy.shouldPaintChallengeWebView(
                 visible = visible,
                 overlayHostAlpha = overlayHostAlpha(),
             )
         }
     }
-    val createWebView by remember(visible, overlayHostAlpha) {
+    val createWebView by remember(visible, presentPage, overlayHostAlpha) {
         derivedStateOf {
-            ArticleWafUnlockPolicy.shouldCreateChallengeWebView(
+            presentPage || ArticleWafUnlockPolicy.shouldCreateChallengeWebView(
                 visible = visible,
                 overlayHostAlpha = overlayHostAlpha(),
             )
         }
     }
-    val viewModifier = if (visible) {
-        modifier.fillMaxSize().clip(RectangleShape)
-    } else {
-        modifier.size(1.dp).alpha(0.01f)
+    val viewModifier = when {
+        presentPage -> modifier
+        visible -> modifier.fillMaxSize().clip(RectangleShape)
+        userInitiated -> modifier.alpha(0f)
+        else -> modifier.size(1.dp).alpha(0.01f)
     }
 
     if (!createWebView) {
@@ -222,7 +236,12 @@ fun ArticleWafChallengeWebView(
     AndroidView(
         modifier = viewModifier,
         factory = { context ->
-            WebView(context).apply {
+            object : WebView(context) {
+                override fun onKeyDown(keyCode: Int, event: android.view.KeyEvent): Boolean {
+                    if (keyCode == android.view.KeyEvent.KEYCODE_BACK) return false
+                    return super.onKeyDown(keyCode, event)
+                }
+            }.apply {
                 visibility = if (paintWebView) View.VISIBLE else View.INVISIBLE
                 setBackgroundColor(
                     if (paintWebView) AndroidColor.WHITE else AndroidColor.TRANSPARENT,
@@ -241,6 +260,7 @@ fun ArticleWafChallengeWebView(
                     mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
                     userAgentString = ARTICLE_BROWSER_USER_AGENT
                 }
+                var retriedServerError = false
                 webViewClient = object : WebViewClient() {
                     override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
                         Log.d(TAG, "pageStarted url=$url")
@@ -282,6 +302,11 @@ fun ArticleWafChallengeWebView(
                             "mainFrame http ${errorResponse.statusCode} " +
                                 "mime=${errorResponse.mimeType} url=${request.url}",
                         )
+                        val status = errorResponse.statusCode
+                        if (status in 500..599 && !retriedServerError) {
+                            retriedServerError = true
+                            view.post { view.loadUrl(articleUrl) }
+                        }
                         // 405 captcha 仍要渲染响应体，禁止当导航失败拆掉。
                     }
 

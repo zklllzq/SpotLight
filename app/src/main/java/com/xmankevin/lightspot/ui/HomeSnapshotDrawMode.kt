@@ -3,7 +3,12 @@ package com.xmankevin.lightspot.ui
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import com.xmankevin.lightspot.ui.theme.cardEntryFill
+import com.xmankevin.lightspot.ui.unified.FluxGrowOriginStore
 
 /**
  * 冻结窗内重录一帧：[trigger] 每翻 true 一次（正文开始收回）就要一帧重录，
@@ -26,10 +31,23 @@ class HomeSnapshotReseedGate {
     }
 }
 
+/**
+ * [articleCoversHome] 时主题变了（卡片底色随之变），冻住的首页快照和收回终点色都还是旧主题：
+ * 重录一帧，并只换收回终点色。
+ */
 @Composable
-fun rememberHomeSnapshotReseedGate(trigger: Boolean): HomeSnapshotReseedGate {
+fun rememberHomeSnapshotReseedGate(trigger: Boolean, articleCoversHome: Boolean): HomeSnapshotReseedGate {
     val gate = remember { HomeSnapshotReseedGate() }
     LaunchedEffect(trigger) { if (trigger) gate.request() }
+    val themeCardFill = cardEntryFill()
+    var seenThemeCardFill by remember { mutableStateOf(themeCardFill) }
+    LaunchedEffect(themeCardFill, articleCoversHome) {
+        if (seenThemeCardFill != themeCardFill && articleCoversHome) {
+            gate.request()
+            FluxGrowOriginStore.replaceFillOnly(themeCardFill)
+        }
+        seenThemeCardFill = themeCardFill
+    }
     return gate
 }
 

@@ -777,7 +777,7 @@ fun LightSpotApp(
                         (!articleDetailCoversHome && homeExitBlitFreeze)
                 val homeSnapshotLayer = rememberGraphicsLayer()
                 var wasHomeSnapshotWantBlit by remember { mutableStateOf(false) }
-                val homeSnapshotReseed = com.xmankevin.lightspot.ui.rememberHomeSnapshotReseedGate(portraitArticleExitOnTab)
+                val homeSnapshotReseed = com.xmankevin.lightspot.ui.rememberHomeSnapshotReseedGate(portraitArticleExitOnTab, articleDetailCoversHome)
                 // 底层在文章打开时仍参与绘制：滑入/滑出过程中用户能持续看到前序页面，避免左侧整屏纯色「闪空」。
                 // 文章层叠在上层并 consume 触摸；重正文在 [NavTransitions.DETAIL_TRANSITION_DURATION_MS] 之后再挂载，避免与滑入动画同帧抢主线程。
                 val panelBlurIntensityState = overlayBackdropHost.panelBlurIntensity

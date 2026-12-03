@@ -40,6 +40,7 @@ sealed class ArticleHtmlFetchOutcome {
      * 用户打开路径按 [kind] 进文件正文面（PDF 应用内阅读，其它给浏览器入口）。
      */
     data class FileResource(val kind: ArticleFileKind) : ArticleHtmlFetchOutcome()
+    data class HttpFailed(val httpStatus: Int) : ArticleHtmlFetchOutcome()
     data object Failed : ArticleHtmlFetchOutcome()
 }
 
@@ -277,6 +278,9 @@ object WebScraper {
                         Log.w(TAG, "fetchArticleHtml: HTTP $status url=$articleUrl")
                         if (ClientRenderedShellPolicy.isBrowserOnlyHttpStatus(status)) {
                             return@withContext ArticleHtmlFetchOutcome.BrowserOnly(status)
+                        }
+                        if (JavaScriptShellBodyPolicy.opensOriginalPageImmediately(status, hasReadableHtml = false)) {
+                            return@withContext ArticleHtmlFetchOutcome.HttpFailed(status)
                         }
                         return@withContext ArticleHtmlFetchOutcome.Failed
                     }

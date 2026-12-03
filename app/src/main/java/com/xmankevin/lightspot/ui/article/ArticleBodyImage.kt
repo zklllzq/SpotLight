@@ -86,29 +86,6 @@ private val ArticleImageLiveDetectSlots = Semaphore(permits = 1)
 // ---------------------------------------------------------------------------
 
 /**
- * 正文 [ImageBlock] 加载阶段。
- *
- * - [Cached]：已成功解码过 → AsyncImage 直出，无 placeholder / loading / crossfade
- * - [FirstLoadReliableHtml]：HTML 有可信块级宽高 → 首次加载 + loading，无 crossfade
- * - [FirstLoad]：完整首次路径 → placeholder + loading + crossfade
- */
-internal enum class ArticleImageLoadPhase {
-    Cached,
-    FirstLoadReliableHtml,
-    FirstLoad,
-}
-
-internal fun resolveArticleImageLoadPhase(
-    cachedRatio: Float?,
-    hasReliableHtmlRatio: Boolean,
-    repositoryCached: Boolean = false,
-): ArticleImageLoadPhase = when {
-    cachedRatio != null || repositoryCached -> ArticleImageLoadPhase.Cached
-    hasReliableHtmlRatio -> ArticleImageLoadPhase.FirstLoadReliableHtml
-    else -> ArticleImageLoadPhase.FirstLoad
-}
-
-/**
  * 分割线拖动时冻结 Coil / HDR 解码宽：布局仍跟栏宽连续缩放，解码键不每像素重建。
  * [frozenWidthPx] ≤ 1 视为尚未首帧 layout，即使 dragging 也采用 live。
  */
@@ -186,7 +163,11 @@ internal fun ArticleImageBlockContent(
                 (loadPhase == ArticleImageLoadPhase.Cached && !LongImageTileCache.isLong(url)),
         )
     }
-    var loadFailed by remember(url) { mutableStateOf(false) }
+    var loadFailed by remember(url) { mutableStateOf(ArticleImageDecodeFailureCache.isFailed(url)) }
+    val markLoadFailed = {
+        ArticleImageDecodeFailureCache.mark(url)
+        loadFailed = true
+    }
     var sharpLongPass by remember(url) {
         mutableStateOf(rememberedTiles != null || LongImageTileCache.isLong(url))
     }
@@ -361,7 +342,9 @@ internal fun ArticleImageBlockContent(
                 .fillMaxSize()
                 .graphicsLayer { alpha = if (hideSdrCoil || (sharpLongPass && regionTiles == null)) 0f else 1f },
         ) {
-        if (showPlaceholder && !mediaLoaded && regionTiles == null) {
+        if (loadFailed && regionTiles == null && !mediaLoaded) {
+            ArticleImageLoadFailedLabel()
+        } else if (showPlaceholder && !mediaLoaded && regionTiles == null) {
             ArticleImageBlockPlaceholder()
         }
         val shownTiles = regionTiles
@@ -385,7 +368,7 @@ internal fun ArticleImageBlockContent(
                 preferredReferer = preferredReferer,
                 maxDecodeWidthPx = paneWidthPx,
                 onImageCached = onImageCached,
-                onImageLoadFailed = { loadFailed = true },
+                onImageLoadFailed = markLoadFailed,
             )
         } else {
             UnifiedImage(
@@ -404,7 +387,7 @@ internal fun ArticleImageBlockContent(
                 allowLowMemoryDecode = false,
                 crossfadeDurationMs = crossfadeMs,
                 onImageCached = onImageCached,
-                onImageLoadFailed = { loadFailed = true },
+                onImageLoadFailed = markLoadFailed,
                 detectTransparentPadding = true,
             )
         }
@@ -423,6 +406,7 @@ internal fun ArticleImageBlockContent(
                 },
             )
         }
+        ArticleImageLoadTimeoutEffect(url, mediaLoaded, loadFailed) { loadFailed = true }
         if (showLoadingIndicator || sharpLongPass) {
             ArticleImageBlockLoadingIndicator(visible = !mediaLoaded && !loadFailed)
         }

@@ -52,6 +52,8 @@ class ArticleContentEngine(
         val humanCaptcha: Boolean = false,
         val interstitialHtml: String? = null,
         val needsBrowserRender: Boolean = false,
+        /** 5xx 且没有可读正文：用户打开时直接渲染原网页，不先给提示。 */
+        val openOriginalPage: Boolean = false,
         /** 链接是文件：进文件正文面，不入浏览器通道。 */
         val fileKind: ArticleFileKind? = null,
     )
@@ -72,6 +74,7 @@ class ArticleContentEngine(
         data object NeedsBrowserRender : NetworkFetchAttempt()
         /** 文件而非网页：禁止 WebView tip→失败。 */
         data class FileResource(val kind: ArticleFileKind) : NetworkFetchAttempt()
+        data class HttpFailed(val httpStatus: Int) : NetworkFetchAttempt()
         data object Failed : NetworkFetchAttempt()
     }
 
@@ -122,6 +125,7 @@ class ArticleContentEngine(
                     Log.i(TAG, "fetchFullTextFromNetwork: file ${htmlOutcome.kind} link=$link")
                     NetworkFetchAttempt.FileResource(htmlOutcome.kind)
                 }
+                is ArticleHtmlFetchOutcome.HttpFailed -> NetworkFetchAttempt.HttpFailed(htmlOutcome.httpStatus)
                 ArticleHtmlFetchOutcome.Failed -> NetworkFetchAttempt.Failed
                 is ArticleHtmlFetchOutcome.Success ->
                     normalizeFetchedPage(link, htmlOutcome)
@@ -144,7 +148,10 @@ class ArticleContentEngine(
             return null
         }
         val result = normalizeHtml(link, html)
-        if (shell == null) return result
+        if (shell == null) {
+            if (JavaScriptShellBodyPolicy.blocksAreOnlyShell(result.blocks)) return null
+            return result
+        }
         if (result.blocks.isNotEmpty() && ArticleContentQualityGate.evaluate(result.blocks, null).rejectReason == null) {
             Log.i(TAG, "clientRendered: embedded article data link=$link blocks=${result.blocks.size}")
             return result
@@ -202,7 +209,7 @@ class ArticleContentEngine(
         ) {
             val parsed = ArticleBlockJson.fromJson(freshEntry.blockJson)
             val resolved = ArticleContentNormalizer.resolveBlockMediaUrls(parsed, link)
-            if (resolved.isNotEmpty()) {
+            if (resolved.isNotEmpty() && !JavaScriptShellBodyPolicy.blocksAreOnlyShell(resolved)) {
                 if (freshAction == ArticleBlockCachePolicy.CacheAction.Migrate) {
                     feedRepository.saveArticleBlockCache(
                         link,
@@ -228,6 +235,7 @@ class ArticleContentEngine(
                 humanCaptcha = network.humanCaptcha,
                 interstitialHtml = network.interstitialHtml,
             )
+            is NetworkFetchAttempt.HttpFailed -> FullTextFetchAttempt(outcome = null, openOriginalPage = true)
             NetworkFetchAttempt.Failed -> FullTextFetchAttempt(outcome = null)
             NetworkFetchAttempt.NeedsBrowserRender -> FullTextFetchAttempt(outcome = null, needsBrowserRender = true)
             is NetworkFetchAttempt.FileResource -> FullTextFetchAttempt(outcome = null, fileKind = network.kind)
@@ -255,6 +263,7 @@ class ArticleContentEngine(
                 humanCaptcha = network.humanCaptcha,
                 interstitialHtml = network.interstitialHtml,
             )
+            is NetworkFetchAttempt.HttpFailed -> FullTextFetchAttempt(outcome = null, openOriginalPage = true)
             NetworkFetchAttempt.Failed -> FullTextFetchAttempt(outcome = null)
             NetworkFetchAttempt.NeedsBrowserRender -> FullTextFetchAttempt(outcome = null, needsBrowserRender = true)
             is NetworkFetchAttempt.FileResource -> FullTextFetchAttempt(outcome = null, fileKind = network.kind)
@@ -280,10 +289,12 @@ class ArticleContentEngine(
     ): FullTextMergeOutcome? = com.xmankevin.lightspot.util.perf.PerfTrace.ioSection("ArticleContentEngine.mergeAndPersistBrowserResolvedFullText") {
         if (html.isBlank() ||
             ArticleWafUnlockPolicy.isWafInterstitialDocument(html) ||
-            ArticleWafUnlockPolicy.isClientRenderDiagnosticShell(html)
+            ArticleWafUnlockPolicy.isClientRenderDiagnosticShell(html) ||
+            ArticleWafUnlockPolicy.isOriginErrorDocument(html)
         ) {
             val reason = when {
                 html.isBlank() || ArticleWafUnlockPolicy.isWafInterstitialDocument(html) -> "challenge_blank"
+                ArticleWafUnlockPolicy.isOriginErrorDocument(html) -> "origin_error"
                 else -> "diagnostic_shell"
             }
             Log.w(TAG, "browserResolvedFullText: rejected $reason html link=$link len=${html.length}")
@@ -291,6 +302,14 @@ class ArticleContentEngine(
             return@ioSection null
         }
         val resolved = normalizeHtml(link, html)
+        if (resolved.blocks.isNotEmpty() && !ArticleProsePolicy.isArticleBody(resolved.blocks)) {
+            Log.i(
+                TAG,
+                "browserResolvedFullText: not article prose link=$link blocks=${resolved.blocks.size}",
+            )
+            ArticleWafObservability.recordBrowserDomInadequate(link, reason = "not_prose")
+            return@ioSection null
+        }
         if (resolved.blocks.isEmpty()) {
             Log.w(TAG, "browserResolvedFullText: normalize produced no blocks link=$link len=${html.length}")
             ArticleWafObservability.recordBrowserDomInadequate(link, reason = "no_blocks")
@@ -301,7 +320,14 @@ class ArticleContentEngine(
             title = title,
             currentBlocks = currentBlocks,
             network = resolved,
-        )
+        ) ?: if (
+            JavaScriptShellBodyPolicy.blocksAreOnlyShell(currentBlocks) &&
+            !JavaScriptShellBodyPolicy.blocksAreOnlyShell(resolved.blocks)
+        ) {
+            mergeAndPersistFullText(link, title, emptyList(), resolved)
+        } else {
+            null
+        }
         Log.i(
             TAG,
             "browserResolvedFullText: link=$link htmlLen=${html.length} blocks=${resolved.blocks.size} " +
@@ -342,6 +368,7 @@ class ArticleContentEngine(
                     (newQuality.textLength >= 200 && newQuality.textLength >= currentQuality.textLength * 3 / 2)
                 )
         if (!shouldOverwrite) return null
+        if (JavaScriptShellBodyPolicy.blocksAreOnlyShell(chosen)) return null
         val blocks = chosen
         val isFullText = true
         feedRepository.saveArticleBlockCache(

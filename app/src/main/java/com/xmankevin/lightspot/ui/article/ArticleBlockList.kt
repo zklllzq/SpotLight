@@ -1,4 +1,5 @@
 package com.xmankevin.lightspot.ui.article
+import com.xmankevin.lightspot.data.article.ArticleLeadingTitlePolicy
 import com.xmankevin.lightspot.ui.unified.icon.AppIconStore as Icons
 
 import androidx.compose.animation.AnimatedVisibility
@@ -136,7 +137,9 @@ fun shouldShowArticleInsightCard(
     if (articleInsight == null) return false
     if (ArticleInsightLlmPolicy.isInsightDisplaySuppressedStaleness(articleInsight.meta.stalenessHint)) return false
     val tags = autoSummaryEntry?.tags.orEmpty()
-    val line = autoSummaryEntry?.oneLineSummary?.trim().orEmpty()
+    val line = com.xmankevin.lightspot.data.llm.favoritesummary.stripFavoriteWordCountTail(
+        autoSummaryEntry?.oneLineSummary?.trim().orEmpty(),
+    )
     if (tags.isNotEmpty() && line.isNotBlank()) return false
     return true
 }
@@ -210,6 +213,9 @@ fun ArticleBlockList(
     allowMediaDecode: Boolean = true,
 ) {
     val context = LocalContext.current
+    val blocks = remember(displayTitle, blocks) {
+        ArticleLeadingTitlePolicy.dropDuplicateLeadingHeadings(displayTitle, blocks)
+    }
     val embedWebViewPool = remember { ArticleEmbedWebViewPool(context) }
     DisposableEffect(currentArticle?.link) {
         onDispose { embedWebViewPool.destroyAll() }

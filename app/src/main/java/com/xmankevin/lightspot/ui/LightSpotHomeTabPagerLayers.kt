@@ -17,6 +17,7 @@ import com.xmankevin.lightspot.ui.screens.PodcastFullScreenSlideLayer
 import com.xmankevin.lightspot.ui.adaptive.popWithSideEffects
 import com.xmankevin.lightspot.ui.adaptive.overlayRouteOrNull
 import com.xmankevin.lightspot.ui.adaptive.ChildPaneRoute
+import com.xmankevin.lightspot.cli.LocalCliHitLive
 import com.xmankevin.lightspot.ui.adaptive.LocalPaneActive
 import com.xmankevin.lightspot.ui.adaptive.ArticlePaneHost
 import com.xmankevin.lightspot.ui.adaptive.ChildPaneStackState
@@ -299,7 +300,14 @@ internal fun LightSpotHomeTabPagerLayers(
                         },
                     ),
             ) {
-                CompositionLocalProvider(LocalPaneActive provides (selectedTab == 0)) {
+                CompositionLocalProvider(
+                    LocalPaneActive provides (selectedTab == 0),
+                    LocalCliHitLive provides rememberTabLayerHitLive(
+                        isSelected = selectedTab == 0,
+                        offset = { tabColumns.home.value },
+                        leavingVisible = { tabColumns.leavingVisible(0) },
+                    ),
+                ) {
                 // 资讯 L2（AI 搜索全量 / 专题列表）：横竖屏共享开关。横屏在子级 pane 内滑入/滑出，竖屏整页滑入/滑出。
                 val navVm: AppShellNavigationViewModel = viewModel()
                 val homeNewsL2 by navVm.homeNewsL2.collectAsStateWithLifecycle()
@@ -490,9 +498,11 @@ internal fun LightSpotHomeTabPagerLayers(
                                 .homeTabPadChild(tabColumns, 0),
                             contentAlignment = androidx.compose.ui.Alignment.Center,
                         ) {
+                            // 右栏残留时整栏未选中，命中不能跟着左栏一起撤。
                             CompositionLocalProvider(
                                 LocalFluxColumnTraveling provides
                                     (kotlin.math.abs(tabColumns.offset(0)) > 0.02f),
+                                LocalCliHitLive provides true,
                             ) {
                             val panePodcastExpanded = expandedPodcastEntry != null &&
                                 selectedTab == 0 &&
@@ -756,7 +766,14 @@ internal fun LightSpotHomeTabPagerLayers(
                         },
                     ),
             ) {
-                CompositionLocalProvider(LocalPaneActive provides (selectedTab == 2)) {
+                CompositionLocalProvider(
+                    LocalPaneActive provides (selectedTab == 2),
+                    LocalCliHitLive provides rememberTabLayerHitLive(
+                        isSelected = selectedTab == 2,
+                        offset = { tabColumns.settings.value },
+                        leavingVisible = { tabColumns.leavingVisible(2) },
+                    ),
+                ) {
                 if (composeSettingsTabLayer) {
                     ProvideFirstTabMountSnap(visible = selectedTab == 2) {
                     androidx.compose.runtime.LaunchedEffect(Unit) {
@@ -921,10 +938,12 @@ internal fun LightSpotHomeTabPagerLayers(
                                     .background(androidx.compose.material3.MaterialTheme.colorScheme.background)
                                     .homeTabPadChild(tabColumns, 2)
                                     .measureCostProbe("shell.settingsRight"),
-                            ) {
+                                ) {
+                                // 右栏残留时整栏未选中，返回钮还在窗口里，命中不能跟着左栏一起撤。
                                 CompositionLocalProvider(
                                     LocalFluxColumnTraveling provides
                                         (kotlin.math.abs(tabColumns.offset(2)) > 0.02f),
+                                    LocalCliHitLive provides true,
                                 ) {
                                 val articlePodcastLinks by viewModel.articlePodcastLinksState.collectAsStateWithLifecycle()
                                 // 横屏：仅冻结「盖住 L2 子页」的 overlay；文章/推理详情走 ChildPaneStackOverlay 横滑层，

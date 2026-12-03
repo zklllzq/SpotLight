@@ -30,6 +30,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -47,6 +48,7 @@ import com.xmankevin.lightspot.R
 import com.xmankevin.lightspot.data.cache.VideoCoverDiskPersist
 import com.xmankevin.lightspot.data.image.ArticleVideoCoverCacheKeys
 import com.xmankevin.lightspot.data.model.ArticleBlock
+import com.xmankevin.lightspot.ui.article.copyLivePhotoVideoFrameForGlass
 import com.xmankevin.lightspot.ui.business.UnifiedImage
 import com.xmankevin.lightspot.ui.business.media.ArticleImagePipeline
 import com.xmankevin.lightspot.ui.business.media.LocalArticleMedia
@@ -172,7 +174,7 @@ internal fun InlineDirectStreamContainer(
         while (true) {
             delay(1_000)
             val p = player.currentPosition.coerceAtLeast(0L)
-            if (p > 0) ActiveVideoPlayerCoordinator.release(blockId, p)
+            if (p > 0) ActiveVideoPlayerCoordinator.notePosition(blockId, p)
         }
     }
 
@@ -290,6 +292,14 @@ internal fun InlineDirectStreamContainer(
                 }
                 if (player != null) {
                     val layoutRes = if (useHdrSurface) R.layout.exo_player_surface_view else R.layout.exo_player_texture
+                    var boundPlayerView by remember(blockId) { mutableStateOf<PlayerView?>(null) }
+                    if (useHdrSurface) {
+                        InlineVideoGlassFrameSlot(
+                            blockId = blockId,
+                            playerView = boundPlayerView,
+                            sampling = stage == InlineStage.Playing || stage == InlineStage.Paused,
+                        )
+                    }
                     AndroidView(
                         factory = { ctx ->
                             val view = LayoutInflater.from(ctx)
@@ -312,6 +322,7 @@ internal fun InlineDirectStreamContainer(
                                     }
                                 }
                             }
+                            boundPlayerView = view
                             view
                         },
                         update = { view ->
@@ -404,23 +415,30 @@ internal fun InlineDirectStreamContainer(
                             .align(Alignment.BottomEnd)
                             .padding(8.dp)
                     ) {
+                        // 画在列表采样层外，采列表与 HDR 视频帧槽；在层内只剩防自采后的空背板。
+                        com.xmankevin.lightspot.ui.article.ArticleListChromePortal(
+                            modifier = Modifier.size(40.dp),
+                        ) {
                         UnifiedCircleButton(
                             onClick = {
                                 val pos = player?.currentPosition?.coerceAtLeast(0L) ?: 0L
-                                ActiveVideoPlayerCoordinator.release(blockId, pos)
+                                player?.pause()
+                                player?.playWhenReady = false
+                                ActiveVideoPlayerCoordinator.notePosition(blockId, pos)
                                 launchFullscreenActivity(
                                     context = context,
                                     blockId = blockId,
                                     source = source,
-                                    coverUrl = coverUrl
+                                    coverUrl = coverUrl,
+                                    articlePageUrl = articleLink,
                                 )
                             },
                             icon = Icons.Default.OpenInFull,
                             contentDescription = "全屏播放",
                             modifier = Modifier.size(40.dp),
-                            containerColor = Color.Black.copy(alpha = 0.45f),
                             iconTint = Color.White,
                         )
+                        }
                     }
                 }
             }
@@ -441,6 +459,51 @@ private fun mapErrorText(error: PlaybackException): String {
         PlaybackException.ERROR_CODE_DECODER_INIT_FAILED,
         PlaybackException.ERROR_CODE_DECODING_FAILED -> "视频格式不兼容"
         else -> "播放出错"
+    }
+}
+
+private const val InlineVideoGlassFrameMaxEdgePx = 480
+private const val InlineVideoGlassFrameIntervalMs = 120L
+
+/**
+ * HDR 视频表面在页面采样里是个洞：按固定间隔截一帧报给 HDR 采样槽，圆钮的玻璃才采得到画面。
+ * 截帧状态只在本函数里变，不带着整块内嵌播放器重组。
+ */
+@Composable
+private fun InlineVideoGlassFrameSlot(
+    blockId: String,
+    playerView: PlayerView?,
+    sampling: Boolean,
+) {
+    var videoSample by remember(blockId) { mutableStateOf<android.graphics.Bitmap?>(null) }
+    val listScrolling = com.xmankevin.lightspot.ui.unified.LocalListScrollInProgress.current
+    val fastScrolling = com.xmankevin.lightspot.ui.unified.LocalFastScrolling.current
+    LaunchedEffect(playerView, sampling, listScrolling, fastScrolling) {
+        val view = playerView ?: return@LaunchedEffect
+        if (!sampling || listScrolling || fastScrolling) return@LaunchedEffect
+        while (true) {
+            val frame = copyLivePhotoVideoFrameForGlass(view, InlineVideoGlassFrameMaxEdgePx)
+            if (frame != null) {
+                val previous = videoSample
+                videoSample = frame
+                if (previous != null && previous !== frame) {
+                    // 采样槽要等重组后才换成新帧，旧帧在这之前的绘制里仍可能被用到。
+                    withFrameNanos { }
+                    withFrameNanos { }
+                    if (!previous.isRecycled) previous.recycle()
+                }
+            }
+            kotlinx.coroutines.delay(InlineVideoGlassFrameIntervalMs)
+        }
+    }
+    val frame = videoSample
+    if (frame != null && !frame.isRecycled) {
+        com.xmankevin.lightspot.ui.unified.hdr.ReportHdrGlassSampleSlot(
+            key = "video-frame-$blockId",
+            bitmap = frame,
+            modifier = Modifier.fillMaxSize(),
+            contentScale = androidx.compose.ui.layout.ContentScale.FillBounds,
+        ) {}
     }
 }
 

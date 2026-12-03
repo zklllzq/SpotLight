@@ -124,6 +124,7 @@ object FluxGrowOriginStore {
     @Volatile private var anchor: java.lang.ref.WeakReference<LayoutCoordinates>? = null
     @Volatile private var anchorCentered: Boolean = false
     @Volatile private var fillPacked: Long = Color.Unspecified.value.toLong()
+    @Volatile private var fillOverridden: Boolean = false
     @Volatile private var shadowElevationDp: Float = CardRestingShadowElevation.value
     @Volatile private var shadowAmbientPacked: Long = CardShadowAmbientColor.value.toLong()
     @Volatile private var shadowSpotPacked: Long = CardShadowSpotColor.value.toLong()
@@ -215,6 +216,7 @@ object FluxGrowOriginStore {
         anchor = java.lang.ref.WeakReference(coordinates)
         anchorCentered = false
         fillPacked = fill.value.toLong()
+        fillOverridden = false
         shadowElevationDp = shadowElevation.value
         shadowAmbientPacked = shadowAmbient.value.toLong()
         shadowSpotPacked = shadowSpot.value.toLong()
@@ -254,6 +256,16 @@ object FluxGrowOriginStore {
     private const val CONTROL_DEFER_MS = 400L
 
     fun origin(): TransformOrigin = TransformOrigin(x, y)
+
+    /** 只改这一条收回的填充色，不改落点。 */
+    fun replaceFillOnly(fill: Color) {
+        if (fill == Color.Unspecified) return
+        fillPacked = fill.value.toLong()
+        fillOverridden = true
+    }
+
+    fun currentFillOrNull(): Color? =
+        if (fillOverridden) Color(fillPacked.toULong()) else null
 
     fun hasRect(): Boolean = width > 1f && height > 1f
 

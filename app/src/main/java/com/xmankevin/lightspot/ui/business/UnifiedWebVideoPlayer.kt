@@ -74,6 +74,13 @@ fun UnifiedWebVideoPlayer(
      * 页面 [WebViewClient.onPageFinished] 后依次注入的 JS（须在目标页同源，如 B 站 directUrl 顶层）。
      */
     onPageFinishedScripts: List<String> = emptyList(),
+    javascriptBridgeName: String? = null,
+    javascriptBridge: Any? = null,
+    /**
+     * 登录弹窗要打开的视频页。播放器是 `loadDataWithBaseURL` 时 [WebView.getUrl] 为空，
+     * 不能拿首页去顶；已登录时直接打开这一页，而不是 YouTube 首页。
+     */
+    loginContinueUrl: String? = null,
 ) {
     val customViewRef = remember { mutableStateOf<View?>(null) }
 
@@ -86,6 +93,8 @@ fun UnifiedWebVideoPlayer(
                         ViewGroup.LayoutParams.MATCH_PARENT
                     )
                     setBackgroundColor(android.graphics.Color.BLACK)
+                    isFocusable = true
+                    isFocusableInTouchMode = true
                     CookieManager.getInstance().setAcceptCookie(true)
                     CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
                     settings.apply {
@@ -101,8 +110,10 @@ fun UnifiedWebVideoPlayer(
                         val baseUa = userAgentOverride?.takeIf { it.isNotBlank() }
                             ?: stripWebViewToken(userAgentString)
                         userAgentString = baseUa
-                        setSupportMultipleWindows(false)
-                        javaScriptCanOpenWindowsAutomatically = false
+                        // 只有带登录续跳页的播放器（YouTube）才接新窗口；其它站的弹窗仍按原样拦掉。
+                        val acceptsLoginWindow = !loginContinueUrl.isNullOrBlank()
+                        setSupportMultipleWindows(acceptsLoginWindow)
+                        javaScriptCanOpenWindowsAutomatically = acceptsLoginWindow
                     }
                     val navMode = when {
                         !directUrl.isNullOrBlank() -> WebVideoNavigationMode.directEmbed(directUrl)
@@ -114,12 +125,16 @@ fun UnifiedWebVideoPlayer(
                         onPageFinishedScripts = onPageFinishedScripts,
                     )
                     val activity = ctx as? Activity
+                    if (!javascriptBridgeName.isNullOrBlank() && javascriptBridge != null) {
+                        addJavascriptInterface(javascriptBridge, javascriptBridgeName)
+                    }
                     webChromeClient = WebChromeClientImpl(
                         container = this,
                         activity = activity,
                         customViewRef = customViewRef,
                         onCustomViewShownChange = onCustomViewShownChange,
-                        exitFullscreenRef = exitFullscreenRef
+                        exitFullscreenRef = exitFullscreenRef,
+                        loginContinueUrl = loginContinueUrl,
                     )
                     if (!directUrl.isNullOrBlank()) {
                         if (!extraHeaders.isNullOrEmpty()) {
@@ -136,9 +151,11 @@ fun UnifiedWebVideoPlayer(
                             null
                         )
                     }
+                    requestFocus()
                 }
             },
             onRelease = { wv ->
+                WebVideoLoginWindowStore.close()
                 runCatching {
                     wv.stopLoading()
                     wv.loadUrl("about:blank")
@@ -261,7 +278,11 @@ internal fun shouldBlockWebVideoMainFrameNavigation(
     return when (mode) {
         WebVideoNavigationMode.Permissive -> false
         WebVideoNavigationMode.IframeShell -> {
-            lower.startsWith("http://") || lower.startsWith("https://")
+            val host = webVideoUrlHost(raw).orEmpty()
+            val accountLogin = host == "accounts.google.com" ||
+                host.endsWith(".google.com") ||
+                host == "accounts.youtube.com"
+            !accountLogin && (lower.startsWith("http://") || lower.startsWith("https://"))
         }
         is WebVideoNavigationMode.DirectEmbedHost -> {
             if (!lower.startsWith("http://") && !lower.startsWith("https://")) return false
@@ -273,6 +294,135 @@ internal fun shouldBlockWebVideoMainFrameNavigation(
 
 internal fun webVideoUrlHost(url: String): String? =
     runCatching { java.net.URI(url.trim()).host?.lowercase() }.getOrNull()
+
+/** 登录流程里站点用 window.open 打开的页面。返回键先关掉这一层。 */
+internal object WebVideoLoginWindowStore {
+    var popup: WebView? = null
+
+    fun close(): Boolean {
+        val window = popup ?: return false
+        dismiss(window)
+        return true
+    }
+
+    fun dismiss(window: WebView) {
+        if (popup === window) popup = null
+        (window.parent as? ViewGroup)?.removeView(window)
+        runCatching { window.destroy() }
+    }
+}
+
+private fun prepareLoginWebView(webView: WebView, userAgent: String?) {
+    CookieManager.getInstance().setAcceptCookie(true)
+    CookieManager.getInstance().setAcceptThirdPartyCookies(webView, true)
+    webView.settings.apply {
+        javaScriptEnabled = true
+        domStorageEnabled = true
+        @Suppress("DEPRECATION")
+        databaseEnabled = true
+        javaScriptCanOpenWindowsAutomatically = true
+        setSupportMultipleWindows(true)
+        useWideViewPort = true
+        loadWithOverviewMode = true
+        mediaPlaybackRequiresUserGesture = false
+        mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
+        if (!userAgent.isNullOrBlank()) userAgentString = userAgent
+    }
+    webView.isFocusable = true
+    webView.isFocusableInTouchMode = true
+}
+
+/**
+ * 登录弹窗里 YouTube 首页、watch 整页都不是沉浸播放。
+ * 换成这条视频的嵌入页；`intent:` 取 browser_fallback_url。没有视频号时不改写成首页。
+ */
+internal fun webVideoLoginReplacementUrl(raw: String?, continueUrl: String): String? {
+    if (raw.isNullOrBlank()) return null
+    val trimmed = raw.trim()
+    if (trimmed.startsWith("intent:", ignoreCase = true)) {
+        val fallback = intentBrowserFallbackUrl(trimmed) ?: return null
+        return webVideoLoginReplacementUrl(fallback, continueUrl) ?: fallback
+    }
+    if (!isYoutubeBareHome(trimmed) && !isYoutubeWatchPage(trimmed)) return null
+    val target = webVideoLoginPlaybackUrl(continueUrl) ?: return null
+    if (target == trimmed) return null
+    return target
+}
+
+/** 短链和 watch 整页都改成嵌入页，占满播放器，而不是网页上半截。首页不能当播放地址。 */
+internal fun webVideoLoginPlaybackUrl(raw: String?): String? {
+    val value = raw?.trim().orEmpty()
+    if (!value.startsWith("http://") && !value.startsWith("https://")) return null
+    val id = youtubeVideoIdOf(value) ?: return if (isYoutubeBareHome(value)) null else value
+    return com.xmankevin.lightspot.util.video.YoutubeEmbedPolicy.embedPageUrl(id)
+}
+
+internal fun youtubeVideoIdOf(raw: String): String? {
+    val uri = runCatching { java.net.URI(raw.trim()) }.getOrNull() ?: return null
+    val host = uri.host?.lowercase().orEmpty()
+    val path = uri.rawPath.orEmpty()
+    if (host == "youtu.be") {
+        val id = path.trim('/')
+        return id.takeIf { it.isNotEmpty() && !it.contains('/') }
+    }
+    if (!host.endsWith("youtube.com") || host.startsWith("accounts.")) return null
+    val fromPath = when {
+        path.startsWith("/embed/") -> path.removePrefix("/embed/").substringBefore('/')
+        path.startsWith("/shorts/") -> path.removePrefix("/shorts/").substringBefore('/')
+        else -> ""
+    }
+    if (fromPath.isNotEmpty()) return fromPath
+    if (!path.startsWith("/watch")) return null
+    return uri.rawQuery.orEmpty()
+        .split('&')
+        .firstOrNull { it.startsWith("v=") }
+        ?.substringAfter("v=")
+        ?.takeIf { it.isNotEmpty() }
+}
+
+internal fun isYoutubeWatchPage(raw: String): Boolean {
+    val uri = runCatching { java.net.URI(raw.trim()) }.getOrNull() ?: return false
+    val host = uri.host?.lowercase().orEmpty()
+    if (!host.endsWith("youtube.com") || host.startsWith("accounts.")) return false
+    return uri.rawPath.orEmpty().startsWith("/watch")
+}
+
+/** YouTube 已登录时 Cookie 里会有这些键；没有就还要走登录页。 */
+internal fun youtubeWebViewHasLoginSession(cookieHeader: String?): Boolean {
+    val raw = cookieHeader.orEmpty()
+    return raw.contains("LOGIN_INFO=") || raw.contains("SAPISID=") || raw.contains("__Secure-1PSID=")
+}
+
+internal fun webVideoLoginContinueTarget(explicitVideoUrl: String?, playerUrl: String?): String? =
+    webVideoLoginPlaybackUrl(explicitVideoUrl) ?: webVideoLoginPlaybackUrl(playerUrl)
+
+internal fun isYoutubeBareHome(raw: String): Boolean {
+    val uri = runCatching { java.net.URI(raw.trim()) }.getOrNull() ?: return false
+    val host = uri.host?.lowercase().orEmpty()
+    val youtube = host == "m.youtube.com" || host == "www.youtube.com" || host == "youtube.com"
+    if (!youtube) return false
+    val path = uri.rawPath.orEmpty()
+    return path.isEmpty() || path == "/"
+}
+
+/** 登录跳回视频页才算完成；停在账号页或 noapp 空壳不算。 */
+internal fun webVideoLoginFinished(url: String?): Boolean {
+    val uri = runCatching { java.net.URI(url?.trim().orEmpty()) }.getOrNull() ?: return false
+    val host = uri.host?.lowercase().orEmpty()
+    if (host == "youtu.be") return uri.path.orEmpty().length > 1
+    if (!host.endsWith("youtube.com") || host.startsWith("accounts.")) return false
+    val path = uri.rawPath.orEmpty()
+    return path.startsWith("/watch") || path.startsWith("/embed/") || path.startsWith("/shorts/")
+}
+
+private fun intentBrowserFallbackUrl(raw: String): String? {
+    val marker = "browser_fallback_url="
+    val start = raw.indexOf(marker)
+    if (start < 0) return null
+    val value = raw.substring(start + marker.length).substringBefore(';').substringBefore('#')
+    return runCatching { java.net.URLDecoder.decode(value, Charsets.UTF_8) }.getOrNull()
+        ?.takeIf { it.startsWith("http://") || it.startsWith("https://") }
+}
 
 /** `player.bilibili.com` 视为 `bilibili.com` 子域，允许留在 embed 域内。
  *  同注册域（最后两段）也允许：`www.tmtpost.com` 与 `m.tmtpost.com` 同根 `tmtpost.com`；
@@ -298,6 +448,8 @@ private class EmbedNavigationWebViewClient(
     private val mode: WebVideoNavigationMode,
     private val onPageFinishedScripts: List<String> = emptyList(),
 ) : WebViewClient() {
+    private var lastFinishedUrl: String? = null
+    private var sameFinishCount = 0
     override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest): Boolean {
         if (!request.isForMainFrame) return false
         return shouldBlockWebVideoMainFrameNavigation(mode, request.url?.toString())
@@ -315,6 +467,20 @@ private class EmbedNavigationWebViewClient(
     override fun onPageFinished(view: WebView?, url: String?) {
         android.util.Log.d("UnifiedWebVideo", "onPageFinished url=$url")
         val wv = view ?: return
+        if (url != null && url == lastFinishedUrl) {
+            sameFinishCount += 1
+            if (sameFinishCount >= 4) {
+                wv.stopLoading()
+                return
+            }
+        } else {
+            lastFinishedUrl = url
+            sameFinishCount = 1
+        }
+        val host = url?.let { webVideoUrlHost(it) }.orEmpty()
+        if (host.endsWith("google.com") || host.endsWith("youtube.com")) {
+            CookieManager.getInstance().flush()
+        }
         if (onPageFinishedScripts.isEmpty()) return
         for (script in onPageFinishedScripts) {
             if (script.isBlank()) continue
@@ -366,7 +532,8 @@ private class WebChromeClientImpl(
     private val activity: Activity?,
     private val customViewRef: androidx.compose.runtime.MutableState<View?>,
     private val onCustomViewShownChange: (Boolean) -> Unit,
-    private val exitFullscreenRef: androidx.compose.runtime.MutableState<(() -> Unit)?>?
+    private val exitFullscreenRef: androidx.compose.runtime.MutableState<(() -> Unit)?>?,
+    private val loginContinueUrl: String?,
 ) : WebChromeClient() {
     private var customViewCallback: CustomViewCallback? = null
     private var originalOrientation: Int? = null
@@ -435,7 +602,86 @@ private class WebChromeClientImpl(
         isDialog: Boolean,
         isUserGesture: Boolean,
         resultMsg: android.os.Message?
-    ): Boolean = false
+    ): Boolean {
+        if (view == null || resultMsg == null || loginContinueUrl.isNullOrBlank()) return false
+        val transport = resultMsg.obj as? WebView.WebViewTransport ?: return false
+        val player = view
+        val loggedIn = youtubeWebViewHasLoginSession(
+            CookieManager.getInstance().getCookie("https://www.youtube.com"),
+        )
+        if (loggedIn) {
+            // 已登录：不打开登录页，也不打开 watch 整页。嵌入页占满当前播放器。
+            player.post { player.reload() }
+            return false
+        }
+        // 播放器 WebView 的父级是 Compose，多出来的子 View 没有尺寸，登录页会是一块空白。
+        // 挂到 Activity 窗口上，和视频全屏同一层，才能布局、点击和输入。
+        val host = (activity?.window?.decorView as? ViewGroup) ?: (view.parent as? ViewGroup) ?: return false
+        WebVideoLoginWindowStore.close()
+        val popup = WebView(view.context)
+        prepareLoginWebView(popup, view.settings.userAgentString)
+        popup.setBackgroundColor(android.graphics.Color.WHITE)
+        val continueUrl = webVideoLoginContinueTarget(loginContinueUrl, view.url).orEmpty()
+        popup.webViewClient = object : WebViewClient() {
+            private var sentToVideo = false
+
+            override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest): Boolean {
+                if (!request.isForMainFrame) return false
+                return replace(view, request.url?.toString())
+            }
+
+            @Deprecated("Deprecated in Java")
+            override fun shouldOverrideUrlLoading(view: WebView?, url: String?): Boolean = replace(view, url)
+
+            override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
+                android.util.Log.d("UnifiedWebVideo", "login onPageStarted url=$url")
+                replace(view, url)
+            }
+
+            override fun onPageFinished(view: WebView?, url: String?) {
+                android.util.Log.d("UnifiedWebVideo", "login onPageFinished url=$url")
+                val loggedIn = youtubeWebViewHasLoginSession(
+                    CookieManager.getInstance().getCookie("https://www.youtube.com"),
+                )
+                if (!loggedIn || !webVideoLoginFinished(url)) return
+                CookieManager.getInstance().flush()
+                player.post {
+                    WebVideoLoginWindowStore.close()
+                    player.reload()
+                }
+            }
+
+            private fun replace(view: WebView?, url: String?): Boolean {
+                val next = webVideoLoginReplacementUrl(url, continueUrl) ?: return false
+                if (sentToVideo || view?.url == next) return true
+                sentToVideo = true
+                android.util.Log.d("UnifiedWebVideo", "login replace $url -> $next")
+                view?.loadUrl(next)
+                return true
+            }
+        }
+        popup.webChromeClient = this
+        popup.layoutParams = ViewGroup.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.MATCH_PARENT,
+        )
+        host.addView(popup)
+        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(popup) { child, insets ->
+            val bars = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+            child.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+            insets
+        }
+        androidx.core.view.ViewCompat.requestApplyInsets(popup)
+        WebVideoLoginWindowStore.popup = popup
+        transport.webView = popup
+        resultMsg.sendToTarget()
+        popup.requestFocus()
+        return true
+    }
+
+    override fun onCloseWindow(window: WebView) {
+        WebVideoLoginWindowStore.dismiss(window)
+    }
 
     override fun onConsoleMessage(consoleMessage: android.webkit.ConsoleMessage?): Boolean {
         val m = consoleMessage ?: return super.onConsoleMessage(consoleMessage)

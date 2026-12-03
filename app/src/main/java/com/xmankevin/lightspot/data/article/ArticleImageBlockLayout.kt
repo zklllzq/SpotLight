@@ -24,6 +24,8 @@ internal object ArticleImageBlockLayout {
 
     fun initialAspectRatio(block: ArticleBlock.ImageBlock, cachedRatio: Float?): Float {
         cachedRatio?.takeIf { it.isFinite() && it > 0f }?.let { return it }
+        val path = block.url.substringBefore('?').substringBefore('#')
+        if (path.endsWith(".svg", ignoreCase = true)) return Float.NaN
         val png = looksLikePngUrl(block.url)
         val w = block.width
         val h = block.height
@@ -119,6 +121,64 @@ internal object ArticleImageBlockLayout {
         return intArrayOf(minX, minY, maxX - minX + 1, maxY - minY + 1)
     }
 
+    /**
+     * 画布四角是同一底色、图案缩在一角时，布局跟图案走。
+     * 底色铺满整张画布时不裁，避免把正常配图的白边裁掉。
+     */
+    fun contentBoxIgnoringCornerColor(
+        pixels: IntArray,
+        width: Int,
+        height: Int,
+        colorDistance: Int = 28,
+    ): IntArray? {
+        val alphaBox = opaqueContentBox(pixels, width, height) ?: return null
+        if (alphaBox[2] < width || alphaBox[3] < height) return alphaBox
+        if (width < 2 || height < 2 || pixels.isEmpty()) return null
+        val corner = pixels[0]
+        var minX = width
+        var minY = height
+        var maxX = -1
+        var maxY = -1
+        var i = 0
+        for (y in 0 until height) {
+            for (x in 0 until width) {
+                val pixel = pixels[i]
+                val alpha = (pixel ushr 24) and 0xFF
+                if (alpha >= 8 && colorDistance(pixel, corner) >= colorDistance) {
+                    if (x < minX) minX = x
+                    if (y < minY) minY = y
+                    if (x > maxX) maxX = x
+                    if (y > maxY) maxY = y
+                }
+                i++
+            }
+        }
+        if (maxX < minX || maxY < minY) return null
+        val boxW = maxX - minX + 1
+        val boxH = maxY - minY + 1
+        if (boxW >= width && boxH >= height) return null
+        return intArrayOf(minX, minY, boxW, boxH)
+    }
+
+    private fun colorDistance(a: Int, b: Int): Int {
+        val dr = ((a shr 16) and 0xFF) - ((b shr 16) and 0xFF)
+        val dg = ((a shr 8) and 0xFF) - ((b shr 8) and 0xFF)
+        val db = (a and 0xFF) - (b and 0xFF)
+        return kotlin.math.abs(dr) + kotlin.math.abs(dg) + kotlin.math.abs(db)
+    }
+
+    /** CDN 用 `w=` 指定的是成图宽度。大于小图标阈值时按栏宽排，不按这个缩略宽度排。 */
+    fun declaredContentWidthPx(url: String): Int {
+        val query = url.substringAfter('?', "")
+        if (query.isEmpty()) return 0
+        for (part in query.split('&')) {
+            val key = part.substringBefore('=')
+            if (key != "w" && key != "width") continue
+            return part.substringAfter('=').toIntOrNull() ?: 0
+        }
+        return 0
+    }
+
     fun aspectRatioFromOpaqueBox(box: IntArray?): Float? {
         if (box == null || box.size < 4) return null
         val w = box[2]
@@ -126,6 +186,38 @@ internal object ArticleImageBlockLayout {
         if (w <= 0 || h <= 0) return null
         val ratio = w.toFloat() / h.toFloat()
         return ratio.takeIf { it.isFinite() && it > 0f }
+    }
+
+    /**
+     * 展示宽度不超过栏宽，也不放大超过解码像素。
+     * 小图标因此保持固有宽度；比栏更宽的内容图只缩小到栏宽。
+     */
+    fun displayWidthPx(columnWidthPx: Int, decodedWidthPx: Int, decodedHeightPx: Int): Int {
+        if (columnWidthPx <= 0) return decodedWidthPx.coerceAtLeast(1)
+        if (decodedWidthPx <= 0 || decodedHeightPx <= 0) return columnWidthPx
+        val longEdge = maxOf(decodedWidthPx, decodedHeightPx)
+        if (longEdge <= INLINE_HTML_MAX_DIMENSION_PX) return minOf(columnWidthPx, decodedWidthPx)
+        return columnWidthPx
+    }
+
+    fun svgRasterSidePx(displayWidthPx: Int): Int = displayWidthPx.coerceAtLeast(1)
+
+    fun slotWidthPx(
+        columnWidthPx: Int,
+        htmlWidthPx: Int?,
+        htmlHeightPx: Int?,
+        decodedWidthPx: Int,
+        decodedHeightPx: Int,
+    ): Int {
+        if (decodedWidthPx > 0 && decodedHeightPx > 0) {
+            return displayWidthPx(columnWidthPx, decodedWidthPx, decodedHeightPx)
+        }
+        val htmlWidth = htmlWidthPx ?: 0
+        val htmlHeight = htmlHeightPx ?: 0
+        if (htmlWidth > 0 && htmlDimensionsLookInline(htmlWidth, htmlHeight)) {
+            return if (columnWidthPx > 0) minOf(columnWidthPx, htmlWidth) else htmlWidth
+        }
+        return columnWidthPx.coerceAtLeast(1)
     }
 
     fun layoutSizeFromDecoded(

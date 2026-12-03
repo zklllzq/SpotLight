@@ -327,6 +327,65 @@ class CliFingerContractTest {
     }
 
     @Test
+    fun playButtonStaysOnTheCardThatWasSelected() {
+        CliHitTargets.clear()
+        CliHitTargets.put("podcast.select.first", 40f, -14f, 900f, 534f)
+        CliHitTargets.put("podcast.transport.play.first", 200f, 362f, 320f, 485f)
+        CliHitTargets.put("podcast.select.second", 40f, 577f, 900f, 1125f)
+        CliHitTargets.put("podcast.transport.play.second", 200f, 953f, 320f, 1076f)
+        CliHitTargets.pinPodcastSelect("podcast.select.second")
+        assertEquals(
+            "podcast.transport.play.second",
+            CliHitTargets.firstLivePrefix("podcast.transport.play."),
+        )
+        CliHitTargets.clear()
+    }
+
+    @Test
+    fun leftoverSettingsRowDoesNotCoverThePodcastPlayButton() {
+        CliHitTargets.clear()
+        CliHitTargets.putViewport("podcast", 0f, 400f, 1440f, 3000f)
+        CliHitTargets.put("podcast.select.ep", 55f, 633f, 1385f, 1181f)
+        CliHitTargets.put("podcast.transport.play.ep", 400f, 1009f, 523f, 1132f)
+        CliHitTargets.put("nav.settings.read_later", 261f, 961f, 1522f, 1124f)
+        val press = CliHitTargets.podcastPlayPress("podcast.transport.play.ep", null)
+        check(press != null)
+        assertEquals(1070.5f, press.centerY(), 0.5f)
+        CliHitTargets.putOcclusion("top_bar", 0f, 0f, 1440f, 1200f)
+        assertEquals(null, CliHitTargets.podcastPlayPress("podcast.transport.play.ep", null))
+        CliHitTargets.clear()
+    }
+
+    @Test
+    fun offscreenPaneDoesNotEraseTheVisiblePageHit() {
+        CliHitTargets.clear()
+        CliHitTargets.put("article.card.https://visible", 40f, 800f, 1000f, 1200f)
+        val erased = CliHitTargets.unpublishOwnedHit(
+            id = "article.card.https://visible",
+            layer = "default",
+            left = 40f,
+            top = 200f,
+            right = 1000f,
+            bottom = 600f,
+            valid = true,
+        )
+        assertEquals(false, erased)
+        assertEquals(800f, CliHitTargets.get("article.card.https://visible")?.top)
+        val removed = CliHitTargets.unpublishOwnedHit(
+            id = "article.card.https://visible",
+            layer = "default",
+            left = 40f,
+            top = 800f,
+            right = 1000f,
+            bottom = 1200f,
+            valid = true,
+        )
+        assertEquals(true, removed)
+        assertEquals(null, CliHitTargets.get("article.card.https://visible"))
+        CliHitTargets.clear()
+    }
+
+    @Test
     fun windowPointUsesViewLocal() {
         assertTrue(CliHitGeometry.windowPointInView(80f, 460f, 0, 80, 1600, 900))
         assertFalse(CliHitGeometry.windowPointInView(80f, 40f, 0, 80, 1600, 900))
@@ -418,6 +477,25 @@ class CliFingerContractTest {
                 CliListFlingLane.startY(tall, towardEnd = true),
         )
         assertEquals(tall.height() * CliListFlingLane.TravelFraction, tallTravel, 1f)
+    }
+
+    @Test
+    fun shortLaneFractionDoesNotCollapseToATwitch() {
+        val lane = CliHitTargets.Box(80f, 666f, 1600f, 1048f)
+        val span = kotlin.math.abs(
+            CliListFlingLane.endY(lane, towardEnd = true) -
+                CliListFlingLane.startY(lane, towardEnd = true),
+        )
+        val travel = CliListFlingLane.fractionalTravelPx(lane.height(), span, 0.12f)
+        assertTrue(travel >= lane.height() * 0.45f - 0.5f)
+        assertTrue(travel <= span + 0.5f)
+        val tall = CliHitTargets.Box(0f, 400f, 1080f, 2400f)
+        val tallSpan = kotlin.math.abs(
+            CliListFlingLane.endY(tall, towardEnd = true) -
+                CliListFlingLane.startY(tall, towardEnd = true),
+        )
+        val tallTravel = CliListFlingLane.fractionalTravelPx(tall.height(), tallSpan, 0.12f)
+        assertEquals(tallSpan * 0.12f, tallTravel, 0.5f)
     }
 
     @Test

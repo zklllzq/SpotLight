@@ -88,7 +88,7 @@ class HomeSnapshotDrawModeTest {
     @Test
     fun mainActivity_reseedsHomeSnapshotWhenArticleStartsClosing() {
         val source = readMain("MainActivity.kt")
-        assertTrueContains(source, "rememberHomeSnapshotReseedGate(portraitArticleExitOnTab)")
+        assertTrueContains(source, "rememberHomeSnapshotReseedGate(portraitArticleExitOnTab, articleDetailCoversHome)")
         assertTrueContains(source, "reseed = homeSnapshotReseed.pending()")
     }
 

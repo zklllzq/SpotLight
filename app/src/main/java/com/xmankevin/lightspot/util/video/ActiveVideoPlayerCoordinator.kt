@@ -76,8 +76,13 @@ object ActiveVideoPlayerCoordinator {
         }
     }
 
+    /** 只记进度，不清 owner。全屏前和周期回写用这条。 */
+    fun notePosition(blockId: String, positionMs: Long) {
+        positionMap[blockId] = positionMs.coerceAtLeast(0L)
+    }
+
     /**
-     * 主动释放 token（播放结束 / 离开可见区 / 进入 Fullscreen Activity 前的 Inline 让出等）。
+     * 主动释放 token（播放结束 / 离开可见区等）。
      * @param positionMs 保存播放位置，供下次续播；传 0 等同清零
      */
     fun release(blockId: String, positionMs: Long): Unit = com.xmankevin.lightspot.util.perf.PerfTrace.asyncSection("ActiveVideoPlayerCoordinator.release") {

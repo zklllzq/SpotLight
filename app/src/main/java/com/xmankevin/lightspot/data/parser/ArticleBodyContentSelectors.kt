@@ -110,6 +110,19 @@ object ArticleBodyContentSelectors {
                   }
                 }catch(e){}
               }
+              if(max<thresh && document.body){
+                var n=(document.body.textContent||'').replace(/\s+/g,' ').trim().length;
+                var code=document.body.querySelectorAll('script,style,noscript,template');
+                for(var c=0;c<code.length;c++){
+                  n-=(code[c].textContent||'').replace(/\s+/g,' ').trim().length;
+                }
+                var all=document.querySelectorAll('*');
+                for(var s=0;s<all.length;s++){
+                  var root=all[s].shadowRoot;
+                  if(root) n+=(root.textContent||'').replace(/\s+/g,' ').trim().length;
+                }
+                if(n>max)max=n;
+              }
               return String(max);
             })()
         """.trimIndent().replace("\n", "")

@@ -41,7 +41,8 @@ enum class ArticleFileKind { PDF, UNSUPPORTED }
 
 /** 文件正文面的状态。 */
 sealed interface ArticleFileBody {
-    data object PdfLoading : ArticleFileBody
+    /** [cached]：本地已有这份 PDF；还没查完为 null，加载画面先不出文案。 */
+    data class PdfLoading(val cached: Boolean? = null) : ArticleFileBody
     /** [uri]：本地 FileProvider content Uri 字符串。 */
     data class PdfReady(val uri: String) : ArticleFileBody
     data object PdfFailed : ArticleFileBody

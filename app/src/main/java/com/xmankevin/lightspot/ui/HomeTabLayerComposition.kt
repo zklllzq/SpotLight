@@ -39,6 +39,39 @@ internal fun shouldDrawKeptTabLayer(
 ): Boolean = shouldMarkHomeTabLayerKeepAlive(isSelected, offset)
 
 /**
+ * 这一栏的命中框还要不要留。
+ * 和绘制同一条线：选中、还在滑、或淡出没完，都算还在窗口里。
+ * 已经完全离屏的保活栏不再占坐标，避免盖住当前页的按钮。
+ * 这只收左栏。横屏右栏残留子页另记为仍可点，没选中不等于看不见。
+ */
+internal fun tabLayerHitLive(
+    isSelected: Boolean,
+    offset: Float,
+    leavingVisible: Boolean,
+): Boolean = shouldDrawKeptTabLayer(isSelected, offset) || leavingVisible
+
+/**
+ * [tabLayerHitLive] 的组合期读法。位移与淡出每帧都在变，只能在派生里读；
+ * 直接在组合里读会让整个 TAB 层随换栏动画逐帧重组。
+ */
+@androidx.compose.runtime.Composable
+internal fun rememberTabLayerHitLive(
+    isSelected: Boolean,
+    offset: () -> Float,
+    leavingVisible: () -> Boolean,
+): Boolean {
+    val selected = androidx.compose.runtime.rememberUpdatedState(isSelected)
+    val readOffset = androidx.compose.runtime.rememberUpdatedState(offset)
+    val readLeaving = androidx.compose.runtime.rememberUpdatedState(leavingVisible)
+    val live = androidx.compose.runtime.remember {
+        androidx.compose.runtime.derivedStateOf {
+            tabLayerHitLive(selected.value, readOffset.value(), readLeaving.value())
+        }
+    }
+    return live.value
+}
+
+/**
  * 竖屏播客全页长满且不透明时，被它整屏盖住的栏目只停画、不卸树；还在长出、一开始收回当帧恢复，
  * 长出过程中背后的页面照样缩小压暗。文章、面板、弹窗正在录首页快照时照常画，否则快照是空的。
  * 只在绘制阶段调用返回的函数。

@@ -49,7 +49,7 @@ class FavoriteSummaryRunner(
         return """${insightBlock}${hiddenBlock}标题：$title
 内容：$finalInput
 
-请只抽取关键信息，生成总结（目标${FAVORITE_ONE_LINE_SUMMARY_MIN_CHARS}–${FAVORITE_ONE_LINE_SUMMARY_MAX_CHARS}字）和最多10个标签（2-8字）。摘要禁止仅复述或微调标题，须体现正文信息增量。
+请只抽取关键信息，生成总结（目标${FAVORITE_ONE_LINE_SUMMARY_MIN_CHARS}–${FAVORITE_ONE_LINE_SUMMARY_MAX_CHARS}字）和最多10个标签（2-8字）。摘要禁止仅复述或微调标题，须体现正文信息增量。禁止在摘要里输出字数统计。
 严格输出单个 JSON 对象，格式固定为：{"摘要":"...","标签":["...","..."]}"""
     }
 
@@ -706,7 +706,7 @@ class FavoriteSummaryRunner(
 
     companion object {
         /** 改提示词或输入预处理就 +1；见 docs/architecture/constraints.md ADR-06。 */
-        const val PROMPT_VERSION = 1
+        const val PROMPT_VERSION = 2
 
         private const val CLOUD_ONE_LINE_SYSTEM =
             "你只输出一个合法的 JSON 对象，包含 summary 和 tags 两个字段。summary 为字符串，tags 为字符串数组，最多 10 个元素。不要 markdown 代码块，不要解释。"

@@ -8,9 +8,12 @@ import com.xmankevin.lightspot.ui.unified.field.unclippedBoundsInWindowByCoordin
 import com.xmankevin.lightspot.ui.unified.observe.ScreenNodeSpec
 
 fun Modifier.cliScreenNode(spec: ScreenNodeSpec): Modifier = composed {
-    DisposableEffect(spec.id) {
+    val live = LocalCliHitLive.current
+    DisposableEffect(spec.id, live) {
         onDispose { CliScreenNodeStore.remove(spec.id) }
     }
+    // 保活栏已经不画时不再登记。横屏右栏还在淡出时 live 仍为 true。
+    if (!live) return@composed Modifier
     onGloballyPositioned { coords ->
         if (!coords.cliPlacedInWindow()) {
             CliScreenNodeStore.remove(spec.id)

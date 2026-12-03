@@ -21,6 +21,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.conflate
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -43,6 +44,7 @@ import com.xmankevin.lightspot.ui.unified.UnifiedScrollIndicator
 import com.xmankevin.lightspot.ui.unified.UnifiedScrollIndicatorAutoHideMs
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.coroutines.resume
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -430,6 +432,21 @@ fun BoxScope.ArticlePdfFastScroller(
     }
     val active = scrollStore.dragging || scrollStore.viewer.gestureState != PdfViewerState.GESTURE_STATE_IDLE
     var visible by remember { mutableStateOf(false) }
+    var pageLuminance by remember { mutableFloatStateOf(Float.NaN) }
+    LaunchedEffect(visible) {
+        if (!visible) return@LaunchedEffect
+        snapshotFlow {
+            val offsetY = scrollStore.viewer.firstVisiblePageOffset.y
+            Triple(scrollStore.viewer.firstVisiblePage, (offsetY / 48f).toInt(), page)
+        }
+            .conflate()
+            .collect {
+                val view = scrollStore.boundPdfView() ?: return@collect
+                val sampled = samplePdfViewLuminance(view)
+                if (sampled != null) pageLuminance = sampled
+                kotlinx.coroutines.delay(80)
+            }
+    }
     LaunchedEffect(active, page != null) {
         if (page == null) {
             visible = false
@@ -451,7 +468,68 @@ fun BoxScope.ArticlePdfFastScroller(
         onDragEnd = scrollStore::endDrag,
         cliId = cliId,
         trackCliId = trackCliId,
+        backdropLuminance = pageLuminance.takeIf { !it.isNaN() },
     )
+}
+
+private suspend fun samplePdfViewLuminance(view: PdfView): Float? =
+    kotlinx.coroutines.suspendCancellableCoroutine { cont ->
+        val width = view.width
+        val height = view.height
+        if (width < 8 || height < 8) {
+            cont.resume(null)
+            return@suspendCancellableCoroutine
+        }
+        val strip = 96.coerceAtMost(width / 2)
+        val sampleHeight = 72.coerceAtMost(height)
+        val top = ((height - sampleHeight) / 2).coerceAtLeast(0)
+        val inset = 72.coerceAtMost((width - strip).coerceAtLeast(0))
+        val window = (view.context as? android.app.Activity)?.window
+        if (window == null) {
+            cont.resume(null)
+            return@suspendCancellableCoroutine
+        }
+        val origin = IntArray(2)
+        view.getLocationInWindow(origin)
+        val bitmap = android.graphics.Bitmap.createBitmap(
+            strip,
+            sampleHeight,
+            android.graphics.Bitmap.Config.ARGB_8888,
+        )
+        android.view.PixelCopy.request(
+            window,
+            android.graphics.Rect(
+                origin[0] + width - strip - inset,
+                origin[1] + top,
+                origin[0] + width - inset,
+                origin[1] + top + sampleHeight,
+            ),
+            bitmap,
+            { result ->
+                val value = if (result == android.view.PixelCopy.SUCCESS) {
+                    averageLuminance(bitmap, strip)
+                } else {
+                    null
+                }
+                bitmap.recycle()
+                if (cont.isActive) cont.resume(value)
+            },
+            android.os.Handler(android.os.Looper.getMainLooper()),
+        )
+    }
+
+private fun averageLuminance(bitmap: android.graphics.Bitmap, stride: Int): Float {
+    var sum = 0.0
+    val count = bitmap.width * bitmap.height
+    val pixels = IntArray(count)
+    bitmap.getPixels(pixels, 0, stride, 0, 0, bitmap.width, bitmap.height)
+    for (pixel in pixels) {
+        val red = (pixel shr 16) and 0xFF
+        val green = (pixel shr 8) and 0xFF
+        val blue = pixel and 0xFF
+        sum += (0.2126 * red + 0.7152 * green + 0.0722 * blue) / 255.0
+    }
+    return if (count == 0) 0.5f else (sum / count).toFloat()
 }
 
 private fun ArticlePdfScrollStore.boundPdfView(): PdfView? = try {

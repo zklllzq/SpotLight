@@ -52,6 +52,7 @@ import com.xmankevin.lightspot.ui.unified.icon.AppIconStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.xmankevin.lightspot.ui.unified.FluxLampEmptyState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.MutableIntState
@@ -170,8 +171,13 @@ internal fun ArticleScreenAnimatedBody(
                                                 )
                                             }
                                             targetKey.startsWith("file_pdf_loading_") -> {
-                                                ArticleLoadingPlaceholder(
-                                                    title = displayedTitleForBody,
+                                                val cachedKnown = when (val body = uiState.article.fileBody) {
+                                                    is ArticleFileBody.PdfLoading -> body.cached
+                                                    is ArticleFileBody.PdfReady -> true
+                                                    else -> null
+                                                }
+                                                FluxLampEmptyState(
+                                                    text = cachedKnown?.let { pdfLoadingText(cached = it) }.orEmpty(),
                                                     modifier = Modifier
                                                         .fillMaxSize()
                                                         .padding(top = topBarHeightDp + 16.dp),
@@ -192,8 +198,8 @@ internal fun ArticleScreenAnimatedBody(
                                             targetKey.startsWith("file_pdf_") -> {
                                                 val pdfReady = uiState.article.fileBody as? ArticleFileBody.PdfReady
                                                 val placeholder: @Composable () -> Unit = {
-                                                    ArticleLoadingPlaceholder(
-                                                        title = displayedTitleForBody,
+                                                    FluxLampEmptyState(
+                                                        text = pdfLoadingText(cached = true),
                                                         modifier = Modifier
                                                             .fillMaxSize()
                                                             .padding(top = topBarHeightDp + 16.dp),
@@ -425,3 +431,6 @@ private fun ArticleFileBodyTip(
         )
     }
 }
+
+private fun pdfLoadingText(cached: Boolean): String =
+    if (cached) "正在打开已缓存的 PDF" else "正在下载并加载 PDF 文件"

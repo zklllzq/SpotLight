@@ -109,8 +109,9 @@ scroll_home_pages() {
 }
 
 # 正文三甩只开屏幕上已经出现过的长文。库里的下标和首页列表不是同一套。
+# 2500 字按设备长边（竖屏高度）标定。横屏视口更矮，一屏装得下的字更少，门槛按当前屏幕高度同比缩小。
 fling_long_article() {
-  local dir link i
+  local dir link i screen_w screen_h long_edge min_chars
   dir="$(mktemp -d)"
   if ! adb exec-out run-as "$DEBUG_PKG" cat databases/lightspot_lists.db > "$dir/lightspot_lists.db"; then
     rm -rf "$dir"
@@ -123,9 +124,19 @@ fling_long_article() {
   if ! adb exec-out run-as "$DEBUG_PKG" cat databases/lightspot_lists.db-shm > "$dir/lightspot_lists.db-shm"; then
     rm -f "$dir/lightspot_lists.db-shm"
   fi
-  python3 - "$dir/lightspot_lists.db" "$dir/long.txt" <<'PY'
+  read -r screen_w screen_h < <(screen_pixels)
+  long_edge=$screen_h
+  if (( screen_w > long_edge )); then long_edge=$screen_w; fi
+  if (( long_edge < 1 || screen_h < 1 )); then
+    rm -rf "$dir"
+    echo "读不到屏幕高度，正文甩滑没有长文可开" >&2
+    return 1
+  fi
+  min_chars=$(( 2500 * screen_h / long_edge ))
+  echo "正文门槛 ${min_chars} 字（视口高 ${screen_h}，长边 ${long_edge}）" >&2
+  python3 - "$dir/lightspot_lists.db" "$dir/long.txt" "$min_chars" <<'PY'
 import json, sqlite3, sys
-db, out = sys.argv[1], sys.argv[2]
+db, out, min_chars = sys.argv[1], sys.argv[2], int(sys.argv[3])
 con = sqlite3.connect(db)
 sizes = {}
 for key, raw in con.execute("SELECT k, v FROM entry WHERE ns = 'feed_items' AND v IS NOT NULL"):
@@ -140,31 +151,50 @@ for key, size in con.execute("SELECT k, length(v) FROM entry WHERE ns = 'feed_it
         sizes[key] = max(sizes[key], size or 0)
 with open(out, "w", encoding="utf-8") as fh:
     for key, size in sizes.items():
-        if size >= 2500:
+        if size >= min_chars:
             fh.write(f"{size}\t{key}\n")
 PY
   link=""
   for i in 1 2 3 4 5 6 7 8; do
     lsctl_run observe.ui
-    link="$(python3 - "$dir/long.txt" "$ROOT" <<'PY'
+    link="$(python3 - "$dir/long.txt" "$ROOT" "$screen_h" "$long_edge" <<'PY'
 import pathlib, sys
 table = {}
 for line in open(sys.argv[1], encoding="utf-8"):
     size, url = line.rstrip("\n").split("\t", 1)
     table[url] = int(size)
 root = pathlib.Path(sys.argv[2])
+screen_h = float(sys.argv[3])
+long_edge = float(sys.argv[4])
+# 横屏视口是短边。筛选行和回顶钮会压住卡片一角，整张「full」几乎不出现。
+short_viewport = screen_h + 1 < long_edge
 files = sorted((root / "cli-sessions").glob("session-*/commands/*/response.json"), key=lambda p: p.stat().st_mtime)
 screen = []
 if files:
     import json
     data = json.loads(files[-1].read_text(encoding="utf-8"))
     screen = ((data.get("observe") or {}).get("ui") or {}).get("screen") or []
-# 只选整张露在顶栏和底栏之间的卡（observe 里 state.visible == full）。被压住一截的不选。
+
+def card_tappable(node):
+    state = (node.get("state") or {}).get("visible")
+    if state == "full":
+        return True
+    if not short_viewport or state != "partial":
+        return False
+    top = float(node.get("top") or 0)
+    bottom = float(node.get("bottom") or 0)
+    height = bottom - top
+    if height <= 1:
+        return False
+    overlap = min(bottom, screen_h) - max(top, 0.0)
+    center = (top + bottom) / 2.0
+    return overlap >= height * 0.7 and 0.0 <= center <= screen_h
+
+# 竖屏只点整张露在顶栏和底栏之间的卡。横屏再接受大部分落在视口里的卡。
 cards = [
     str(node.get("id"))[len("article.card."):]
     for node in screen
-    if str(node.get("id", "")).startswith("article.card.")
-    and (node.get("state") or {}).get("visible") == "full"
+    if str(node.get("id", "")).startswith("article.card.") and card_tappable(node)
 ]
 best = None
 for url in cards:
@@ -183,7 +213,7 @@ PY
   done
   rm -rf "$dir"
   if [[ -z "$link" ]]; then
-    echo "滑过的首页里没有长文（正文至少 2500 字）" >&2
+    echo "滑过的首页里没有长文（正文至少 ${min_chars} 字，视口高 ${screen_h}）" >&2
     return 1
   fi
   echo "长文甩滑：$link" >&2

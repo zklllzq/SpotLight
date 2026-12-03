@@ -105,11 +105,13 @@ object ArticleSvgRenderer {
                 Log.w(TAG, "SVG raster exceeds pixel cap: ${width}x$height")
                 return null
             }
+            svg.setDocumentWidth(width.toFloat())
+            svg.setDocumentHeight(height.toFloat())
             bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
             val canvas = Canvas(bitmap)
-            canvas.drawColor(Color.WHITE)
             val opts = RenderOptions.create().viewPort(0f, 0f, width.toFloat(), height.toFloat())
             svg.renderToCanvas(canvas, opts)
+            bitmap = cropToDrawnContent(bitmap) ?: bitmap
             if (BitmapContentAnalyzer.isEffectivelyBlank(bitmap)) {
                 Log.w(TAG, "SVG raster produced blank output ${width}x$height markupLen=${markup.length}")
                 bitmap.recycle()
@@ -174,6 +176,38 @@ object ArticleSvgRenderer {
         rasterCache.write(diskKey, bmp)
         SvgBlockBitmapCache.put(memKey, bmp)
         return bmp
+    }
+
+    fun cropToDrawnContent(bitmap: Bitmap): Bitmap? {
+        if (bitmap.isRecycled || bitmap.width <= 1 || bitmap.height <= 1) return null
+        val soft = if (bitmap.config == Bitmap.Config.HARDWARE) {
+            bitmap.copy(Bitmap.Config.ARGB_8888, false) ?: return null
+        } else {
+            bitmap
+        }
+        val pixels = IntArray(soft.width * soft.height)
+        if (runCatching {
+                soft.getPixels(pixels, 0, soft.width, 0, 0, soft.width, soft.height)
+            }.isFailure
+        ) {
+            if (soft !== bitmap) soft.recycle()
+            return null
+        }
+        val box = com.xmankevin.lightspot.data.article.ArticleImageBlockLayout
+            .contentBoxIgnoringCornerColor(pixels, soft.width, soft.height)
+        if (box == null) {
+            if (soft !== bitmap) soft.recycle()
+            return null
+        }
+        val width = box[2]
+        val height = box[3]
+        if (width <= 0 || height <= 0 || (width >= soft.width && height >= soft.height)) {
+            if (soft !== bitmap) soft.recycle()
+            return null
+        }
+        val cropped = Bitmap.createBitmap(soft, box[0], box[1], width, height)
+        if (soft !== bitmap) soft.recycle()
+        return cropped
     }
 
     private fun resolveAspectRatio(svg: SVG): Float {

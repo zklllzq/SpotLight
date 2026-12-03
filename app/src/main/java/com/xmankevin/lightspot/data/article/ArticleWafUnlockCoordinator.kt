@@ -84,6 +84,13 @@ object ArticleWafUnlockCoordinator {
     /** 当前挂载 WebView 的任务总预算；Host 用它驱动轮询超时，先于 [activeChallengeUrl] 更新。 */
     val activeResolveTimeoutMs: StateFlow<Long> = _activeResolveTimeoutMs.asStateFlow()
 
+    private val _presentingPage = MutableStateFlow(false)
+    /**
+     * 浏览器页已经打开，但抽不出可当文章读的段落。
+     * 这时把这一页留在正文区，不再收成标签文字，也不把源站错误页留在屏幕上。
+     */
+    val presentingPage: StateFlow<Boolean> = _presentingPage.asStateFlow()
+
     private val _visibleHumanChallenge = MutableStateFlow(false)
     /** 仅用户任务且探测到人机验证时为 true；自动缓存种子不得置真。 */
     val visibleHumanChallenge: StateFlow<Boolean> = _visibleHumanChallenge.asStateFlow()
@@ -252,21 +259,33 @@ object ArticleWafUnlockCoordinator {
             val humanKnown = WafHumanCaptchaHostStore.isMarked(link) ||
                 _visibleHumanChallenge.value
             val diagnosticOrNonArticle = ArticleWafUnlockPolicy.isClientRenderDiagnosticShell(html)
+            val originError = ArticleWafUnlockPolicy.isOriginErrorDocument(html)
             val keepVisible = ArticleWafUnlockPolicy.shouldKeepVisibleChallengeAfterPersistMiss(
                 persistOk = ok,
                 humanCaptchaKnown = humanKnown,
                 nonHtmlOrDiagnosticFailure = diagnosticOrNonArticle,
             )
+            val renderedPage = !ok && !originError && !diagnosticOrNonArticle &&
+                !ArticleWafUnlockPolicy.isWafInterstitialDocument(html) &&
+                html.isNotBlank()
             mutex.withLock {
                 if (activeLink != articleUrl) return@withLock
+                val presentPage = renderedPage &&
+                    ArticleWafUnlockPolicy.userInitiatedFlag(activeLink, userInitiated)
                 if (ok) {
                     states[link] = LinkState(Phase.Succeeded)
+                    _presentingPage.value = false
                     clearActiveLocked()
+                } else if (presentPage) {
+                    Log.i(TAG, "present rendered page host=${hostOf(link)}")
+                    states[link] = LinkState(Phase.Succeeded)
+                    _presentingPage.value = true
                 } else if (keepVisible) {
                     Log.w(TAG, "persist miss keep visible captcha host=${hostOf(link)}")
                 } else {
                     states[link] = LinkState(Phase.Failed)
                     noteClientRenderFailureLocked(link)
+                    _presentingPage.value = false
                     clearActiveLocked()
                 }
                 publishLocked()
@@ -451,10 +470,30 @@ object ArticleWafUnlockCoordinator {
         }
     }
 
+    /** 正文关闭或换篇：收起不属于 [keepLink] 的原网页，清掉那篇的完成记录（下次打开重新渲染），队列继续。 */
+    fun dismissPresentedPage(keepLink: String?) {
+        if (!_presentingPage.value) return
+        rt.appScope.launch(rt.queueDispatcher) {
+            val dismissed = mutex.withLock {
+                if (!_presentingPage.value || activeLink == keepLink) return@withLock false
+                activeLink?.let { link ->
+                    if (states[link]?.phase == Phase.Succeeded) {
+                        states.remove(link)
+                    }
+                }
+                clearActiveLocked()
+                publishLocked()
+                true
+            }
+            if (dismissed) pump()
+        }
+    }
+
     private fun clearActiveLocked() {
         activeLink?.let { interstitialHtmlByLink.remove(it) }
         activeLink = null
         _activeChallengeUrl.value = null
+        _presentingPage.value = false
         _visibleHumanChallenge.value = false
         _visibleChallengeHtml.value = null
     }
