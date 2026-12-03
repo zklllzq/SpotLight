@@ -107,7 +107,12 @@ object LightSpotMigrationManifest {
             versionCode = 15005,
             noStorageChanges = true,
         ),
-    )
+    ) + (15006..15013).map { code ->
+        MigrationReleaseDeclaration(
+            versionCode = code,
+            noStorageChanges = true,
+        )
+    }
 
     fun registry(): MigrationRegistry = MigrationRegistry.fromDeclarations(declarations())
 

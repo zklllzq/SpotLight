@@ -17,6 +17,7 @@ import androidx.lifecycle.ProcessLifecycleOwner
 import coil3.ImageLoader
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
+import coil3.memory.MemoryCache
 import coil3.video.VideoFrameDecoder
 import coil3.svg.SvgDecoder
 import coil3.gif.AnimatedImageDecoder
@@ -147,6 +148,7 @@ class LightSpotApp : Application(), SingletonImageLoader.Factory {
         val decoderDispatcher = Dispatchers.Default.limitedParallelism(2)
         return ImageLoader.Builder(context)
             .decoderCoroutineContext(decoderDispatcher)
+            .memoryCache { MemoryCache.Builder().maxSizeBytes(imageMemoryCacheBytes(context)).build() }
             .components {
                 add(CoilWafNetworkInterceptor)
                 // 为视频 URL（mp4/webm/mov…）启用首帧解码，用作内嵌视频封面兜底，
@@ -161,6 +163,18 @@ class LightSpotApp : Application(), SingletonImageLoader.Factory {
                 }
             }
             .build()
+    }
+
+    /**
+     * 位图像素在 native 堆（API 26+），上限按整机内存算：默认 25% 应用堆只装得下十来张栏宽图，
+     * 多图正文来回滑会挤掉再重解。取 1/40 整机内存，不低于默认值。
+     */
+    private fun imageMemoryCacheBytes(context: Context): Long {
+        val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+        val heapClassMb = am?.let { if (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_LARGE_HEAP != 0) it.largeMemoryClass else it.memoryClass } ?: 256
+        val defaultBytes = heapClassMb * 1024L * 1024L / 4
+        val totalBytes = am?.let { ActivityManager.MemoryInfo().also(it::getMemoryInfo).totalMem } ?: 0L
+        return maxOf(defaultBytes, totalBytes / 40)
     }
 
     fun ensureKeepAliveOverlayIfNeeded(force: Boolean = false) {

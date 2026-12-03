@@ -49,7 +49,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.Image
 import androidx.compose.ui.graphics.graphicsLayer
@@ -71,6 +70,7 @@ import com.xmankevin.lightspot.data.model.ArticleBlock
 import com.xmankevin.lightspot.data.model.FeedItem
 import com.xmankevin.lightspot.BuildConfig
 import com.xmankevin.lightspot.data.image.scheduleImageCachePersist
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import com.xmankevin.lightspot.ui.business.UnifiedImage
@@ -159,6 +159,10 @@ internal fun ImageBlockView(
                 ?: Float.NaN,
         )
     }
+    // 网页宽高经常是缩略图比例。在解码比例写回之前不画出照片，避免先小图再撑成大图。
+    var pixelsReady by remember(block.url) {
+        mutableStateOf(cachedRatio != null && cachedRatio > 0f)
+    }
     var decodeReported by remember(block.url) { mutableStateOf(false) }
     var hidePngShadow by remember(block.url) {
         mutableStateOf(ArticleOpaqueCropCache.get(block.url)?.hasTransparency == true)
@@ -166,8 +170,12 @@ internal fun ImageBlockView(
     val safeAspectRatio = resolvedAspectRatio.takeIf { it.isFinite() && it > 0f }
         ?: fallbackAspectRatio.takeIf { it.isFinite() && it > 0f }
     var lastImageRatioLog by remember(block.url) { mutableStateOf<String?>(null) }
+    // 这份缓存同时存 HDR 增益图位图。只有远程 SVG 的光栅图能盖在正文图上；
+    // 拿 HDR 位图当覆盖层会把 HDR 表面和角标整层淡成 0，转屏重挂、再进页都会这样。
     var hdBitmap by remember(block.url) {
-        mutableStateOf(ImageBlockHdBitmapCache.get(block.url))
+        mutableStateOf(
+            if (ArticleImageUrls.isRemoteSvgUrl(block.url)) ImageBlockHdBitmapCache.get(block.url) else null,
+        )
     }
     var reportedWidth by remember(block.url) { mutableIntStateOf(0) }
     var reportedHeight by remember(block.url) { mutableIntStateOf(0) }
@@ -184,6 +192,14 @@ internal fun ImageBlockView(
     var imageFailed by remember(block.url) {
         mutableStateOf(ArticleImageDecodeFailureCache.isFailed(block.url))
     }
+    // 整篇是一个选区项，块级图不会被 Lazy 卸掉。视口外不挂解码和 HDR 表面。
+    val bandOrientation = LocalConfiguration.current.orientation
+    val bandArticleLink = currentArticle?.link ?: articleLink
+    val initialBand = remember(block.url) {
+        ArticleImageViewportBandStore.recallOnMount(bandArticleLink, block.url, bandOrientation)
+    }
+    var nearViewport by remember(block.url) { mutableStateOf(initialBand.first) }
+    var inViewport by remember(block.url) { mutableStateOf(initialBand.second) }
     val imageContext = LocalContext.current
     val isRemoteSvg = ArticleImageUrls.isRemoteSvgUrl(block.url)
 
@@ -424,6 +440,21 @@ internal fun ImageBlockView(
                             bounds.toRectPx(),
                             ratioForAnchor,
                         )
+                    }
+                    .articleBlockViewportBand(
+                        initialBand.first,
+                        initialBand.second,
+                        suspended = { ArticleImageViewportBandStore.isHeld(bandArticleLink) },
+                    ) { near, inside ->
+                        if (near != nearViewport) nearViewport = near
+                        if (inside != inViewport) inViewport = inside
+                        ArticleImageViewportBandStore.record(
+                            bandArticleLink,
+                            block.url,
+                            imageContext.resources.configuration.orientation,
+                            near,
+                            inside,
+                        )
                     },
             ) {
                 Box(
@@ -433,14 +464,18 @@ internal fun ImageBlockView(
                             if (plainImage) {
                                 Modifier
                             } else {
-                                Modifier
-                                    .shadow(6.dp, imageShape, spotColor = Color.Black.copy(alpha = 0.2f))
-                                    .clip(imageShape)
+                                // shadow 默认会把子级裁进形状层。HDR SurfaceView 在这层里会把同层角标打穿。
+                                Modifier.shadow(
+                                    6.dp,
+                                    imageShape,
+                                    clip = false,
+                                    spotColor = Color.Black.copy(alpha = 0.2f),
+                                )
                             },
                         ),
                 ) {
                 Box(modifier = Modifier.fillMaxSize()) {
-                    if (!canRenderImage || !offlineCoilWarmReady) {
+                    if (!canRenderImage || !offlineCoilWarmReady || !nearViewport) {
                         ArticleImageBlockPlaceholder()
                     } else {
                         val svgHdReady = !isLikelyGif &&
@@ -462,7 +497,10 @@ internal fun ImageBlockView(
                             animationPlaying = animationPlaying,
                             modifier = Modifier
                                 .fillMaxSize()
-                                .graphicsLayer { alpha = if (svgHdReady) 1f - svgRevealAlpha else 1f },
+                                .graphicsLayer {
+                                    val reveal = if (pixelsReady || isLikelyGif) 1f else 0f
+                                    alpha = (if (svgHdReady) 1f - svgRevealAlpha else 1f) * reveal
+                                },
                             onImageSizeResolved = { width, height ->
                                 reportedWidth = width
                                 reportedHeight = height
@@ -474,14 +512,20 @@ internal fun ImageBlockView(
                                     resolvedAspectRatio,
                                     ArticleImageBlockLayout.aspectRatioFromDecoded(block, width, height),
                                 ) { resolvedAspectRatio = it }
+                                pixelsReady = true
                                 if (!decodeReported) {
                                     decodeReported = true
                                     onImageDecoded?.invoke()
                                 }
                             },
                             onImageCached = if (isLikelyGif) null else ::scheduleImageCachePersist,
-                            onImageLoadFailed = { imageFailed = true },
+                            onImageLoadFailed = {
+                                pixelsReady = true
+                                imageFailed = true
+                            },
                             livePlaying = livePlaying,
+                            inViewport = inViewport,
+                            pixelClip = if (plainImage) null else imageShape,
                         )
                         if (!isLikelyGif) {
                             hdBitmap?.takeIf { !it.isRecycled }?.let { bmp ->

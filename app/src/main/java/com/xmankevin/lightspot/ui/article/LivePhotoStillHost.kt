@@ -17,8 +17,11 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
@@ -49,6 +52,7 @@ import com.xmankevin.lightspot.ui.unified.hdr.ReportHdrGlassSampleSlot
 import com.xmankevin.lightspot.ui.unified.shouldRenderHdr
 import com.xmankevin.lightspot.util.display.DisplayTextKind
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 
 /**
@@ -90,6 +94,8 @@ fun LivePhotoStillHost(
     onCoverReady: (Bitmap) -> Unit = {},
     onPlaybackEnded: () -> Unit = {},
     onVideoFirstFrame: () -> Unit = {},
+    /** 正文把角标画在裁切层外时用来同步 HDR/LIVE，避免和表面抢同一层。 */
+    onCapabilityFlags: (MediaCapabilityBadgeFlags) -> Unit = {},
 ) {
     val hdrSwitchOn = LocalHdrDisplayEnabled.current
     val deviceHdr = ArticleImagePipeline.isHdrCapable(LocalArticleMedia.current)
@@ -104,10 +110,22 @@ fun LivePhotoStillHost(
         mutableStateOf(seeded?.takeUnless { it.isRecycled })
     }
     var gainmapUpgradeDone by remember(coverKey) { mutableStateOf(false) }
-    val listScrolling = com.xmankevin.lightspot.ui.unified.LocalListScrollInProgress.current
-    LaunchedEffect(coverKey, hdrGate, listScrolling) {
-        // 滑动中禁止重解（掉帧）；有像素保持展示，无像素等停滑
-        if (listScrolling) return@LaunchedEffect
+    val listScrolling = rememberUpdatedState(com.xmankevin.lightspot.ui.unified.LocalListScrollInProgress.current)
+    // 滑动状态不进键：否则每次起停滑都取消进行中的整图解码、停滑后从头再解。
+    val awaitListIdle: suspend () -> Unit = { snapshotFlow { listScrolling.value }.first { !it } }
+    LaunchedEffect(coverKey, hdrGate) {
+        // 滑动中不开始重解（掉帧）；有像素保持展示，无像素等停滑
+        awaitListIdle()
+        val cachedGainmap = sourceId?.let { id ->
+            LivePhotoSourceCache.peek(id)?.cover?.takeIf {
+                HdrImageDetector.hasGainmap(it) && !it.isRecycled
+            } ?: com.xmankevin.lightspot.data.article.peekArticleImageHdBitmap(id)?.takeIf {
+                HdrImageDetector.hasGainmap(it) && !it.isRecycled
+            }
+        }
+        if (cachedGainmap != null && !HdrImageDetector.hasGainmap(cover)) {
+            cover = cachedGainmap
+        }
         val showing = cover?.takeUnless { it.isRecycled }
         val showingGm = showing != null && HdrImageDetector.hasGainmap(showing)
         // 升级结论取缓存层（跨 Lazy 划出划回），否则每次划回都重解全尺寸原图
@@ -140,6 +158,8 @@ fun LivePhotoStillHost(
         }
         gainmapUpgradeDone = true
         if (decoded == null) return@LaunchedEffect
+        // 解码期间又滑起来：结果留着，停滑再换图，不在滑动中切 HDR 表面。
+        awaitListIdle()
         val coverGainmap = HdrImageDetector.hasGainmap(decoded)
         if (!coverGainmap) {
             LivePhotoCoverCache.markGainmapExhausted(coverKey)
@@ -149,24 +169,28 @@ fun LivePhotoStillHost(
             cover = decoded
         }
         val ready = cover ?: decoded
+        val readyGainmap = HdrImageDetector.hasGainmap(ready)
         android.util.Log.i(
             "LightSpot/LivePhoto",
             "host cover ready source=$sourceId ${ready.width}x${ready.height} " +
-                "gainmap=$coverGainmap hdrGate=$hdrGate renderHdr=${hdrGate && coverGainmap}",
+                "gainmap=$readyGainmap hdrGate=$hdrGate renderHdr=${hdrGate && readyGainmap}",
         )
         if (sourceId != null) {
-            if (coverGainmap) {
-                putArticleImageHdBitmap(sourceId, decoded)
+            if (readyGainmap) {
+                putArticleImageHdBitmap(sourceId, ready)
             }
             LivePhotoSourceCache.peek(sourceId)?.let { cur ->
-                val ratio = ready.height.takeIf { it > 0 }?.let {
-                    ready.width.toFloat() / it.toFloat()
+                val keep = cur.cover?.takeIf {
+                    HdrImageDetector.hasGainmap(it) && !it.isRecycled && !readyGainmap
+                } ?: ready
+                val ratio = keep.height.takeIf { it > 0 }?.let {
+                    keep.width.toFloat() / it.toFloat()
                 }?.takeIf { it.isFinite() && it > 0f }
                 LivePhotoSourceCache.put(
                     sourceId,
                     cur.copy(
-                        cover = ready,
-                        coverHasGainmap = HdrImageDetector.hasGainmap(ready),
+                        cover = keep,
+                        coverHasGainmap = HdrImageDetector.hasGainmap(keep),
                         stillAspectRatio = ratio ?: cur.stillAspectRatio,
                     ),
                 )
@@ -210,6 +234,12 @@ fun LivePhotoStillHost(
     val videoHdrEnabled = hdrGate && (videoLooksHdr || hasGainmap)
     // 静图 SDR、仅视频 HDR：停播后必须收回 HDR 角标，禁止一直亮着
     val showHdrBadge = renderHdrStill || (playing && videoHdrEnabled)
+    val capabilityFlags = MediaCapabilityBadgeFlags.resolve(
+        isVideoComponent = false,
+        willRenderHdr = showHdrBadge,
+        isLivePhoto = isLive,
+    )
+    SideEffect { onCapabilityFlags(capabilityFlags) }
     Box(modifier) {
         Box(
             Modifier
@@ -303,11 +333,7 @@ fun LivePhotoStillHost(
                 LocalOnUnifiedCard provides false,
             ) {
                 MediaCapabilityBadgeRow(
-                    flags = MediaCapabilityBadgeFlags.resolve(
-                        isVideoComponent = false,
-                        willRenderHdr = showHdrBadge,
-                        isLivePhoto = isLive,
-                    ),
+                    flags = capabilityFlags,
                     modifier = Modifier
                         .align(Alignment.TopStart)
                         .padding(8.dp)

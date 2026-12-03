@@ -41,6 +41,11 @@ class UltraHdrGLSurfaceView @JvmOverloads constructor(
     /** 每次 [setup] 自增；GL 线程丢失回调带上自己那一代，旧代回调不得拆新管线。 */
     @Volatile
     private var glGeneration = 0
+    @Volatile
+    private var firstFrameGeneration = -1
+
+    /** 当前这张图的首帧已交给合成器时回调一次（主线程）；换图 / 重建管线后再报一次。 */
+    var onFirstFrameShown: (() -> Unit)? = null
 
     fun setHdrBitmap(bmp: Bitmap) {
         android.util.Log.i("LightSpot/UltraHdrGL", "setHdrBitmap called same=${bmp === bitmap} hasGainmap=${bmp.hasGainmap()}")
@@ -204,6 +209,11 @@ class UltraHdrGLSurfaceView @JvmOverloads constructor(
             if (!HdrGlSurfaceSafety.isSurfaceControlReleaseRace(it)) {
                 android.util.Log.w("LightSpot/UltraHdrGL", "onDrawComplete fail: ${it.message}")
             }
+        }
+        val generation = glGeneration
+        if (firstFrameGeneration != generation) {
+            firstFrameGeneration = generation
+            post { if (generation == glGeneration) onFirstFrameShown?.invoke() }
         }
     }
 

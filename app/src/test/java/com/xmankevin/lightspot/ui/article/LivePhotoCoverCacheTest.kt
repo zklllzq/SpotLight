@@ -95,7 +95,7 @@ class LivePhotoCoverCacheTest {
         )
         assertTrue(
             "仅 gainmap 封面写入 HD 缓存",
-            host.hasCode("if (coverGainmap)") && host.hasCode("putArticleImageHdBitmap"),
+            host.hasCode("if (readyGainmap)") && host.hasCode("putArticleImageHdBitmap"),
         )
         assertFalse(
             "播放期禁止再叠一层视频帧 Image 造成闪白",
@@ -191,9 +191,10 @@ class LivePhotoCoverCacheTest {
         val body = root.walkTopDown().first {
             it.name.endsWith(".kt") && it.readCode().hasCode("fun ArticleImageBlockContent")
         }.readCode()
-        assertTrue(
-            "原字节一旦到手禁止再为 HEIC 空等嵌入 ftyp 重试 8×150ms",
-            body.hasCode("if (loaded != null)") && body.hasCode("return@withContext"),
+        assertTrue(body.hasCode("LivePhotoOriginalBytes.load"))
+        assertFalse(
+            "原件到手后禁止再空等重试",
+            body.hasCode("repeat(8)") || body.hasCode("delay(150)"),
         )
         val video = root.walkTopDown().first {
             it.name.endsWith(".kt") && it.readCode().hasCode("fun LivePhotoVideoLayer")

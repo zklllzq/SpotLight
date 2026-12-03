@@ -21,6 +21,13 @@ object LongImageRegionEngine {
         return Bounds(options.outWidth, options.outHeight)
     }
 
+    fun bounds(input: java.io.InputStream): Bounds? {
+        val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeStream(input, null, options)
+        if (options.outWidth <= 0 || options.outHeight <= 0) return null
+        return Bounds(options.outWidth, options.outHeight)
+    }
+
     fun decode(bytes: ByteArray, paneWidthPx: Int): Decoded? = PerfTrace.asyncSection("LongImageRegionEngine.decode") {
         val source = bounds(bytes) ?: return null
         if (!LongImageTilePolicy.isSuperLong(source.width, source.height)) return null

@@ -267,10 +267,10 @@ fun ArticleBlockList(
                 maxOf(IDLE_TARGET, computeInitialRenderBlockCount(blocks))
             else -> 0
         }
-        mutableIntStateOf(
-            maxOf(computeInitialRenderBlockCount(blocks), restoreFloor).coerceAtMost(totalBlocks)
-        )
+        val mountedBefore = ArticleMountedBlockCountStore.recall(listState, chunkRememberKey, restoreFloor)
+        mutableIntStateOf(maxOf(computeInitialRenderBlockCount(blocks), restoreFloor, mountedBefore).coerceAtMost(totalBlocks))
     }
+    androidx.compose.runtime.SideEffect { ArticleMountedBlockCountStore.record(listState, chunkRememberKey, loadedCount) }
     // remount 时 LazyListState 内部仍保留旧 firstVisibleItemIndex/Offset，但 LazyColumn 全新 attach
     // 后自动恢复可能失败（items 高度/contentPadding 变化），导致 firstVisibleItemIndex 被重置为 0。
     // 此处捕获 attach 前的滚动位置，挂载后主动 scrollToItem 恢复，避免「回顶」。
@@ -597,12 +597,13 @@ fun ArticleBlockList(
                                     skipMotion = skipBodyListMotion,
                                     listMotion = listMotion,
                                     base = Modifier.fillMaxWidth(),
-                                ),
+                                ).articleBodyAnchorBody(listState, currentArticle?.link),
                             ) {
                                 displayBlocks.forEachIndexed { index, block ->
                                     val blockKey = blockKeys[index]
                                     key(blockKey) {
                                         val blockModifier = Modifier
+                                            .articleBodyAnchorBlock(listState, currentArticle?.link, index)
                                             .fillMaxWidth()
                                             .padding(horizontal = 16.dp)
                                         if (block.excludesArticleBodyTextSelection()) {

@@ -38,4 +38,12 @@ internal object LongImageTileCache {
     fun markLong(url: String) {
         longUrls.add(url)
     }
+
+    private val shortUrls = ConcurrentHashMap.newKeySet<String>()
+
+    fun isKnownShort(url: String): Boolean = url in shortUrls
+
+    fun markShort(url: String) {
+        shortUrls.add(url)
+    }
 }

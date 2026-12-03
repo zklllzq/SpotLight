@@ -2,6 +2,7 @@ package com.xmankevin.lightspot.ui.article
 
 import com.xmankevin.lightspot.test.guard.hasCode
 import com.xmankevin.lightspot.test.guard.readCode
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -15,16 +16,9 @@ class ArticleImageBlockHdrOriginalDecodeTest {
             .first { it.name == "ArticleBodyImage.kt" }
             .readCode()
         assertTrue(
-            "正文 HDR 叠层须 Size.ORIGINAL",
-            src.hasCode("Size.ORIGINAL"),
-        )
-        assertTrue(
-            "正文 HDR 须先走 HdrStillBitmapDecoder",
+            "正文 HDR 须走保 gainmap 的原件解码，禁止再按 Size.ORIGINAL 软解一遍",
             src.hasCode("HdrStillBitmapDecoder.decodePreservingGainmap"),
         )
-        assertTrue(
-            "HDR 须 allowHardware(false)",
-            src.hasCode(".allowHardware(false)"),
-        )
+        assertFalse(src.hasCode("Size.ORIGINAL"))
     }
 }

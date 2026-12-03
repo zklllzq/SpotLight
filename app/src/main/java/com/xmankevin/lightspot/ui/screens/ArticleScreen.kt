@@ -173,8 +173,13 @@ fun ArticleScreen(
     val isPaneActive = com.xmankevin.lightspot.ui.adaptive.LocalPaneActive.current
 
     val transitionReady = enableHeavyArticleContent && isPaneActive
-    var heavyUiReady by remember(article?.link) { mutableStateOf(false) }
-    var mediaDecodeReady by remember(article?.link) { mutableStateOf(false) }
+    // 转屏重挂载时正文此前已展示：首帧就按完整正文出，否则先出轻正文再换，图片闪一下、正文高度也跟着跳。
+    var heavyUiReady by remember(article?.link) {
+        mutableStateOf(ArticleHeavyContentGateMemory.isPresented(article?.link))
+    }
+    var mediaDecodeReady by remember(article?.link) {
+        mutableStateOf(ArticleHeavyContentGateMemory.isPresented(article?.link))
+    }
     val transitionReadyRef = rememberUpdatedState(transitionReady)
     val articleLinkRef = rememberUpdatedState(article?.link)
     LaunchedEffect(transitionReady, article?.link, state.article.inPlaceArticleSwitch, state.article.preloadedBlocks) {
@@ -340,6 +345,7 @@ fun ArticleScreen(
     }
     val articleLinkKey = article?.link
     val nativeListState = articleListState
+    val restoreVeiled = rememberArticleReadingRestore(nativeListState, articleLinkKey, articleOrientation)
     val pdfScrollStore = rememberArticlePdfScrollStore(articleLinkKey.orEmpty())
     var backToTopScrollInProgress by remember(articleLinkKey) { mutableStateOf(false) }
     var backToTopMotionSuppress by remember(articleLinkKey) { mutableStateOf(false) }
@@ -744,6 +750,7 @@ fun ArticleScreen(
                                         articleSession = articleSession,
                                         isDark = isDark,
                                         cachedArticleMapState = cachedArticleMapState,
+                                        restoreVeiled = restoreVeiled,
                                     )
                                     }
                                     }

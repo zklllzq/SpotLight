@@ -8,6 +8,8 @@ import com.xmankevin.lightspot.data.article.ARTICLE_BROWSER_USER_AGENT
 import com.xmankevin.lightspot.data.network.IMAGE_REQUEST_ACCEPT
 import com.xmankevin.lightspot.data.network.WafTokenCookieStore
 import com.xmankevin.lightspot.data.image.ArticleImageCacheKeys
+import com.xmankevin.lightspot.data.image.ArticleImageDiskFillGate
+import com.xmankevin.lightspot.data.image.LongImageRegionEngine
 import com.xmankevin.lightspot.util.network.UrlOriginUtil
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -64,6 +66,20 @@ object LivePhotoOriginalBytes {
 
     fun peekLocal(context: Context, url: String): ByteArray? = loadFromLocal(context, url)
 
+    /** 只要宽高时只读文件头；磁盘没有才整份取（取到会写回磁盘，下次就只读头）。 */
+    fun peekLocalBounds(context: Context, url: String): LongImageRegionEngine.Bounds? {
+        if (url.isBlank()) return null
+        if (!url.startsWith("file:///android_asset/")) {
+            val disk = SingletonImageLoader.get(context).diskCache
+            disk?.openSnapshot(ArticleImageCacheKeys.full(url))?.use { snap ->
+                runCatching {
+                    disk.fileSystem.source(snap.data).buffer().inputStream().use(LongImageRegionEngine::bounds)
+                }.getOrNull()?.let { return it }
+            }
+        }
+        return loadFromLocal(context, url)?.let(LongImageRegionEngine::bounds)
+    }
+
     private fun loadFromLocal(context: Context, url: String): ByteArray? {
         if (url.isBlank()) return null
         if (url.startsWith("file:///android_asset/")) {
@@ -73,18 +89,20 @@ object LivePhotoOriginalBytes {
             }.getOrNull()
         }
         val disk = SingletonImageLoader.get(context).diskCache
-        if (disk != null) {
-            disk.openSnapshot(ArticleImageCacheKeys.full(url))?.use { snap ->
+        val key = ArticleImageCacheKeys.full(url)
+        val readDisk: () -> ByteArray? = {
+            disk?.openSnapshot(key)?.use { snap ->
                 runCatching {
                     disk.fileSystem.source(snap.data).buffer().use { source -> source.readByteArray() }
-                }.getOrNull()?.let { return it }
+                }.getOrNull()
             }
         }
-        com.xmankevin.lightspot.data.article.autocache.ArticleContentAutoCacheGraph.require()
-            .imageCacheRepository.getSync(url)?.let { b64 ->
-            decodeBase64(b64)?.let { return it }
+        return ArticleImageDiskFillGate.readOrFill(key, readDisk) {
+            com.xmankevin.lightspot.data.article.autocache.ArticleContentAutoCacheGraph.require()
+                .imageCacheRepository.getSync(url)
+                ?.let(::decodeBase64)
+                ?.also { bytes -> if (disk != null) ArticleImageDiskFillGate.write(disk, key, bytes) }
         }
-        return null
     }
 
     internal fun fetchDirectHttp(url: String, preferredReferer: String?): ByteArray? {

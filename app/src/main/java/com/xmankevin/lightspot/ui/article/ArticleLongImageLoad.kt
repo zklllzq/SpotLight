@@ -53,11 +53,14 @@ internal fun ArticleLongImageLoad(
             publish(cached)
             return@LaunchedEffect
         }
-        val local = decodeLongImage {
-            LivePhotoOriginalBytes.peekLocal(context, url)
+        if (LongImageTileCache.isKnownShort(url)) return@LaunchedEffect
+        val source = decodeLongImage {
+            LivePhotoOriginalBytes.peekLocalBounds(context, url)
         } ?: return@LaunchedEffect
-        val source = decodeLongImage { LongImageRegionEngine.bounds(local) } ?: return@LaunchedEffect
-        if (!LongImageTilePolicy.isSuperLong(source.width, source.height)) return@LaunchedEffect
+        if (!LongImageTilePolicy.isSuperLong(source.width, source.height)) {
+            LongImageTileCache.markShort(url)
+            return@LaunchedEffect
+        }
         LongImageTileCache.markLong(url)
         onMarkedLong()
         if (!LongImageTileCache.claim(url)) {
@@ -72,7 +75,7 @@ internal fun ArticleLongImageLoad(
         }
         try {
             val decoded = decodeLongImage {
-                LongImageRegionEngine.decode(local, paneWidthPx)
+                LivePhotoOriginalBytes.peekLocal(context, url)?.let { LongImageRegionEngine.decode(it, paneWidthPx) }
             }
             publish(decoded?.tiles)
         } finally {

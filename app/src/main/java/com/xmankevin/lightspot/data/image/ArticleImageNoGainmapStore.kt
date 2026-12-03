@@ -20,6 +20,8 @@ import kotlinx.coroutines.withContext
 internal object ArticleImageNoGainmapStore {
     private val noGainmap = ConcurrentHashMap.newKeySet<String>()
     private val plainStills = ConcurrentHashMap.newKeySet<String>()
+    /** 这张图曾经解出过增益图。之后的转屏、再进页、失败重解都不能把它记成普通静图。 */
+    private val confirmedGainmap = ConcurrentHashMap.newKeySet<String>()
     private val headerRead = ConcurrentHashMap.newKeySet<String>()
     private val displayFiles = ConcurrentHashMap<String, File>()
 
@@ -32,17 +34,26 @@ internal object ArticleImageNoGainmapStore {
     fun knownDisplayFile(url: String, decodePx: Int): File? =
         if (decodePx > 0) displayFiles[ArticleImageCacheKeys.preview(url, decodePx)] else null
 
-    /** 非实况、非 HEIF、没有增益图：不必再读原件做实况检测。 */
-    fun isPlainStill(url: String): Boolean = plainStills.contains(url)
+    /** 非实况、非 HEIF、没有增益图：不必再读原件做实况检测。已确认有增益图的永远不是普通静图。 */
+    fun isPlainStill(url: String): Boolean =
+        !confirmedGainmap.contains(url) && plainStills.contains(url)
 
-    /** soft-decode 已确认无增益图：HEIF 也记，只用来跳过下一次 soft-decode。 */
-    fun addDecoded(url: String) {
-        noGainmap.add(url)
+    fun confirmGainmap(url: String) {
+        if (url.isBlank()) return
+        confirmedGainmap.add(url)
+        plainStills.remove(url)
+        noGainmap.remove(url)
     }
 
     /** 已有磁盘记录或落盘小图的普通静图。HEIF 不记入。 */
     fun mark(url: String) {
         if (url.isBlank() || ArticleHdrProbeStore.isHeifUrl(url)) return
+        if (confirmedGainmap.contains(url)) return
+        val kept = com.xmankevin.lightspot.data.article.peekArticleImageHdBitmap(url)
+        if (kept != null && HdrImageDetector.hasGainmap(kept) && !kept.isRecycled) {
+            confirmGainmap(url)
+            return
+        }
         noGainmap.add(url)
         plainStills.add(url)
     }

@@ -44,9 +44,20 @@ internal fun decodeLiveCover(
         // 旧版曾把 SDR 回退写入 LRU，会永久压掉 HDR；丢弃后强制 gainmap 解码
         LivePhotoCoverCache.remove(cacheKey)
     }
+    // 小米实况的 gainmap 在整文件上才能被 BitmapFactory 读到；先按 MP4 偏移截断会变成普通静图。
+    val fullHdr = HdrStillBitmapDecoder.decodePreservingGainmap(bytes, cap)
+    if (fullHdr != null && HdrImageDetector.hasGainmap(fullHdr)) {
+        LivePhotoCoverCache.put(cacheKey, fullHdr)
+        return fullHdr
+    }
     val still = liveCoverStillBytes(bytes, mp4Offset)
-    if (still.size <= 2) return null
-    val hdrDecoded = HdrStillBitmapDecoder.decodePreservingGainmap(still, cap)
+    if (still.size <= 2) return fullHdr
+    val hdrDecoded = if (still === bytes) {
+        fullHdr
+    } else {
+        if (fullHdr != null && !fullHdr.isRecycled) fullHdr.recycle()
+        HdrStillBitmapDecoder.decodePreservingGainmap(still, cap)
+    }
     if (hdrDecoded != null && HdrImageDetector.hasGainmap(hdrDecoded)) {
         LivePhotoCoverCache.put(cacheKey, hdrDecoded)
         return hdrDecoded

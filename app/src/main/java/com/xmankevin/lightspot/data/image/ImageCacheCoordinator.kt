@@ -91,23 +91,15 @@ class ImageCacheCoordinator(
         val disk = loader.diskCache ?: return@ioSection false
         disk.openSnapshot(diskKey)?.use { return@ioSection true }
         ArticleImageCoilWarmSlots.withPermit {
-            disk.openSnapshot(diskKey)?.use { return@withPermit true }
-            val b64 = resolver.resolveBase64(url) ?: return@withPermit false
-            val bytes = runCatching { Base64.decode(b64, Base64.DEFAULT) }.getOrNull()
-                ?.takeIf { it.isNotEmpty() }
-                ?: return@withPermit false
-            val editor = disk.openEditor(diskKey) ?: return@withPermit false
-            try {
-                disk.fileSystem.write(editor.data) { write(bytes) }
-                editor.commit()
-                true
-            } catch (e: CancellationException) {
-                runCatching { editor.abort() }
-                throw e
-            } catch (_: Throwable) {
-                runCatching { editor.abort() }
-                false
-            }
+            ArticleImageDiskFillGate.readOrFill(
+                diskKey,
+                readDisk = { disk.openSnapshot(diskKey)?.use { true } },
+            ) {
+                val bytes = resolver.resolveBase64Sync(url)
+                    ?.let { b64 -> runCatching { Base64.decode(b64, Base64.DEFAULT) }.getOrNull() }
+                    ?.takeIf { it.isNotEmpty() }
+                bytes?.let { ArticleImageDiskFillGate.write(disk, diskKey, it) }
+            } == true
         }
     }
 

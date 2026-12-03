@@ -6,6 +6,7 @@ import com.xmankevin.lightspot.data.article.putArticleImageHdBitmap
 import com.xmankevin.lightspot.data.article.livephoto.LivePhotoArticleDetectCache
 import com.xmankevin.lightspot.data.article.livephoto.LivePhotoSourceCache
 import android.graphics.Bitmap
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -16,22 +17,19 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import coil3.SingletonImageLoader
-import coil3.network.NetworkHeaders
-import coil3.network.httpHeaders
-import coil3.request.CachePolicy
-import coil3.request.ImageRequest
-import coil3.request.allowHardware
-import coil3.size.Size
-import coil3.toBitmap
 import com.xmankevin.lightspot.data.image.HdrImageDetector
 import com.xmankevin.lightspot.data.image.LongImageDisplayPolicy
 import com.xmankevin.lightspot.data.image.HdrStillBitmapDecoder
@@ -50,25 +48,23 @@ import com.xmankevin.lightspot.ui.unified.LocalListScrollInProgress
 import com.xmankevin.lightspot.ui.unified.LocalProgrammaticScrollInProgress
 import com.xmankevin.lightspot.ui.unified.MediaCapabilityBadgeFlags
 import com.xmankevin.lightspot.ui.unified.MediaCapabilityBadgeRow
+import com.xmankevin.lightspot.ui.unified.ListItemFadeOutSpec
 import com.xmankevin.lightspot.ui.unified.UnifiedContentFadeDurationMs
 import com.xmankevin.lightspot.ui.unified.hdr.HdrImageSurfaceView
 import com.xmankevin.lightspot.ui.unified.shouldRenderHdr
 import com.xmankevin.lightspot.data.image.ArticleImageNoGainmapStore
 import com.xmankevin.lightspot.data.image.ArticleImageCacheKeys
-import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 
-/** 列表/回顶动画进行中禁止抢跑 Live 探测与 HDR soft-decode，避免 GC 打断弹簧。 */
-internal const val ArticleImageHeavyWorkQuietMs = 320L
-
-private val ArticleImageHdrSoftDecodeSlots = Semaphore(permits = 1)
-
-/** 正文实况探测全局限 1：ifanr 多图同时读原件会打爆 young GC。 */
-private val ArticleImageLiveDetectSlots = Semaphore(permits = 1)
+/**
+ * 视口内原件解码最多两张同时进行。
+ * 和首页封面预热不是同一条队列。滑动只挡住还没开始的视口外预取。
+ */
+private val ArticleImageOriginalPassSlots = Semaphore(permits = 2)
 
 /**
  * 正文 [ArticleBlock.ImageBlock] 专用图片管线（静态 / GIF 共用三阶段策略）。
@@ -149,6 +145,13 @@ internal fun ArticleImageBlockContent(
     sdrModelOverride: String? = null,
     sdrDiskCacheKey: String? = null,
     onImageLoadFailed: () -> Unit = {},
+    /** 与列表视口相交。视口外的一屏预取要等滑动停下再开始。 */
+    inViewport: Boolean = true,
+    /**
+     * 圆角只裁像素层。角标必须留在这一层外面：
+     * 裁切层里的 HDR SurfaceView 会把同层角标打穿，横屏右栏和转屏后都看不见。
+     */
+    pixelClip: Shape? = null,
 ) {
     val media = LocalArticleMedia.current
     val sidecarFetch = ArticleImagePipeline.sidecarFetchUrl(media, preferredReferer, url)
@@ -224,7 +227,7 @@ internal fun ArticleImageBlockContent(
             loadFailed = false
             onImageSizeResolved(tiles.maxOf { it.width }, tiles.sumOf { it.height })
         },
-        onFailed = { loadFailed = true },
+        onFailed = { sharpLongPass = false },
         onMarkedLong = { sharpLongPass = true },
     )
     val listScrollBusy =
@@ -237,55 +240,108 @@ internal fun ArticleImageBlockContent(
         if (isAnimated || !mediaLoaded) return@LaunchedEffect
         ArticleImageNoGainmapStore.rememberPlainStillIfKnown(liveDetectContext, url, paneWidthPx, storeDisplay = false)
     }
-    LaunchedEffect(url, mediaLoaded, isAnimated, listScrollBusy) {
-        if (isAnimated || !mediaLoaded) return@LaunchedEffect
-        // 先等磁盘记录 / 文件头核对完：同帧并行时普通静图会白读一次原件做实况检测。
-        ArticleImageNoGainmapStore.rememberPlainStillIfKnown(liveDetectContext, url, paneWidthPx, storeDisplay = false)
-        if (ArticleImageNoGainmapStore.isPlainStill(url)) return@LaunchedEffect
-        val sourceCached = LivePhotoSourceCache.peek(url)
-        if (sourceCached != null) {
-            liveBytes = sourceCached.stillBytes
-            liveDetection = sourceCached.detection
+    val inViewportNow = rememberUpdatedState(inViewport)
+    val listScrollBusyNow = rememberUpdatedState(listScrollBusy)
+    var hdrBitmap by remember(url) {
+        mutableStateOf(
+            peekArticleImageHdBitmap(url)?.takeIf { HdrImageDetector.hasGainmap(it) && !it.isRecycled },
+        )
+    }
+    var pairedVideoBytes by remember(url) {
+        mutableStateOf(LivePhotoSourceCache.peek(url)?.videoBytes)
+    }
+    var decodedHasGainmap by remember(url) { mutableStateOf(hdrBitmap != null) }
+    // 实况封面未就绪时必须保持 Coil 可见，否则 Host 空窗 + Coil alpha=0 → 滚动空白
+    var liveCoverReady by remember(url) {
+        mutableStateOf(
+            LivePhotoSourceCache.peek(url)?.cover?.let { !it.isRecycled } == true,
+        )
+    }
+    LaunchedEffect(url, isAnimated) {
+        if (isAnimated) return@LaunchedEffect
+        peekArticleImageHdBitmap(url)?.takeIf { HdrImageDetector.hasGainmap(it) && !it.isRecycled }?.let { cached ->
+            hdrBitmap = cached
+            decodedHasGainmap = true
+            ArticleImageNoGainmapStore.confirmGainmap(url)
+            LivePhotoSourceCache.peek(url)?.let { snap ->
+                val cover = snap.cover
+                if (cover == null || cover.isRecycled || !HdrImageDetector.hasGainmap(cover)) {
+                    LivePhotoSourceCache.put(
+                        url,
+                        snap.copy(cover = cached, coverHasGainmap = true),
+                    )
+                }
+                liveBytes = snap.stillBytes
+                liveDetection = snap.detection
+                pairedVideoBytes = snap.videoBytes
+            }
             return@LaunchedEffect
         }
-        LivePhotoArticleDetectCache.peek(url)?.let { cached ->
-            liveDetection = cached
-            // 非实况/非 HEIF：仅有检测结果，无原字节（刻意不常驻）
-            if (!cached.isLive && !cached.isHeifStill) {
-                liveBytes = null
+        ArticleImageNoGainmapStore.rememberPlainStillIfKnown(
+            liveDetectContext,
+            url,
+            paneWidthPx,
+            storeDisplay = false,
+        )
+        peekArticleImageHdBitmap(url)?.takeIf { HdrImageDetector.hasGainmap(it) && !it.isRecycled }?.let {
+            hdrBitmap = it
+            decodedHasGainmap = true
+        }
+        if (ArticleImageNoGainmapStore.isPlainStill(url)) return@LaunchedEffect
+        LivePhotoSourceCache.peek(url)?.let { cached ->
+            cached.cover?.takeIf { HdrImageDetector.hasGainmap(it) && !it.isRecycled }?.let {
+                hdrBitmap = it
+                decodedHasGainmap = true
+            }
+            // 封面还没好就挂宿主，会用截断后的 JPEG 再解一遍，把已有 gainmap 盖成普通静图。
+            if (cached.cover != null) {
+                liveBytes = cached.stillBytes
+                liveDetection = cached.detection
+                pairedVideoBytes = cached.videoBytes
                 return@LaunchedEffect
             }
         }
-        // 滑动 / 回顶动画期间禁止读原件+探测；等空闲再 quiet，避免 GC 打断弹簧
-        if (listScrollBusy) return@LaunchedEffect
-        delay(ArticleImageHeavyWorkQuietMs)
-        ArticleImageLiveDetectSlots.withPermit {
-            var loaded: ByteArray? = null
-            var detected: LivePhotoDetectResult? = null
+        val known = LivePhotoArticleDetectCache.peek(url)
+        val knownPlain = known != null && !known.isLive && !known.isHeifStill &&
+            ArticleImageNoGainmapStore.contains(url)
+        if (knownPlain) {
+            liveDetection = known
+            liveBytes = null
+            return@LaunchedEffect
+        }
+        peekArticleImageHdBitmap(url)?.takeIf { HdrImageDetector.hasGainmap(it) && !it.isRecycled }?.let { cachedBmp ->
+            if (known != null) {
+                hdrBitmap = cachedBmp
+                decodedHasGainmap = true
+                liveDetection = known
+                return@LaunchedEffect
+            }
+        }
+        // 视口内立刻开始。一屏外的预取等这次滑动结束，且不因为后来的滑动把已经开始的拆掉。
+        snapshotFlow { inViewportNow.value to listScrollBusyNow.value }
+            .first { (visible, busy) -> visible || !busy }
+        // 视口里的这张从排队到解完都占着优先权，正文内嵌图的屏外预取在此期间不开新任务。
+        ArticleInlineDecodeGate.withVisibleHdrPriority(inViewportNow.value) {
+        ArticleImageOriginalPassSlots.withPermit {
+            if (ArticleImageNoGainmapStore.isPlainStill(url)) return@withPermit
             val sidecarEntry = ArticleImagePipeline.sidecarEntry(media, preferredReferer, url)
             val originalRequest = LivePhotoOriginalBytes.LoadRequest(
                 displayUrl = url,
                 fetchUrl = sidecarEntry?.fetchUrl,
                 preferredReferer = preferredReferer,
             )
-            withContext(Dispatchers.IO) {
-                // 磁盘原件可能略晚于 Coil 首帧；最多 2 次短等，禁止 8×150ms 放大进页抖动
-                repeat(2) { attempt ->
-                    loaded = LivePhotoOriginalBytes.load(liveDetectContext, originalRequest)
-                    if (loaded != null) {
-                        detected = LivePhotoDetector.detect(loaded!!, url)
-                        return@withContext
-                    }
-                    if (attempt < 1) delay(200)
+            val pass = withContext(Dispatchers.IO) {
+                val still = LivePhotoOriginalBytes.load(liveDetectContext, originalRequest) ?: return@withContext null
+                val detected = LivePhotoDetector.detect(still, url)
+                val decoded = HdrStillBitmapDecoder.decodePreservingGainmap(
+                    still,
+                    paneWidthPx.coerceAtLeast(1),
+                )
+                val hasGainmap = HdrImageDetector.hasGainmap(decoded)
+                val embedded = detected.embeddedMp4Offset?.let { offset ->
+                    if (offset in 1 until still.size - 32) still.copyOfRange(offset, still.size) else null
                 }
-            }
-            val still = loaded
-            val result = detected
-            if (still == null || result == null) return@withPermit
-            LivePhotoArticleDetectCache.put(url, result)
-            liveDetection = result
-            if (result.isLive || result.isHeifStill) {
-                val pairedVideo = preferredReferer?.let { link ->
+                val paired = preferredReferer?.let { link ->
                     LivePhotoPairedAssetResolver.resolveVideoBytes(
                         context = liveDetectContext,
                         articleLink = link,
@@ -293,22 +349,58 @@ internal fun ArticleImageBlockContent(
                         preferredReferer = preferredReferer,
                     )
                 }
-                LivePhotoSourceCache.put(
-                    url,
-                    LivePhotoSourceCache.Snapshot(
-                        stillBytes = still,
-                        videoBytes = pairedVideo,
-                        detection = result,
-                        cover = null,
-                        hdrVideo = false,
-                        coverHasGainmap = false,
-                    ),
-                )
-                liveBytes = still
+                val video = paired ?: embedded
+                val hdrVideo = video?.let { LivePhotoDetector.looksLikeHdrVideo(it, 0) } == true
+                val keepCover = decoded?.takeIf { !it.isRecycled }
+                if (hasGainmap && keepCover != null) {
+                    putArticleImageHdBitmap(url, keepCover)
+                    ArticleImageNoGainmapStore.confirmGainmap(url)
+                }
+                if (detected.isLive || detected.isHeifStill) {
+                    val ratio = keepCover?.takeIf { it.height > 0 }?.let { it.width.toFloat() / it.height }
+                    LivePhotoSourceCache.put(
+                        url,
+                        LivePhotoSourceCache.Snapshot(
+                            stillBytes = still,
+                            videoBytes = video,
+                            detection = detected,
+                            cover = keepCover,
+                            hdrVideo = hdrVideo,
+                            coverHasGainmap = hasGainmap,
+                            stillAspectRatio = ratio,
+                        ),
+                    )
+                } else if (!hasGainmap) {
+                    if (keepCover != null && !keepCover.isRecycled) keepCover.recycle()
+                    val kept = peekArticleImageHdBitmap(url)?.let {
+                        HdrImageDetector.hasGainmap(it) && !it.isRecycled
+                    } == true
+                    if (!kept) ArticleImageNoGainmapStore.mark(url)
+                }
+                LivePhotoArticleDetectCache.put(url, detected)
+                ArticleOriginalPass(detected, video, keepCover?.takeIf { hasGainmap || detected.isLive || detected.isHeifStill })
+            } ?: return@withPermit
+            liveDetection = pass.detection
+            pairedVideoBytes = pass.videoBytes
+            if (pass.detection.isLive || pass.detection.isHeifStill) {
+                liveBytes = LivePhotoSourceCache.peek(url)?.stillBytes
+                pass.bitmap?.let { frame ->
+                    if (HdrImageDetector.hasGainmap(frame)) {
+                        hdrBitmap = frame
+                        decodedHasGainmap = true
+                    }
+                }
+                if (LivePhotoSourceCache.peek(url)?.cover != null) liveCoverReady = true
             } else {
-                // 普通静图：丢弃原件引用，让 GC 回收；角标只靠 DetectCache
                 liveBytes = null
+                pass.bitmap?.let { frame ->
+                    if (HdrImageDetector.hasGainmap(frame)) {
+                        hdrBitmap = frame
+                        decodedHasGainmap = true
+                    }
+                }
             }
+        }
         }
     }
     val cachedLive = LivePhotoSourceCache.peek(url)
@@ -319,28 +411,45 @@ internal fun ArticleImageBlockContent(
         !sidecarPairedVideoUrl.isNullOrBlank()
     val isLivePhoto = (liveDetection?.isLive == true && (hasMotionAsset || isHeifStill)) ||
         (isHeifStill && hasMotionAsset)
-    var decodedHasGainmap by remember(url) { mutableStateOf(false) }
-    // 实况封面未就绪时必须保持 Coil 可见，否则 Host 空窗 + Coil alpha=0 → 滚动空白
-    var liveCoverReady by remember(url) {
-        mutableStateOf(
-            cachedLive?.cover != null && !cachedLive.cover.isRecycled,
-        )
-    }
     val flags = MediaCapabilityBadgeFlags.resolve(
         isVideoComponent = false,
         willRenderHdr = MediaCapabilityBadgeFlags.willRenderHdrStill(shouldHdr, decodedHasGainmap),
         isLivePhoto = isLivePhoto,
     )
+    val liveHostActive =
+        (isLivePhoto || isHeifStill) && liveBytes != null && liveDetection != null
+    var hostFlags by remember(url) { mutableStateOf<MediaCapabilityBadgeFlags?>(null) }
+    val reportedHostFlags = hostFlags
+    val shownFlags = if (liveHostActive && reportedHostFlags != null) reportedHostFlags else flags
+    // 已经有增益图就直接盖住普通图。第一次从普通图换成 HDR 时只淡这一层，不改尺寸、不改亮度爬升。
+    val sdrCover = remember(url) { Animatable(if (hdrBitmap != null) 0f else 1f) }
 
     Box(modifier.fillMaxSize()) {
-        val liveHostActive =
-            (isLivePhoto || isHeifStill) && liveBytes != null && liveDetection != null
         val hideSdrCoil = liveHostActive && liveCoverReady
-        // 仅当 Live 宿主已有封面像素时才藏 Coil；禁止「宿主已挂但 cover=null」整图空白
+        val hideSdrForHdrStill = shouldHdr && hdrBitmap != null && !isLivePhoto && !isHeifStill
+        LaunchedEffect(hideSdrForHdrStill) {
+            if (hideSdrForHdrStill) {
+                if (sdrCover.value > 0f) sdrCover.animateTo(0f, ListItemFadeOutSpec)
+            } else {
+                sdrCover.snapTo(1f)
+            }
+        }
+        Box(
+            Modifier
+                .fillMaxSize()
+                .then(if (pixelClip != null) Modifier.clip(pixelClip) else Modifier),
+        ) {
+        // 仅当实况封面或 HDR 表面已经有像素时才藏 Coil。宿主空窗时禁止藏。
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .graphicsLayer { alpha = if (hideSdrCoil || (sharpLongPass && regionTiles == null)) 0f else 1f },
+                .graphicsLayer {
+                    alpha = when {
+                        hideSdrForHdrStill -> sdrCover.value
+                        hideSdrCoil || (sharpLongPass && regionTiles == null) -> 0f
+                        else -> 1f
+                    }
+                },
         ) {
         if (loadFailed && regionTiles == null && !mediaLoaded) {
             ArticleImageLoadFailedLabel()
@@ -393,20 +502,16 @@ internal fun ArticleImageBlockContent(
         }
         }
         }
-        if (shouldHdr && mediaLoaded && regionTiles == null && !isLivePhoto && !isHeifStill && !listScrollBusy) {
+        val hdrFrame = hdrBitmap
+        if (shouldHdr && hdrFrame != null && regionTiles == null && !isLivePhoto && !isHeifStill) {
             ArticleImageBlockHdrImage(
-                url = url,
-                contentDescription = contentDescription,
-                previewCacheKey = previewCacheKey,
-                paneWidthPx = paneWidthPx,
-                preferredReferer = preferredReferer,
+                bitmap = hdrFrame,
                 modifier = Modifier.fillMaxSize(),
                 onDecodedBitmap = { bmp ->
                     decodedHasGainmap = HdrImageDetector.hasGainmap(bmp)
                 },
             )
         }
-        ArticleImageLoadTimeoutEffect(url, mediaLoaded, loadFailed) { loadFailed = true }
         if (showLoadingIndicator || sharpLongPass) {
             ArticleImageBlockLoadingIndicator(visible = !mediaLoaded && !loadFailed)
         }
@@ -421,161 +526,53 @@ internal fun ArticleImageBlockContent(
                 contentScale = ContentScale.Fit,
                 contentDescription = contentDescription,
                 showLongPressHint = false,
+                showCapabilityBadges = false,
                 maxDecodeWidthPx = paneWidthPx,
                 sourceId = url,
-                videoBytes = cachedLive?.videoBytes,
+                videoBytes = pairedVideoBytes ?: cachedLive?.videoBytes,
                 onCoverReady = { bmp ->
                     liveCoverReady = !bmp.isRecycled
                     if (HdrImageDetector.hasGainmap(bmp)) {
                         decodedHasGainmap = true
                     }
                 },
-            )
-        } else {
-            MediaCapabilityBadgeRow(
-                flags = flags,
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .padding(8.dp),
+                onCapabilityFlags = { hostFlags = it },
             )
         }
+        }
+        MediaCapabilityBadgeRow(
+            flags = shownFlags,
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .padding(8.dp)
+                .zIndex(2f),
+        )
     }
 }
 
+private data class ArticleOriginalPass(
+    val detection: LivePhotoDetectResult,
+    val videoBytes: ByteArray?,
+    val bitmap: Bitmap?,
+)
+
 /**
- * 1.4.7.09 正文 HDR 叠层（不是像素主路径）。
- *
- * painter 始终负责 SDR 像素。本层只做：
- * 1. 软 bitmap 解码（Coil allowHardware=false；禁止 Repository Base64 整图）
- * 2. [HdrImageDetector.hasGainmap] → 仅有 gainmap 才进 HD 缓存并叠 Surface
- * 3. 无 gainmap 记入负缓存，禁止反复 soft-decode
- *
- * 禁止在无 bitmap / 无 gainmap 时画占位盖住 painter（否则 Coil 失败正文会一直空白）。
- * HTTP 由 UnifiedImage 独占；本层只读仓库原图或同一 [ArticleImageCacheKeys.full] 磁盘条目。
+ * 正文 HDR 叠层只挂已经保过 gainmap 的那一张位图。
+ * 不在这里再解码，也不在没有位图时盖住 Coil。
  */
 @Composable
 private fun ArticleImageBlockHdrImage(
-    url: String,
-    contentDescription: String?,
-    previewCacheKey: String,
-    paneWidthPx: Int,
-    preferredReferer: String?,
+    bitmap: Bitmap,
     modifier: Modifier = Modifier,
     onDecodedBitmap: (Bitmap?) -> Unit = {},
-    io: CoroutineDispatcher = Dispatchers.IO,
 ) {
-    val context = LocalContext.current
-    // 跨横竖 remount：先吃 HD 缓存，避免 bitmap 清空导致 HDR Surface 重挂闪一下
-    var bitmap by remember(url) {
-        mutableStateOf(peekArticleImageHdBitmap(url))
-    }
-    var retried by remember(url) { mutableStateOf(false) }
     LaunchedEffect(bitmap) {
         onDecodedBitmap(bitmap)
     }
-
-    val media = LocalArticleMedia.current
-    LaunchedEffect(url, previewCacheKey, paneWidthPx, retried, preferredReferer) {
-        if (ArticleImageNoGainmapStore.contains(url)) return@LaunchedEffect
-        val sidecarFetch = ArticleImagePipeline.sidecarFetchUrl(media, preferredReferer, url)
-        val fetchUrl = articleImageFetchUrl(url, preferredReferer, sidecarFetch)
-        val cached = peekArticleImageHdBitmap(url)
-        if (cached != null && HdrImageDetector.hasGainmap(cached)) {
-            bitmap = cached
-            return@LaunchedEffect
-        }
-        ArticleInlineDecodeGate.withVisibleHdrPriority {
-            ArticleInlineDecodeGate.awaitQuiet(ArticleImageHeavyWorkQuietMs)
-            try {
-                ArticleImageHdrSoftDecodeSlots.withPermit {
-                    // 禁止 Repository Base64 整图 soft-decode（多图 × 数 MB → young GC 数百 MB）。
-                    // 与 Main 一致：Coil http/磁盘 + allowHardware=false，限并发 1。
-                    if (bitmap != null && HdrImageDetector.hasGainmap(bitmap)) {
-                        return@LaunchedEffect
-                    }
-                    if (ArticleImageNoGainmapStore.contains(url)) return@LaunchedEffect
-                    val heifBmp = withContext(io) {
-                        val originalBytes = LivePhotoOriginalBytes.load(
-                            context,
-                            LivePhotoOriginalBytes.LoadRequest(
-                                displayUrl = url,
-                                fetchUrl = sidecarFetch,
-                                preferredReferer = preferredReferer,
-                            ),
-                        )
-                        if (originalBytes != null && HdrStillBitmapDecoder.looksLikeHeif(originalBytes)) {
-                            HdrStillBitmapDecoder.decodePreservingGainmap(
-                                originalBytes,
-                                paneWidthPx.coerceAtLeast(720),
-                            )
-                        } else {
-                            null
-                        }
-                    }
-                    if (heifBmp != null && HdrImageDetector.hasGainmap(heifBmp)) {
-                        bitmap = heifBmp
-                        putArticleImageHdBitmap(url, heifBmp)
-                        return@withPermit
-                    }
-                    val request = ImageRequest.Builder(context)
-                        .data(fetchUrl)
-                        .memoryCacheKey("$previewCacheKey-hdr-soft")
-                        .diskCacheKey(ArticleImageCacheKeys.full(url))
-                        .memoryCachePolicy(CachePolicy.ENABLED)
-                        .diskCachePolicy(CachePolicy.ENABLED)
-                        .networkCachePolicy(CachePolicy.ENABLED)
-                        .allowHardware(false)
-                        .size(Size.ORIGINAL)
-                        .apply {
-                            if (!retried && preferredReferer != null && fetchUrl.startsWith("http", ignoreCase = true)) {
-                                httpHeaders(
-                                    NetworkHeaders.Builder()
-                                        .set("Referer", preferredReferer)
-                                        .set(
-                                            "User-Agent",
-                                            "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36",
-                                        )
-                                        .build(),
-                                )
-                            }
-                        }
-                        .build()
-                    val result = withContext(io) { SingletonImageLoader.get(context).execute(request) }
-                    val bmp = result.image?.toBitmap()
-                    val hasGainmap = HdrImageDetector.hasGainmap(bmp)
-                    android.util.Log.i(
-                        "HdrGateDebug",
-                        "hdrOverlay coil url=$fetchUrl ok=${bmp != null} gainmap=$hasGainmap",
-                    )
-                    if (bmp != null && hasGainmap) {
-                        bitmap = bmp
-                        putArticleImageHdBitmap(url, bmp)
-                    } else if (bmp != null) {
-                        // 无 gainmap：禁止把 soft SDR 塞进 HD 缓存；下次跳过 soft-decode。
-                        // 实况 / HEIF 不记小图，避免盖住实况和增益图。
-                        ArticleImageNoGainmapStore.addDecoded(url)
-                        ArticleImageNoGainmapStore.rememberPlainStill(context, url, paneWidthPx, storeDisplay = false)
-                        if (bitmap == null || !HdrImageDetector.hasGainmap(bitmap)) {
-                            bitmap = null
-                        }
-                    } else if (!retried && preferredReferer != null && url.startsWith("http", ignoreCase = true)) {
-                        retried = true
-                    }
-                }
-            } catch (e: Throwable) {
-                android.util.Log.w("HdrGateDebug", "hdrOverlay decode failed url=$url ${e.message}")
-                if (!retried && preferredReferer != null && url.startsWith("http", ignoreCase = true)) {
-                    retried = true
-                }
-            }
-        }
-    }
-
-    val bmp = bitmap
-    if (bmp != null && HdrImageDetector.hasGainmap(bmp)) {
+    if (HdrImageDetector.hasGainmap(bitmap)) {
         HdrImageSurfaceView(
-            bitmap = bmp,
-            surfaceKey = url,
+            bitmap = bitmap,
+            surfaceKey = bitmap,
             modifier = modifier,
         )
     }

@@ -24,12 +24,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.snapshots.SnapshotStateMap
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.xmankevin.lightspot.ui.article.livePhotoPlayingPagerSwipe
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.viewinterop.AndroidView
@@ -76,7 +78,25 @@ internal fun FullscreenGalleryForeground(
     var isLivePhoto by isLivePhoto
     val currentPageState = rememberUpdatedState(pagerState.currentPage)
     var liveOffset by remember { mutableStateOf<Int?>(null) }
+    val scope = rememberCoroutineScope()
+    val livePlayingNow = rememberUpdatedState(livePlaying)
+    val pagerSwipeNow = rememberUpdatedState(pagerSwipeEnabled)
 
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .livePhotoPlayingPagerSwipe(
+                pagerState = pagerState,
+                pageCount = pages.size,
+                scope = scope,
+                active = { livePlayingNow.value && pagerSwipeNow.value },
+                onHorizontalDragStart = {
+                    livePlaying = false
+                    livePlayHoldActive = false
+                    liveVideoHasFirstFrame = false
+                },
+            ),
+    ) {
             HorizontalPager(
                 state = pagerState,
                 modifier = Modifier.fillMaxSize(),
@@ -440,15 +460,17 @@ internal fun FullscreenGalleryForeground(
                             preferredReferer = articleLink,
                         )
                     }
+                    val existingLive = com.xmankevin.lightspot.data.article.livephoto.LivePhotoSourceCache.peek(url)
                     com.xmankevin.lightspot.data.article.livephoto.LivePhotoSourceCache.put(
                         url,
                         com.xmankevin.lightspot.data.article.livephoto.LivePhotoSourceCache.Snapshot(
                             stillBytes = still,
-                            videoBytes = pairedVideo,
+                            videoBytes = pairedVideo ?: existingLive?.videoBytes,
                             detection = result,
-                            cover = null,
-                            hdrVideo = false,
-                            coverHasGainmap = false,
+                            cover = existingLive?.cover,
+                            hdrVideo = existingLive?.hdrVideo ?: false,
+                            coverHasGainmap = existingLive?.coverHasGainmap ?: false,
+                            stillAspectRatio = existingLive?.stillAspectRatio,
                         ),
                     )
                 } else if (still != null && result != null && !result.isLive && !result.isHeifStill) {
@@ -529,4 +551,5 @@ internal fun FullscreenGalleryForeground(
                 }
             }
         }
+    }
 }

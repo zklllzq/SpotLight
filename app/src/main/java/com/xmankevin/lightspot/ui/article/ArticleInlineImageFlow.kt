@@ -34,7 +34,6 @@ import com.xmankevin.lightspot.ui.unified.LocalFastScrolling
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
@@ -217,15 +216,6 @@ internal object ArticleInlineDecodeGate {
         }
     }
 
-    /** 等到没有正文解码在跑，且静候 [quietMs] 期间也没有新解码开始。 */
-    suspend fun awaitQuiet(quietMs: Long) {
-        while (true) {
-            running.first { it == 0 }
-            delay(quietMs)
-            if (running.value == 0) return
-        }
-    }
-
     /** 屏外预取开下一张前等：没有解码在跑，且没有已组合的 HDR 图在排队。 */
     suspend fun awaitPrefetchTurn() {
         kotlinx.coroutines.flow.combine(running, visibleHdrPending) { busy, hdr -> busy == 0 && hdr == 0 }
@@ -233,10 +223,12 @@ internal object ArticleInlineDecodeGate {
     }
 
     /**
-     * 已组合的 HDR 图（含列表提前组合的视口邻近项）从排队到解完都占着优先权，屏外预取在此期间不开新任务。
-     * 提前组合的项马上就进视口，按同一优先级算，不另分档。
+     * 视口内的 HDR 图从排队到解完都占着优先权，屏外预取在此期间不开新任务。
+     * 整篇正文是一个列表项，块级图全部常驻组合；只有 [claim] 为 true（与视口相交）的才占优先权，
+     * 否则全篇几十张图一起占着，屏外预取永远轮不到。
      */
-    inline fun <T> withVisibleHdrPriority(block: () -> T): T {
+    inline fun <T> withVisibleHdrPriority(claim: Boolean, block: () -> T): T {
+        if (!claim) return block()
         visibleHdrPending.update { it + 1 }
         try {
             return block()

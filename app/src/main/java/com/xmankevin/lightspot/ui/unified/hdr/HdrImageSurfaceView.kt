@@ -3,9 +3,15 @@ package com.xmankevin.lightspot.ui.unified.hdr
 import android.graphics.Bitmap
 import android.os.Build
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.asImageBitmap
@@ -56,7 +62,9 @@ internal fun shouldFreezeHdrSurfaceLayout(paneDragInProgress: Boolean): Boolean 
 internal fun shouldAttachHdrImageSurfaceView(
     paneActive: Boolean,
     sdkInt: Int,
-): Boolean = paneActive && sdkInt >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
+    /** 长出/收回没贴满时用软件图，表面不跟缩放，会画出过渡框。贴满后再挂表面。 */
+    pageSettled: Boolean = true,
+): Boolean = paneActive && pageSettled && sdkInt >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
 
 internal fun resolveHdrSurfaceFrozenSize(
     liveW: Int,
@@ -124,8 +132,9 @@ fun HdrImageSurfaceView(
     @Suppress("UNUSED_PARAMETER") surfaceKey: Any? = null,
 ) {
     val paneActive = LocalPaneActive.current
+    val pageSettled = com.xmankevin.lightspot.ui.unified.LocalFluxGrowSettled.current()
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
-        shouldAttachHdrImageSurfaceView(paneActive, Build.VERSION.SDK_INT)
+        shouldAttachHdrImageSurfaceView(paneActive, Build.VERSION.SDK_INT, pageSettled)
     ) {
         HdrImageSurfaceViewApi34(
             bitmap = bitmap,
@@ -153,6 +162,13 @@ private fun HdrImageSurfaceViewApi34(
     val freezeHolder = remember { HdrSurfaceSizeFreezeHolder() }
     val listScrolling = com.xmankevin.lightspot.ui.unified.LocalListScrollInProgress.current
     val paneDrag = LocalAdaptivePaneDrag.current
+    var surfaceShown by remember(bitmap) { mutableStateOf(false) }
+    var surfaceFirstFrameSignal by remember(bitmap) { mutableStateOf(false) }
+    LaunchedEffect(surfaceFirstFrameSignal) {
+        if (!surfaceFirstFrameSignal) return@LaunchedEffect
+        withFrameNanos { }
+        surfaceShown = true
+    }
     ReportHdrGlassSampleSlot(
         key = sampleKey,
         bitmap = bitmap,
@@ -164,12 +180,14 @@ private fun HdrImageSurfaceViewApi34(
                 UltraHdrGLSurfaceView(ctx).apply {
                     isClickable = false
                     isFocusable = false
+                    onFirstFrameShown = { surfaceFirstFrameSignal = true }
                     setPaneDragInProgressSource(paneDrag::inProgress)
                     setHdrBitmap(bitmap)
                     setHostListScrollInProgress(listScrolling)
                 }
             },
             update = { view ->
+                view.onFirstFrameShown = { surfaceFirstFrameSignal = true }
                 view.setPaneDragInProgressSource(paneDrag::inProgress)
                 view.setHdrBitmap(bitmap)
                 view.setHostListScrollInProgress(listScrolling)
@@ -185,5 +203,14 @@ private fun HdrImageSurfaceViewApi34(
                 )
                 .hdrImageSurfaceLayoutFreeze(freezeHolder, paneDrag),
         )
+        // 挖洞表面会清掉画在它下面的像素：新表面交首帧前由同一张图盖在上面占位，首帧后撤掉。
+        if (!surfaceShown) {
+            Image(
+                bitmap = bitmap.asImageBitmap(),
+                contentDescription = null,
+                contentScale = contentScale,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
     }
 }

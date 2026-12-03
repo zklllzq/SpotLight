@@ -85,10 +85,10 @@ class MediaCapabilityBadgePolicyTest {
             "角标不得用空 bitmap + URL 猜测",
             text.hasCode("isHdrSource(null"),
         )
-        assertTrue(text.hasCode(".allowHardware(false)"))
+        assertTrue(text.hasCode("HdrStillBitmapDecoder.decodePreservingGainmap"))
         val content = text.let { KotlinAst.functionTail(it, "ArticleImageBlockContent") }
         assertTrue(content.hasCode("UnifiedImage("))
-        val hdrOverlay = "if (shouldHdr && mediaLoaded && regionTiles == null && !isLivePhoto && !isHeifStill && !listScrollBusy)"
+        val hdrOverlay = "if (shouldHdr && hdrFrame != null && regionTiles == null && !isLivePhoto && !isHeifStill)"
         assertTrue(
             "HDR 只能叠在 painter 上，不得 else 整段替换像素层",
             content.indexOf("UnifiedImage(") in 0 until content.indexOf(hdrOverlay),
@@ -101,6 +101,10 @@ class MediaCapabilityBadgePolicyTest {
         assertTrue(
             "HDR 叠层须等 UnifiedImage 出图；长图分块和实况封面不叠这一层",
             content.hasCode(hdrOverlay),
+        )
+        assertTrue(
+            "角标必须画在圆角裁切层外面，否则 HDR SurfaceView 会把同层角标打穿",
+            content.indexOf("clip(pixelClip)") in 0 until content.lastIndexOf("MediaCapabilityBadgeRow("),
         )
         val overlay = text.substringAfter("private fun ArticleImageBlockHdrImage(")
         assertFalse(

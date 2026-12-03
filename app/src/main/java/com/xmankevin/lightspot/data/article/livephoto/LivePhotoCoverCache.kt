@@ -36,14 +36,16 @@ internal object LivePhotoCoverCache {
     fun key(bytes: ByteArray, mp4Offset: Int?, capPx: Int): String {
         var h = bytes.size.toLong()
         h = h * 31 + (mp4Offset ?: -1).toLong()
-        h = h * 31 + capPx.toLong()
         if (bytes.isNotEmpty()) {
             h = h * 31 + (bytes[0].toInt() and 0xff)
             h = h * 31 + (bytes[bytes.lastIndex].toInt() and 0xff)
             h = h * 31 + (bytes[bytes.size / 2].toInt() and 0xff)
         }
-        return h.toString()
+        return "bytes:$h#$capPx"
     }
+
+    /** 有没有 gainmap 只看源图，与解码宽度无关；转屏换宽度不得让升级结论失效。 */
+    private fun upgradeKey(key: String): String = key.substringBeforeLast('#')
 
     @Synchronized
     fun get(key: String): Bitmap? {
@@ -60,7 +62,7 @@ internal object LivePhotoCoverCache {
         if (bitmap.isRecycled) return
         lru.put(key, bitmap)
         // 只有带 gainmap 的封面会写入本 LRU；拿到即说明升级成功，清掉旧的「无 gainmap」结论
-        gainmapExhausted.remove(key)
+        gainmapExhausted.remove(upgradeKey(key))
     }
 
     /** [remove] 仅为强制重解清像素；升级结论由 [markGainmapExhausted] 单独管理，不在此清除。 */
@@ -72,9 +74,9 @@ internal object LivePhotoCoverCache {
     /** 升级解码已跑过且确无 gainmap：同 key 不再重解，直接沿用现有 SDR 像素。 */
     @Synchronized
     fun markGainmapExhausted(key: String) {
-        gainmapExhausted[key] = true
+        gainmapExhausted[upgradeKey(key)] = true
     }
 
     @Synchronized
-    fun isGainmapExhausted(key: String): Boolean = gainmapExhausted[key] == true
+    fun isGainmapExhausted(key: String): Boolean = gainmapExhausted[upgradeKey(key)] == true
 }

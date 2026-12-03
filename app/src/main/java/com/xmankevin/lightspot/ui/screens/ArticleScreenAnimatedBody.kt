@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
@@ -96,6 +97,8 @@ internal fun ArticleScreenAnimatedBody(
     articleSession: com.xmankevin.lightspot.ui.article.ArticleSessionViewModel,
     isDark: Boolean,
     cachedArticleMapState: MutableState<Map<String, FeedItem>>,
+    /** 转屏后阅读位置纠正落地前为 true：这一两帧还是旧方向的偏移，不画。 */
+    restoreVeiled: () -> Boolean = { false },
 ) {
     var articlePodcastCardSelected by articlePodcastCardSelectedState
     var cachedArticleMap by cachedArticleMapState
@@ -237,7 +240,10 @@ internal fun ArticleScreenAnimatedBody(
                                                 ArticleBlockList(
                                                     blocks = nonNullBlocks,
                                                     listState = nativeListState,
-                                                    modifier = Modifier.fillMaxSize().testTag("article_detail_body"),
+                                                    modifier = Modifier
+                                                        .fillMaxSize()
+                                                        .graphicsLayer { alpha = if (restoreVeiled()) 0f else 1f }
+                                                        .testTag("article_detail_body"),
                                                     contentPadding = androidx.compose.foundation.layout.PaddingValues(
                                                         top = topBarHeightDp + 16.dp,
                                                         bottom = 16.dp + navBarBottom + pageBottomEdgeClearance(),

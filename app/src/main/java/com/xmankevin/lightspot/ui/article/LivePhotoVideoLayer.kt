@@ -4,12 +4,14 @@ import android.graphics.Bitmap
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.view.MotionEvent
 import android.view.PixelCopy
 import android.view.LayoutInflater
 import android.view.SurfaceView
 import android.view.TextureView
 import android.view.View
 import android.view.ViewGroup
+import android.widget.FrameLayout
 import androidx.annotation.OptIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -181,7 +183,7 @@ internal fun LivePhotoVideoLayer(
         modifier = modifier,
         factory = { ctx ->
             val layout = if (useHdrSurface) R.layout.exo_player_surface_view else R.layout.exo_player_texture
-            (LayoutInflater.from(ctx).inflate(layout, null) as PlayerView).apply {
+            val playerView = (LayoutInflater.from(ctx).inflate(layout, null) as PlayerView).apply {
                 playerViewHolder[0] = this
                 layoutParams = ViewGroup.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
@@ -220,8 +222,19 @@ internal fun LivePhotoVideoLayer(
                     )
                 }
             }
+            // 视频表面不吃触摸。全屏画廊才能在播放中横滑切页；未放大时和静图同一条「返回 false 交给 Pager」。
+            LivePhotoTouchPassThroughGate(ctx).apply {
+                addView(
+                    playerView,
+                    FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                    ),
+                )
+            }
         },
-        update = { view ->
+        update = { container ->
+            val view = container.livePhotoPlayerView()
             playerViewHolder[0] = view
             view.setResizeMode(resizeMode)
             if (view.player !== player) view.player = player
@@ -234,7 +247,8 @@ internal fun LivePhotoVideoLayer(
                 }
             }
         },
-        onRelease = { view ->
+        onRelease = { container ->
+            val view = container.livePhotoPlayerView()
             if (useHdrSurface) {
                 findLivePhotoSurfaceView(view)?.let { sv ->
                     hdrController.release(sv.surfaceControl)
@@ -307,6 +321,21 @@ internal suspend fun copyLivePhotoVideoFrameForGlass(
         dest.recycle()
         null
     }
+}
+
+/** 全屏播放层不消费触摸，水平滑动继续交给画廊 Pager。 */
+private class LivePhotoTouchPassThroughGate(
+    context: android.content.Context,
+) : FrameLayout(context) {
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean = false
+    override fun onInterceptTouchEvent(ev: MotionEvent): Boolean = false
+    override fun onTouchEvent(event: MotionEvent): Boolean = false
+}
+
+private fun View.livePhotoPlayerView(): PlayerView = when (this) {
+    is PlayerView -> this
+    is ViewGroup -> getChildAt(0) as PlayerView
+    else -> error("live photo player missing")
 }
 
 private fun findLivePhotoSurfaceView(root: View): SurfaceView? {

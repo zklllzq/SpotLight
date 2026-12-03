@@ -314,6 +314,15 @@ class FluxGrowCoordinator internal constructor(open: Boolean) {
 
     internal suspend fun close() = coroutineScope {
         trackLiveAnchor = true
+        // 转屏后点下时的矩形还是上一方向的。收回前按这张卡现在的位置重读，避免总飞到旧坐标。
+        boundKey?.let { key ->
+            val node = EntryAnchorStore.liveAnchor(key)
+            val seen = node?.let { EntryAnchorStore.windowRectForAnchor(it) }
+                ?: EntryAnchorStore.liveRect(key)
+            if (seen != null && seen.width > 1f && seen.height > 1f) {
+                source = restingGrowSource(seen, source, key, node)
+            }
+        }
         FluxGrowOriginStore.currentFillOrNull()?.let { live ->
             source = source?.copy(fill = live)
         }

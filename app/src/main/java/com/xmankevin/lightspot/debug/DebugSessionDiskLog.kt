@@ -106,9 +106,19 @@ object DebugSessionDiskLog {
         val shard = currentShard ?: return
         runCatching {
             writeToShard(shard, line)
-            rollIfNeeded()
+            bytesSinceRoll += line.length + 1
+            val now = System.currentTimeMillis()
+            if (bytesSinceRoll >= ROLL_CHECK_BYTES || now - lastRollAtMs >= ROLL_CHECK_INTERVAL_MS) {
+                rollIfNeeded()
+            }
         }.onFailure { e -> Log.w(TAG, "append failed", e) }
     }
+
+    // 每行都列目录排序会在多图页面产生大量临时分配；上限 MAX_BYTES 远大于检查间隔，超出量可忽略。
+    private const val ROLL_CHECK_BYTES = 1L * 1024 * 1024
+    private const val ROLL_CHECK_INTERVAL_MS = 10_000L
+    private var bytesSinceRoll = 0L
+    private var lastRollAtMs = 0L
 
     private fun writeToShard(shard: File, text: String) {
         synchronized(writeLock) {
@@ -153,6 +163,8 @@ object DebugSessionDiskLog {
     }
 
     private fun rollIfNeeded() {
+        bytesSinceRoll = 0L
+        lastRollAtMs = System.currentTimeMillis()
         val d = dir ?: return
         val metas = d.listFiles().orEmpty()
             .filter { it.isFile }

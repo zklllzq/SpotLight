@@ -4,15 +4,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import com.xmankevin.lightspot.ui.unified.DisplayText
 import com.xmankevin.lightspot.util.display.DisplayTextKind
-import kotlinx.coroutines.delay
 import java.util.concurrent.ConcurrentHashMap
-
-private const val ArticleImageLoadTimeoutMs = 12_000L
 
 /**
  * 正文 [ImageBlock] 加载阶段。
@@ -60,12 +56,3 @@ internal fun ArticleImageLoadFailedLabel() {
     }
 }
 
-/** 解码迟迟没有结果（含无回调的解码器）时按失败收口，结束转圈。 */
-@Composable
-internal fun ArticleImageLoadTimeoutEffect(url: String, mediaLoaded: Boolean, loadFailed: Boolean, onTimeout: () -> Unit) {
-    LaunchedEffect(url, mediaLoaded, loadFailed) {
-        if (mediaLoaded || loadFailed) return@LaunchedEffect
-        delay(ArticleImageLoadTimeoutMs)
-        onTimeout()
-    }
-}

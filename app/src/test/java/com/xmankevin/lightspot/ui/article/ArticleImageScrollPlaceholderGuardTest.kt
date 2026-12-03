@@ -48,6 +48,49 @@ class ArticleImageScrollPlaceholderGuardTest {
     }
 
     @Test
+    fun blockImagesStayInOneDocumentAndMountOnlyNearViewport() {
+        val block = readMain("ui/article/NativeArticleImageBlock.kt")
+        val list = readMain("ui/article/ArticleBlockList.kt")
+        assertTrue(block.hasCode("articleBlockViewportBand"))
+        assertTrue(block.hasCode("!nearViewport"))
+        assertTrue(
+            "没有行内图的正文仍是一整项选区，不得拆成每张图一个懒列表项",
+            list.hasCode("if (displayBlocks.isNotEmpty() && !splitBody)"),
+        )
+    }
+
+    @Test
+    fun viewportBand_keepsVisibleAndOneScreen_dropsTheRest() {
+        val (nearTop, inTop) = articleImageViewportBand(
+            blockTop = -10f,
+            blockBottom = 40f,
+            viewTop = 0f,
+            viewBottom = 1000f,
+        )
+        assertTrue(nearTop)
+        assertTrue(inTop)
+        val (nearPrefetch, inPrefetch) = articleImageViewportBand(
+            blockTop = 1400f,
+            blockBottom = 1800f,
+            viewTop = 0f,
+            viewBottom = 1000f,
+        )
+        assertTrue(nearPrefetch)
+        assertFalse(inPrefetch)
+        val (nearFar, inFar) = articleImageViewportBand(
+            blockTop = 2500f,
+            blockBottom = 2900f,
+            viewTop = 0f,
+            viewBottom = 1000f,
+        )
+        assertFalse(nearFar)
+        assertFalse(inFar)
+        val (nearEmpty, inEmpty) = articleImageViewportBand(0f, 0f, 0f, 1000f)
+        assertFalse(nearEmpty)
+        assertFalse(inEmpty)
+    }
+
+    @Test
     fun placeholderUsesShimmerNotPlainSurfaceVariantBox() {
         val source = readMain("ui/article/ArticleImageBlockChrome.kt")
         val placeholder = source.let { KotlinAst.functionTail(it, "ArticleImageBlockPlaceholder") }
@@ -63,22 +106,29 @@ class ArticleImageScrollPlaceholderGuardTest {
     @Test
     fun liveAndHdrHeavyWorkDeferDuringScroll() {
         val source = readMain("ui/article/ArticleBodyImage.kt")
-        assertTrue(source.hasCode("ArticleImageHeavyWorkQuietMs"))
         assertTrue(source.hasCode("listScrollBusy"))
+        assertTrue(source.hasCode("ArticleImageOriginalPassSlots"))
         assertTrue(
-            "Live 探测须跟滑动/回顶空闲错峰",
+            "视口内原件解码最多两张同时进行",
+            source.hasCode("Semaphore(permits = 2)"),
+        )
+        assertFalse(
+            "已经开始的视口内解码不得因滑动被拆掉",
             source.hasCode("if (listScrollBusy) return@LaunchedEffect"),
         )
-        assertTrue(
-            "HDR Surface 滑动期不得叠（底下 SDR 保留）",
+        assertFalse(
+            "屏上的 HDR 表面不得按滑动卸掉",
             source.hasCode("!listScrollBusy"),
         )
-        assertTrue(source.hasCode("ArticleImageHdrSoftDecodeSlots"))
-        assertTrue(source.hasCode("ArticleImageLiveDetectSlots"))
         assertTrue(
-            "已确认无增益图的正文图不得再 soft-decode",
-            source.hasCode("if (ArticleImageNoGainmapStore.contains(url)) return@LaunchedEffect"),
+            "视口外预取等滑动结束；视口内不等",
+            source.hasCode("visible || !busy"),
         )
+        assertTrue(
+            "已确认普通静图不得再读原件",
+            source.hasCode("if (ArticleImageNoGainmapStore.isPlainStill(url)) return@LaunchedEffect"),
+        )
+        assertTrue(source.hasCode("ArticleImageNoGainmapStore.contains(url)"))
         assertTrue(
             "正文 UnifiedImage 禁止 enableDataUriCache=true",
             !source.hasCode("enableDataUriCache = true"),
