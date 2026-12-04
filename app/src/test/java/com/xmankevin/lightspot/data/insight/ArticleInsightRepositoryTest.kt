@@ -120,6 +120,24 @@ class ArticleInsightRepositoryTest {
         )
     }
 
+    @Test
+    fun `任何输入下都复用 等于全文与RSS两种当前输入下都复用`() {
+        val hints = listOf(
+            "模型已生成",
+            ArticleInsightRepository.INSIGHT_STALENESS_GENERATION_FAILED,
+            ArticleInsightLlmPolicy.STALENESS_SKIPPED_TRIAGE,
+            ArticleInsightLlmPolicy.STALENESS_CAPABILITY_DISABLED,
+        )
+        for (kind in listOf(InsightInputKind.FULL_BODY, InsightInputKind.RSS, "")) {
+            for (hint in hints) {
+                val existing = sampleInsight(insightInputKind = kind, stalenessHint = hint)
+                val both = ArticleInsightRepository.shouldReuseExistingInsight(existing, InsightInputKind.FULL_BODY) &&
+                    ArticleInsightRepository.shouldReuseExistingInsight(existing, InsightInputKind.RSS)
+                assertEquals("$kind/$hint", both, ArticleInsightRepository.shouldReuseExistingInsightForAnyInput(existing))
+            }
+        }
+    }
+
     private fun sampleInsight(
         insightInputKind: String,
         stalenessHint: String,

@@ -1,11 +1,11 @@
 package com.xmankevin.lightspot.data.prefs
 
 import android.util.Log
+import com.xmankevin.lightspot.util.hash.sha256Hex
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.File
-import java.security.MessageDigest
 
 /**
  * 按业务 key 拆成单文件，避免 DataStore 单键超过 64KB。
@@ -134,10 +134,7 @@ internal class KeyedJsonShardStore<T>(
 
     private fun fileOf(key: String): File = File(baseDir, fileName(key))
 
-    private fun fileName(key: String): String {
-        val digest = MessageDigest.getInstance("SHA-256").digest(key.toByteArray(Charsets.UTF_8))
-        return digest.joinToString("") { "%02x".format(it) } + ".json"
-    }
+    private fun fileName(key: String): String = "${sha256Hex(key)}.json"
 
     private fun ensureDir(): File? {
         if (baseDir.isDirectory) return baseDir

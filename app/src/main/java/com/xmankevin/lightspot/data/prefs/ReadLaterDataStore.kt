@@ -89,7 +89,14 @@ class ReadLaterDataStore(private val context: Context, private val db: ListSqlSt
 
     private fun readEntries(tx: ListSqlTransactionStore): Map<String, ReadLaterEntry> = entries.readMap(tx)
 
-    private fun readOrder(tx: ListSqlTransactionStore): List<String> = tx.rows(NS_ORDER).map { it.key }
+    private fun readOrder(tx: ListSqlTransactionStore): List<String> = tx.orderedKeys(NS_ORDER)
+
+    private val sharedEntries = db.sharedRead(listOf(entries.ns)) { readEntries(it) }
+    private val sharedOrder = db.sharedRead(listOf(NS_ORDER)) { readOrder(it) }
+
+    /** [candidates] 中在库里的条目行；整表可能很大、要改的通常只有几条，先比键再取值。 */
+    private fun entryRowsIn(tx: ListSqlTransactionStore, candidates: Set<String>): List<SqlRow> =
+        tx.rowsFor(entries.ns, tx.keys(entries.ns).filter { it in candidates })
 
     private fun writeOrder(tx: ListSqlTransactionStore, order: List<String>) {
         tx.replaceAll(NS_ORDER, order.distinct().mapIndexed { index, link -> SqlRow(link, index.toLong(), 0L, null) })
@@ -107,13 +114,13 @@ class ReadLaterDataStore(private val context: Context, private val db: ListSqlSt
 
     val allEntriesFlow: Flow<Map<String, ReadLaterEntry>> = flow {
         legacy.ensure()
-        emitAll(db.observe(listOf(entries.ns)) { readEntries(it) })
+        emitAll(sharedEntries.observe())
     }
 
     /** AI 整理后的链接顺序（仅含曾成功整理过的条目子集；与 [allEntriesFlow] 合并解析）。 */
     val orderedLinksFlow: Flow<List<String>> = flow {
         legacy.ensure()
-        emitAll(db.observe(listOf(NS_ORDER)) { readOrder(it) })
+        emitAll(sharedOrder.observe())
     }
 
     val lastOrganizeAtFlow: Flow<Long> = flow {
@@ -123,7 +130,7 @@ class ReadLaterDataStore(private val context: Context, private val db: ListSqlSt
 
     suspend fun getAll(): Map<String, ReadLaterEntry> {
         legacy.ensure()
-        return db.query { readEntries(it) }
+        return sharedEntries.get()
     }
 
     suspend fun clearAll() {
@@ -166,8 +173,7 @@ class ReadLaterDataStore(private val context: Context, private val db: ListSqlSt
             writeOrder(tx, orderedLinks)
             tx.setMeta(META_LAST_ORGANIZE_AT, timestamp.toString())
             val markSet = linksOrganizedThisRun ?: orderedLinks.toSet()
-            for (row in tx.rows(entries.ns)) {
-                if (row.key !in markSet) continue
+            for (row in entryRowsIn(tx, markSet)) {
                 val entry = entries.decode(row) ?: continue
                 putEntry(tx, entry.copy(organizedAt = timestamp), row.ord)
             }
@@ -207,8 +213,7 @@ class ReadLaterDataStore(private val context: Context, private val db: ListSqlSt
         if (readLinks.isEmpty()) return
         legacy.ensure()
         db.edit(listOf(entries.ns)) { tx ->
-            for (row in tx.rows(entries.ns)) {
-                if (row.key !in readLinks) continue
+            for (row in entryRowsIn(tx, readLinks)) {
                 val entry = entries.decode(row) ?: continue
                 if (!entry.archived) putEntry(tx, entry.copy(archived = true), row.ord)
             }

@@ -1,5 +1,7 @@
 package com.xmankevin.lightspot.data.llm.orchestration
 import android.util.Log
+import com.xmankevin.lightspot.core.startup.ColdStartFeedGate
+import com.xmankevin.lightspot.core.startup.ColdStartWorkPolicy
 import com.xmankevin.lightspot.data.insight.article.ArticleInsightRepository
 import com.xmankevin.lightspot.data.insight.triage.filterTriageSkipLinksForFeed
 import com.xmankevin.lightspot.data.insight.triage.resolveInboxTriageSkipLinksForFeed
@@ -229,6 +231,13 @@ class AiInsightBatchScheduler(
         reason: String,
     ) {
         withContext(Dispatchers.IO) {
+            val coldStartWaitMs = ColdStartWorkPolicy.remainingAiInsightScheduleDelayMs(
+                ColdStartFeedGate.processUptimeMs(),
+            )
+            if (coldStartWaitMs > 0L) {
+                Log.i(TAG, "schedule: wait cold start ${coldStartWaitMs}ms trigger=$trigger reason=$reason")
+                delay(coldStartWaitMs)
+            }
             scheduleExecutionMutex.withLock {
                 runScheduleForFeedItems(items, trigger, reason)
                 enforceInsightCardLiveness("schedule/$reason", trigger)

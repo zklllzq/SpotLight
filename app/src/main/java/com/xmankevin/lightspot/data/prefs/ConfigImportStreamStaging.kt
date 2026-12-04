@@ -1,11 +1,11 @@
 package com.xmankevin.lightspot.data.prefs
 
 import android.content.Context
+import com.xmankevin.lightspot.util.hash.sha256Hex
 import java.io.File
 import java.io.FileOutputStream
 import java.io.InputStream
 import java.io.InputStreamReader
-import java.security.MessageDigest
 import java.util.Base64
 import kotlin.text.Charsets.UTF_8
 
@@ -121,7 +121,4 @@ private fun skipStagedKeyLine(input: InputStream) {
     }
 }
 
-private fun stagingKeyHash(key: String): String {
-    val digest = MessageDigest.getInstance("SHA-256")
-    return digest.digest(key.toByteArray()).joinToString("") { "%02x".format(it) }
-}
+private fun stagingKeyHash(key: String): String = sha256Hex(key)

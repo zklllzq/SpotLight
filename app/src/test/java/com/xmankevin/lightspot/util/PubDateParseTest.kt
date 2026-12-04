@@ -112,6 +112,37 @@ class PubDateParseTest {
     }
 
     @Test
+    fun repeatedParse_sameResult_forEveryFormat() {
+        val samples = listOf(
+            "Sat, 05 Sep 2026 12:05:28 +0800",
+            "Sat, 05 Sep 2026 05:45:48 GMT",
+            "Sat, 05 Sep 2026 12:05:28 +0800 (CST)",
+            "2026-09-05T10:05:28Z",
+            "2026-09-05T12:05:28.123+08:00",
+            "2026-09-05T12:05:28",
+            "2026-09-05",
+            "1750000000",
+            "Sat, 05 Sep 2026 12:05:28 +0800 leftover",
+            "not a date",
+        )
+        val first = samples.map { parsePubDateForLabel(it) }
+        repeat(3) { assertEquals(first, samples.map { parsePubDateForLabel(it) }) }
+    }
+
+    @Test
+    fun offsetlessLocal_followsZoneChange_offsetForm_doesNot() {
+        val local = listOf("2026-09-05T12:05:28", "2026-09-05T12:05:28.500", "2026-09-05")
+        val zoned = "2026-09-05T12:05:28+08:00"
+        val shanghaiLocal = local.map { parsePubDateForLabel(it) }
+        val shanghaiZoned = parsePubDateForLabel(zoned)
+        TimeZone.setDefault(TimeZone.getTimeZone("Europe/Berlin"))
+        local.zip(shanghaiLocal).forEach { (raw, before) ->
+            assertEquals(raw, before + 6 * 3_600_000L, parsePubDateForLabel(raw))
+        }
+        assertEquals(shanghaiZoned, parsePubDateForLabel(zoned))
+    }
+
+    @Test
     fun parsePubDateForLabel_sourceDoesNotUsePartialSimpleDateFormat() {
         val cwd = SourceGuard.repoFile("app")
         val file = listOf(

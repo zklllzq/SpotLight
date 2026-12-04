@@ -7,17 +7,14 @@ import java.io.OutputStream
 import java.io.Reader
 import java.io.Writer
 import java.nio.charset.StandardCharsets
-import java.security.MessageDigest
 import com.xmankevin.lightspot.data.json.stream.JsonStreamWriteEngine
 import com.xmankevin.lightspot.data.json.stream.encode
+import com.xmankevin.lightspot.util.hash.sha256Hex
 import okhttp3.OkHttpClient
 import okhttp3.Request
 
 /** 与 [ImageCacheDataStore] 一致的 URL → 文件名（SHA-256 hex）。 */
-internal fun imageUrlCacheFileKey(url: String): String {
-    val digest = MessageDigest.getInstance("SHA-256")
-    return digest.digest(url.toByteArray(StandardCharsets.UTF_8)).joinToString("") { "%02x".format(it) }
-}
+internal fun imageUrlCacheFileKey(url: String): String = sha256Hex(url)
 
 /**
  * 导出暂存：将二进制图片流式 Base64 写入 `stagingDir/{hash}`（首行 URL，后续 Base64），

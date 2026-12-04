@@ -1,6 +1,6 @@
 package com.xmankevin.lightspot.data.image
 
-import java.security.MessageDigest
+import com.xmankevin.lightspot.util.hash.sha256Hex
 
 /** 正文视频封面 Coil 键：按文章 link + 稳定 blockKey + coverUrl 分片，与正文图策略独立。 */
 object ArticleVideoCoverCacheKeys {
@@ -34,9 +34,5 @@ object ArticleVideoCoverCacheKeys {
         return listOf(base, base + NO_REFERER_RETRY_SUFFIX)
     }
 
-    private fun sha256(input: String): String {
-        val digest = MessageDigest.getInstance("SHA-256")
-        val hash = digest.digest(input.toByteArray(Charsets.UTF_8))
-        return hash.joinToString("") { "%02x".format(it) }
-    }
+    private fun sha256(input: String): String = sha256Hex(input)
 }

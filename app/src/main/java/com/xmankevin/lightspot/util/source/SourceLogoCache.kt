@@ -1,12 +1,12 @@
 package com.xmankevin.lightspot.util.source
 import android.content.Context
+import com.xmankevin.lightspot.util.hash.sha256Hex
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URI
 import java.net.URL
-import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -107,9 +107,7 @@ object SourceLogoCache {
 
     /** RSS 源稳定标识，用于缓存文件名，避免重命名导致旧缓存泄漏。 */
     private fun rssId(url: String): String {
-        val normalized = url.trim().lowercase()
-        val bytes = MessageDigest.getInstance("SHA-256").digest(normalized.toByteArray(Charsets.UTF_8))
-        return bytes.joinToString("") { "%02x".format(it) }.take(32)
+        return sha256Hex(url.trim().lowercase()).take(32)
     }
 
     private fun cacheFileNameForRss(rssUrl: String): String = "rss_${rssId(rssUrl)}.cache"

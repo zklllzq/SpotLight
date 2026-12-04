@@ -41,7 +41,7 @@ object FeedCacheCleanupOrchestrator {
 
         step("清理正文与侧缓存", 0.15f) {
             rt.stores.feedRepository.purgeArticleSideCaches(links)
-            rt.stores.feedRepository.deleteFeedDisplayCopySidecars(links)
+            rt.stores.feedRepository.clearAllFeedDisplayCopySidecars()
             rt.stores.feedRepository.clearAllTranslationCache()
         }
         step("清空资讯列表", 0.30f) {

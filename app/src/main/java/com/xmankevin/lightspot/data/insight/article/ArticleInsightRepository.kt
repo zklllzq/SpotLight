@@ -78,6 +78,19 @@ class ArticleInsightRepository(
                 oldOrInvalidDate++
                 continue
             }
+            val existing = store.get(item.link)
+            if (existing != null) {
+                if (isFailureFused(existing.meta, now)) {
+                    linksAwaitingBodyBackfill.remove(item.link)
+                    fusedSkip++
+                    continue
+                }
+                if (shouldReuseExistingInsightForAnyInput(existing)) {
+                    linksAwaitingBodyBackfill.remove(item.link)
+                    reusableExisting++
+                    continue
+                }
+            }
             val articlePagePlain = resolveArticlePagePlainBodyForInsightThreshold(
                 item,
                 runtime.feedRepository,
@@ -88,13 +101,8 @@ class ArticleInsightRepository(
                 continue
             }
             linksAwaitingBodyBackfill.remove(item.link)
-            val (_, inputKind) = ensure.resolveLlmContent(item)
-            val existing = store.get(item.link)
             if (existing != null) {
-                if (isFailureFused(existing.meta, now)) {
-                    fusedSkip++
-                    continue
-                }
+                val (_, inputKind) = ensure.resolveLlmContent(item)
                 if (shouldReuseExistingInsight(existing, inputKind)) {
                     reusableExisting++
                     continue
@@ -163,6 +171,13 @@ class ArticleInsightRepository(
             existing: ArticleInsight,
             currentInputKind: String,
         ): Boolean = ArticleInsightBuilders.shouldReuseExistingInsight(existing, currentInputKind)
+
+        /**
+         * 不论当前正文是全文还是 RSS 都会复用：此时不必读正文。全文是最严格的当前输入（RSS 缓存遇全文不复用），
+         * 它下能复用即任何输入下都能复用。
+         */
+        internal fun shouldReuseExistingInsightForAnyInput(existing: ArticleInsight): Boolean =
+            shouldReuseExistingInsight(existing, InsightInputKind.FULL_BODY)
 
         fun sortFeedItemsByNewestFirst(items: List<FeedItem>): List<FeedItem> =
             ArticleInsightBuilders.sortFeedItemsByNewestFirst(items)

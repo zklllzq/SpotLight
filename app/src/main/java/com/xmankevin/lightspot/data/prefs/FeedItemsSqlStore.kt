@@ -115,7 +115,7 @@ internal class FeedItemsSqlStore(
     private fun readAll(tx: ListSqlTransactionStore): List<FeedItem> {
         val payload = HashMap<String, SqlRow>()
         for (row in tx.rows(NS_ITEMS)) payload[row.key] = row
-        return tx.rows(NS_ORDER).mapNotNull { order -> payload[order.key]?.let(items::decode) }
+        return tx.orderedKeys(NS_ORDER).mapNotNull { link -> payload[link]?.let(items::decode) }
     }
 
     private fun writeAll(tx: ListSqlTransactionStore, unique: List<FeedItem>) {
@@ -245,7 +245,7 @@ internal class FeedItemsSqlStore(
         cachedFor(db.revision(NS_ORDER).value)?.let { list -> return list.map { it.link } }
         return db.query { tx ->
             val stored = tx.keys(NS_ITEMS)
-            tx.rows(NS_ORDER).mapNotNull { order -> order.key.takeIf { it in stored } }
+            tx.orderedKeys(NS_ORDER).filter { it in stored }
         }
     }
 
@@ -254,7 +254,7 @@ internal class FeedItemsSqlStore(
         if (limit <= 0) return emptyList()
         ready()
         return db.query { tx ->
-            tx.rows(NS_ORDER).asSequence().take(limit).mapNotNull { items.get(tx, it.key) }.toList()
+            tx.orderedKeys(NS_ORDER, limit).mapNotNull { items.get(tx, it) }
         }
     }
 

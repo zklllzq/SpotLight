@@ -1,8 +1,8 @@
 package com.xmankevin.lightspot.data.media
 
 import com.xmankevin.lightspot.data.json.LightSpotJsonEngine
+import com.xmankevin.lightspot.util.hash.sha256Hex
 import java.io.File
-import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -81,12 +81,7 @@ class ArticleMediaSidecarStore(
         }.getOrNull()
     }
 
-    private fun fileName(link: String): String {
-        val md = MessageDigest.getInstance("SHA-256")
-        val digest = md.digest(link.toByteArray(Charsets.UTF_8))
-        val hex = digest.joinToString("") { "%02x".format(it) }
-        return "$hex.json"
-    }
+    private fun fileName(link: String): String = "${sha256Hex(link)}.json"
 
     private fun ensureDir(): File? {
         if (baseDir.exists()) return baseDir

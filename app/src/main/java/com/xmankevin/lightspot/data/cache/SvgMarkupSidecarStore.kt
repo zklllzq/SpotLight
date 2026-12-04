@@ -1,7 +1,7 @@
 package com.xmankevin.lightspot.data.cache
 
+import com.xmankevin.lightspot.util.hash.sha256Hex
 import java.io.File
-import java.security.MessageDigest
 
 /**
  * 大 SVG 矢量源外置存储：`filesDir/svg_markup_cache/{linkHash}/{blockIndex}.svg`
@@ -81,10 +81,5 @@ class SvgMarkupSidecarStore(
         val hash = key.substringBefore('#')
         val index = key.substringAfter('#', "")
         return File(File(baseDir, hash), "$index.svg")
-    }
-
-    private fun sha256Hex(input: String): String {
-        val md = MessageDigest.getInstance("SHA-256")
-        return md.digest(input.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
     }
 }

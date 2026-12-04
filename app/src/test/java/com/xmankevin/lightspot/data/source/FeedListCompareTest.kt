@@ -57,6 +57,34 @@ class FeedListCompareTest {
     }
 
     @Test
+    fun visibleRefreshFieldsEqual_agreesWithSignatureEquality() {
+        val base = feed("a", "t").copy(imageUrl = "https://img/1")
+        val variants = listOf(
+            base,
+            base.copy(link = "b"),
+            base.copy(title = "t2"),
+            base.copy(description = "摘要"),
+            base.copy(description = "摘要", descriptionHtml = "<p>x</p>"),
+            base.copy(descriptionHtml = "<p>x</p>"),
+            base.copy(descriptionHtml = ""),
+            base.copy(pubDate = "2026-03-22 12:00:00"),
+            base.copy(source = "src2"),
+            base.copy(imageUrl = null),
+            base.copy(imageUrl = ""),
+            base.copy(sourceUrl = "https://example.com/feed"),
+        )
+        for (x in variants) {
+            for (y in variants) {
+                assertEquals(
+                    "$x vs $y",
+                    x.visibleRefreshSignature() == y.visibleRefreshSignature(),
+                    x.visibleRefreshFieldsEqual(y),
+                )
+            }
+        }
+    }
+
+    @Test
     fun subscriptionRenameRewritesMatchingItemsAndOverlayKeepsOrder() {
         val previous = FeedSource("https://example.com/feed", "旧名")
         val updated = FeedSource("https://example.com/feed", "新名")

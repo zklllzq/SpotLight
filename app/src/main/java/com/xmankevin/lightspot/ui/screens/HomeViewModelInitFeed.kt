@@ -344,7 +344,16 @@ internal fun HomeViewModel.installHomeInitFeed() {
         }
     }
     viewModelScope.launch(Dispatchers.Default + exceptionHandler) {
-        combine(_state, searchHelper.state, articleSessionFlow, _inboxTriageUiState) { s, search, session, inbox ->
+        val coldStart = deps.coldStart
+        val bootedFromSnapshot = coldStart.coldStartFeedItems.isNotEmpty() ||
+            coldStart.coldStartHeapMemberItems.isNotEmpty()
+        combine(
+            _state,
+            searchHelper.state,
+            articleSessionFlow,
+            _inboxTriageUiState,
+            completeFeedItemsFlow,
+        ) { s, search, session, inbox, complete ->
             val items = feedItemsForDisplayCopyRefresh(
                 isSearchMode = search.isSearchMode,
                 searchQuery = search.searchQuery,
@@ -355,8 +364,10 @@ internal fun HomeViewModel.installHomeInitFeed() {
             val heapItems = heapItemsForDisplayCopy(
                 visibleHeaps = inbox.visibleHeaps,
                 coldStartMembers = liveColdStartHeapMembers(),
+                feedItems = complete.ifEmpty { items },
             )
             DisplayCopyRefreshInputs(
+                completeReady = complete.isNotEmpty() || !bootedFromSnapshot,
                 itemLinks = buildDisplayCopyItemLinks(items, heapItems),
                 items = items,
                 heapItems = heapItems,
@@ -379,8 +390,9 @@ internal fun HomeViewModel.installHomeInitFeed() {
             val first = inputs.items.take(20)
             val extras = extrasOutsideFirstScreen(first, inputs.heapItems)
             val firstRound = !firstDisplayCopyReadOnlyDone
-            val firstMaps = if (firstRound) {
-                firstDisplayCopyReadOnlyDone = true
+            firstDisplayCopyReadOnlyDone = true
+            val readOnly = firstRound || !inputs.completeReady
+            val firstMaps = if (readOnly) {
                 FeedDisplayCopySidecarSync.readFirstScreenMaps(store, first)
             } else {
                 FeedDisplayCopySidecarSync.readDisplayMapsEnsuringSidecar(
@@ -400,6 +412,8 @@ internal fun HomeViewModel.installHomeInitFeed() {
                             items = extras,
                             fillFromDisk = false,
                         )
+                    } else if (readOnly) {
+                        FeedDisplayCopySidecarSync.readDisplayMaps(store = store, items = extras)
                     } else {
                         FeedDisplayCopySidecarSync.readDisplayMapsEnsuringSidecar(
                             store = store,
@@ -412,16 +426,27 @@ internal fun HomeViewModel.installHomeInitFeed() {
                 )
             }
             if (inputs.items.size > first.size) {
-                val restMaps = FeedDisplayCopySidecarSync.readDisplayMapsEnsuringSidecar(
-                    store = store,
-                    items = inputs.items.drop(first.size),
-                    translations = inputs.translations,
-                    perItemShowOriginal = inputs.perItemShowOriginal,
-                    searchQuery = inputs.searchQuery,
-                )
+                val rest = inputs.items.drop(first.size)
+                val restMaps = if (readOnly) {
+                    FeedDisplayCopySidecarSync.readDisplayMaps(
+                        store = store,
+                        items = rest,
+                        translations = inputs.translations,
+                        perItemShowOriginal = inputs.perItemShowOriginal,
+                        searchQuery = inputs.searchQuery,
+                    )
+                } else {
+                    FeedDisplayCopySidecarSync.readDisplayMapsEnsuringSidecar(
+                        store = store,
+                        items = rest,
+                        translations = inputs.translations,
+                        perItemShowOriginal = inputs.perItemShowOriginal,
+                        searchQuery = inputs.searchQuery,
+                    )
+                }
                 applyDisplayCopyMaps(restMaps)
             }
-            scheduleFeedDisplayCopyTranslationBackfill(inputs)
+            if (inputs.completeReady) scheduleFeedDisplayCopyTranslationBackfill(inputs)
         }
     }
     viewModelScope.launch(exceptionHandler) {

@@ -37,7 +37,7 @@ class FeedDisplayCopySidecarLifecycleGuardTest {
         assertTrue(purgePast.hasCode("deleteFeedDisplayCopySidecars") || purgePast.hasCode("purgeListRemovedSideCaches"))
 
         val orchestrator = locate("data/cleanup/FeedCacheCleanupOrchestrator.kt")
-        assertTrue(orchestrator.hasCode("deleteFeedDisplayCopySidecars") || orchestrator.hasCode("purgeListRemovedSideCaches"))
+        assertTrue(orchestrator.hasCode("clearAllFeedDisplayCopySidecars"))
         assertTrue(orchestrator.hasCode("purgeArticleSideCaches"))
     }
 

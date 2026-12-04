@@ -1,11 +1,14 @@
 package com.xmankevin.lightspot.data.feed
 
+import android.util.Log
+import com.xmankevin.lightspot.BuildConfig
 import com.xmankevin.lightspot.data.json.LightSpotJsonEngine
+import com.xmankevin.lightspot.util.concurrent.snapshotConcurrentKeys
 import com.xmankevin.lightspot.util.display.DisplayCopyCache
+import com.xmankevin.lightspot.util.hash.sha256Hex
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.File
-import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
@@ -41,6 +44,7 @@ class FeedDisplayCopySidecarStore(
         val items: List<ListTitleRow> = emptyList(),
     )
 
+    /** 指纹随行落盘：索引恢复出的条目可直接比对指纹，不必逐条打开单条文件。旧索引缺这三列时解为 null。 */
     @Serializable
     private data class ListTitleRow(
         val link: String,
@@ -48,14 +52,19 @@ class FeedDisplayCopySidecarStore(
         val original: String? = null,
         val translated: String? = null,
         val desc: String? = null,
+        val titleFp: String? = null,
+        val descFp: String? = null,
+        val translatedFp: String? = null,
     )
 
     private val fileNameCache = ConcurrentHashMap<String, String>()
     private val entryCache = ConcurrentHashMap<String, StoredEntry>()
     private val displayTable = ConcurrentHashMap<String, ListTitleRow>()
     private val indexHydrated = AtomicBoolean(false)
+    private val indexDirty = AtomicBoolean(false)
     private val batchDepth = AtomicInteger(0)
-    private val digest = ThreadLocal.withInitial { MessageDigest.getInstance("SHA-256") }
+    private val dirtyReasons = ConcurrentHashMap<String, AtomicInteger>()
+    private val dirtySamples = ConcurrentHashMap<String, String>()
 
     fun get(link: String): StoredEntry? {
         entryCache[link]?.let { cached ->
@@ -111,12 +120,14 @@ class FeedDisplayCopySidecarStore(
         }
     }
 
+    /** 须先读入索引：否则进程内表还空，删不到行，下次读索引时已删资讯的行又回来且再无人清。 */
     fun deleteForLinks(links: Collection<String>): Int {
         if (links.isEmpty()) return 0
+        ensureListTitleIndexHydrated()
         var deleted = 0
         for (link in links) {
             entryCache.remove(link)
-            displayTable.remove(link)
+            if (displayTable.remove(link) != null) markDirty("delete", link)
             val f = fileOf(link)
             if (f.exists() && runCatching { f.delete() }.getOrDefault(false)) deleted++
         }
@@ -124,6 +135,52 @@ class FeedDisplayCopySidecarStore(
             flushListTitleIndex()
         }
         return deleted
+    }
+
+    /** 清空全部展示副本（含索引与残留临时文件）；手动清理数据用。 */
+    fun clearAll(): Int = synchronized(indexHydrated) {
+        entryCache.clear()
+        displayTable.clear()
+        var deleted = 0
+        baseDir.listFiles()?.forEach { f ->
+            if (f.isFile && runCatching { f.delete() }.getOrDefault(false)) deleted++
+        }
+        indexDirty.set(false)
+        indexHydrated.set(true)
+        deleted
+    }
+
+    data class OrphanPruneResult(val rows: Int, val files: Int)
+
+    /**
+     * 删掉 [keepLinks] 之外的索引行与单条文件。会扫一遍目录，只许在后台维护路径调用，禁止进列表热路径。
+     * 单条文件只删 [startedAtMs] 之前写的：扫描期间新写入的条目不在调用方算好的保留集里，不能误删。
+     */
+    fun pruneOrphans(keepLinks: Set<String>, startedAtMs: Long): OrphanPruneResult {
+        ensureListTitleIndexHydrated()
+        var rows = 0
+        for (link in snapshotConcurrentKeys(displayTable)) {
+            if (link in keepLinks) continue
+            if (displayTable.remove(link) != null) {
+                rows++
+                markDirty("orphan", link)
+            }
+        }
+        for (link in snapshotConcurrentKeys(entryCache)) {
+            if (link !in keepLinks) entryCache.remove(link)
+        }
+        val keepNames = keepLinks.mapTo(HashSet(keepLinks.size)) { fileName(it) }
+        var files = 0
+        baseDir.listFiles()?.forEach { f ->
+            if (!f.isFile || f.name == LIST_TITLE_INDEX_NAME || f.name in keepNames) return@forEach
+            if (!f.name.endsWith(".json") && !f.name.startsWith("$LIST_TITLE_INDEX_NAME.tmp.")) return@forEach
+            if (f.lastModified() >= startedAtMs) return@forEach
+            if (runCatching { f.delete() }.getOrDefault(false)) files++
+        }
+        if (batchDepth.get() == 0) {
+            flushListTitleIndex()
+        }
+        return OrphanPruneResult(rows = rows, files = files)
     }
 
     fun runBatch(block: () -> Unit) {
@@ -157,9 +214,11 @@ class FeedDisplayCopySidecarStore(
         }
     }
 
+    /** 只在进程内表相对已落盘索引有变化时重写；整份索引含全部摘要，无变化时重写是纯浪费。 */
     fun flushListTitleIndex() {
-        val dir = ensureDir() ?: return
         ensureListTitleIndexHydrated()
+        if (!indexDirty.getAndSet(false)) return
+        val dir = ensureDir() ?: return
         val rows = LinkedHashMap<String, ListTitleRow>()
         for ((link, entry) in entryCache) {
             if (entry.formatterVersion != DisplayCopyCache.FORMATTER_VERSION) continue
@@ -172,6 +231,7 @@ class FeedDisplayCopySidecarStore(
             formatterVersion = DisplayCopyCache.FORMATTER_VERSION,
             items = rows.values.toList(),
         )
+        if (BuildConfig.DEBUG) logIndexRewrite(rows.size)
         val finalFile = File(dir, LIST_TITLE_INDEX_NAME)
         val tmp = File(dir, "$LIST_TITLE_INDEX_NAME.tmp.${System.nanoTime()}")
         runCatching {
@@ -181,13 +241,48 @@ class FeedDisplayCopySidecarStore(
                 finalFile.writeText(text)
                 runCatching { tmp.delete() }
             }
-        }.onFailure { runCatching { tmp.delete() } }
+        }.onFailure {
+            indexDirty.set(true)
+            runCatching { tmp.delete() }
+        }
     }
 
     private fun rememberEntry(entry: StoredEntry) {
         if (entry.formatterVersion != DisplayCopyCache.FORMATTER_VERSION) return
         entryCache[entry.link] = entry
-        displayTable[entry.link] = entry.toRow()
+        val row = entry.toRow()
+        val previous = displayTable.put(entry.link, row)
+        if (previous != row) markDirty(previous?.let { changedField(it, row) } ?: "new", entry.link)
+    }
+
+    private fun markDirty(reason: String, link: String) {
+        indexDirty.set(true)
+        if (!BuildConfig.DEBUG) return
+        dirtyReasons.getOrPut(reason) { AtomicInteger() }.incrementAndGet()
+        dirtySamples.putIfAbsent(reason, link)
+    }
+
+    private fun changedField(old: ListTitleRow, new: ListTitleRow): String = when {
+        old.title != new.title -> "title"
+        old.original != new.original -> "original"
+        old.translated != new.translated -> "translated"
+        old.desc != new.desc -> "desc"
+        old.titleFp != new.titleFp -> "titleFp"
+        old.descFp != new.descFp -> "descFp"
+        else -> "translatedFp"
+    }
+
+    /** 调试包：整份索引重写的原因与来路，查「无变化却重写」用。 */
+    private fun logIndexRewrite(rowCount: Int) {
+        val reasons = dirtyReasons.entries.joinToString { (k, v) -> "$k=${v.get()}" }
+        val samples = dirtySamples.entries.joinToString { (k, v) -> "$k:$v" }
+        dirtyReasons.clear()
+        dirtySamples.clear()
+        val caller = Throwable().stackTrace
+            .filter { it.className.startsWith("com.xmankevin.lightspot") && !it.className.contains("FeedDisplayCopySidecarStore") }
+            .take(4)
+            .joinToString(" <- ") { "${it.className.substringAfterLast('.')}.${it.methodName}" }
+        Log.i(TAG, "listTitleIndex rewrite rows=$rowCount reasons=[$reasons] samples=[$samples] caller=$caller")
     }
 
     private fun readEntriesFromDisk(links: List<String>): Map<String, StoredEntry> {
@@ -219,10 +314,7 @@ class FeedDisplayCopySidecarStore(
 
     private fun fileName(link: String): String {
         fileNameCache[link]?.let { return it }
-        val md = digest.get() ?: MessageDigest.getInstance("SHA-256")
-        md.reset()
-        val hex = md.digest(link.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
-        val name = "$hex.json"
+        val name = "${sha256Hex(link)}.json"
         fileNameCache[link] = name
         return name
     }
@@ -240,6 +332,9 @@ class FeedDisplayCopySidecarStore(
         original = formattedTitleOriginal ?: formattedTitle,
         translated = formattedTitleTranslated,
         desc = formattedDesc,
+        titleFp = rawTitleFingerprint.takeIf { it.isNotEmpty() },
+        descFp = rawDescFingerprint,
+        translatedFp = rawTitleTranslatedFingerprint,
     )
 
     private fun ListTitleRow.toDisplayEntry(): StoredEntry = StoredEntry(
@@ -248,12 +343,16 @@ class FeedDisplayCopySidecarStore(
         savedAt = 0L,
         formattedTitle = title,
         formattedDesc = desc,
-        rawTitleFingerprint = "",
+        rawTitleFingerprint = titleFp.orEmpty(),
+        rawDescFingerprint = descFp,
         formattedTitleOriginal = original ?: title,
         formattedTitleTranslated = translated,
+        rawTitleOriginalFingerprint = titleFp,
+        rawTitleTranslatedFingerprint = translatedFp,
     )
 
     companion object {
         const val LIST_TITLE_INDEX_NAME = "_list_titles.json"
+        private const val TAG = "FeedCacheDataStore"
     }
 }

@@ -22,18 +22,45 @@ private val MONTH_ABBR_TO_CALENDAR: Map<String, Int> = mapOf(
     "oct" to Calendar.OCTOBER, "nov" to Calendar.NOVEMBER, "dec" to Calendar.DECEMBER,
 )
 
+/**
+ * 同一 pubDate 串在排序、分组、清理、候选筛选里会被反复解析，冷启动时每条要解十几次。
+ * 只缓存与本机时区无关的结果；不带时区的 ISO 按本机墙钟解析，时区一变结果就变，每次现算。
+ */
+private const val PUB_DATE_PARSE_CACHE_MAX = 8_192
+private val pubDateParseCache = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
 fun parsePubDateForLabel(s: String): Long {
     if (s.isBlank()) return 0L
+    pubDateParseCache[s]?.let { return it }
     val trimmed = stripPubDateNoise(s)
-    if (trimmed.isEmpty()) return 0L
+    if (trimmed.isEmpty()) return rememberPubDate(s, 0L)
     if (trimmed.length in 10..13 && trimmed.all { it in '0'..'9' }) {
-        val v = trimmed.toLongOrNull() ?: return 0L
+        val v = trimmed.toLongOrNull() ?: return rememberPubDate(s, 0L)
         val ms = if (trimmed.length <= 10) v * 1000L else v
-        return if (ms > 0L) ms else 0L
+        return rememberPubDate(s, if (ms > 0L) ms else 0L)
     }
-    parseRfc822WallClockAndOffset(trimmed)?.let { return it }
-    parseIsoLike(trimmed)?.let { return it }
-    return 0L
+    parseRfc822WallClockAndOffset(trimmed)?.let { return rememberPubDate(s, it) }
+    parseIsoLike(trimmed)?.let { ms ->
+        return if (isoIsLocalWallClock(trimmed)) ms else rememberPubDate(s, ms)
+    }
+    return rememberPubDate(s, 0L)
+}
+
+private fun rememberPubDate(raw: String, ms: Long): Long {
+    if (pubDateParseCache.size >= PUB_DATE_PARSE_CACHE_MAX) pubDateParseCache.clear()
+    pubDateParseCache[raw] = ms
+    return ms
+}
+
+/** 与 [parseIsoLike] 同口径：只有日期，或时分秒（含小数秒）后面什么都没有，即按本机墙钟解析。 */
+private fun isoIsLocalWallClock(text: String): Boolean {
+    if (text.length == 10) return true
+    var i = 19
+    if (i < text.length && text[i] == '.') {
+        i++
+        while (i < text.length && text[i] in '0'..'9') i++
+    }
+    return i >= text.length
 }
 
 private fun stripPubDateNoise(raw: String): String {
@@ -229,19 +256,58 @@ fun getDateLabel(pubDate: String): String {
 }
 
 /** 根据时间戳（ms）返回与 [getDateLabel] 一致的日期组标签：今天、昨天、N天前、yyyy-MM-dd */
-fun getDateLabelFromEpoch(epochMs: Long): String {
+fun getDateLabelFromEpoch(epochMs: Long): String = getDateLabelFromEpoch(epochMs, System.currentTimeMillis())
+
+/** 跨年（含今年之后）一律显示日期，不显示「昨天 / N 天前」。 */
+internal fun getDateLabelFromEpoch(epochMs: Long, nowMs: Long): String {
     if (epochMs <= 0L) return ""
-    val today = Calendar.getInstance()
-    val itemCal = Calendar.getInstance().apply { timeInMillis = epochMs }
-    val todayDay = today.get(Calendar.DAY_OF_YEAR) + today.get(Calendar.YEAR) * 1000
-    val itemDay = itemCal.get(Calendar.DAY_OF_YEAR) + itemCal.get(Calendar.YEAR) * 1000
-    val diff = todayDay - itemDay
-    return when {
-        diff == 0 -> "今天"
-        diff == 1 -> "昨天"
-        diff in 2..6 -> "${diff} 天前"
-        else -> SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(itemCal.time)
+    val bounds = dayLabelBounds(nowMs)
+    if (epochMs >= bounds.yearStartMs && epochMs < bounds.dayStartsMs[0]) {
+        for (i in 1 until bounds.dayStartsMs.size) {
+            if (epochMs >= bounds.dayStartsMs[i]) {
+                return when (i) {
+                    1 -> "今天"
+                    2 -> "昨天"
+                    else -> "${i - 1} 天前"
+                }
+            }
+        }
     }
+    val fmt = ymdDateFormat.get() ?: SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
+    fmt.timeZone = bounds.zone
+    return fmt.format(Date(epochMs))
+}
+
+/** [dayStartsMs]：0 = 明天 0 点，1 = 今天 0 点，2 = 昨天 0 点 … 7 = 6 天前 0 点。 */
+private data class DayLabelBounds(val zone: TimeZone, val yearStartMs: Long, val dayStartsMs: LongArray)
+
+@Volatile
+private var cachedDayLabelBounds: DayLabelBounds? = null
+
+private fun dayLabelBounds(nowMs: Long): DayLabelBounds {
+    val zone = TimeZone.getDefault()
+    cachedDayLabelBounds?.let { b ->
+        if (b.zone.id == zone.id && nowMs >= b.dayStartsMs[1] && nowMs < b.dayStartsMs[0]) return b
+    }
+    val cal = Calendar.getInstance(zone)
+    cal.timeInMillis = nowMs
+    cal.set(Calendar.HOUR_OF_DAY, 0)
+    cal.set(Calendar.MINUTE, 0)
+    cal.set(Calendar.SECOND, 0)
+    cal.set(Calendar.MILLISECOND, 0)
+    val todayStart = cal.timeInMillis
+    val starts = LongArray(8)
+    cal.add(Calendar.DAY_OF_YEAR, 1)
+    starts[0] = cal.timeInMillis
+    cal.timeInMillis = todayStart
+    starts[1] = todayStart
+    for (i in 2..7) {
+        cal.add(Calendar.DAY_OF_YEAR, -1)
+        starts[i] = cal.timeInMillis
+    }
+    cal.timeInMillis = todayStart
+    cal.set(Calendar.DAY_OF_YEAR, 1)
+    return DayLabelBounds(zone, cal.timeInMillis, starts).also { cachedDayLabelBounds = it }
 }
 
 /** 将已按时间倒序排列的列表按日期组标签分组，用于播客等列表的日期组展示。 */

@@ -3,10 +3,10 @@ package com.xmankevin.lightspot.data.prefs
 import android.util.Log
 import com.xmankevin.lightspot.data.prefs.core.JsonPreferenceStore
 import com.xmankevin.lightspot.util.concurrent.sortedByLastModifiedSnapshot
+import com.xmankevin.lightspot.util.hash.sha256Hex
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.File
-import java.security.MessageDigest
 
 /**
  * 正文块缓存文件存储，避免将大 Map 序列化进 DataStore 单键导致 OOM。
@@ -115,12 +115,7 @@ internal class ArticleBlockCacheFileStore(
 
     private fun fileOf(link: String): File = File(baseDir, fileName(link))
 
-    private fun fileName(link: String): String {
-        val md = MessageDigest.getInstance("SHA-256")
-        val digest = md.digest(link.toByteArray(Charsets.UTF_8))
-        val hex = digest.joinToString("") { "%02x".format(it) }
-        return "$hex.json"
-    }
+    private fun fileName(link: String): String = "${sha256Hex(link)}.json"
 
     private fun ensureDir(): File? {
         if (baseDir.exists()) return baseDir

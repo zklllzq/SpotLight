@@ -2,10 +2,10 @@ package com.xmankevin.lightspot.data.article
 
 import com.xmankevin.lightspot.data.json.LightSpotJsonEngine
 import com.xmankevin.lightspot.util.display.DisplayCopyCache
+import com.xmankevin.lightspot.util.hash.sha256Hex
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.File
-import java.security.MessageDigest
 
 /**
  * 文章正文展示层 sidecar：每 link 独立小 JSON，禁止 getAll。
@@ -91,12 +91,7 @@ class ArticleDisplayCopySidecarStore(
 
     private fun fileOf(link: String): File = File(ensureDir() ?: baseDir, fileName(link))
 
-    private fun fileName(link: String): String {
-        val md = MessageDigest.getInstance("SHA-256")
-        val digest = md.digest(link.toByteArray(Charsets.UTF_8))
-        val hex = digest.joinToString("") { "%02x".format(it) }
-        return "$hex.json"
-    }
+    private fun fileName(link: String): String = "${sha256Hex(link)}.json"
 
     private fun ensureDir(): File? {
         if (baseDir.exists()) return baseDir

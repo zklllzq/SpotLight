@@ -13,6 +13,7 @@ import com.xmankevin.lightspot.data.article.ARTICLE_BROWSER_USER_AGENT
 import com.xmankevin.lightspot.data.article.withDefaultWebHeaders
 import com.xmankevin.lightspot.data.article.withWafTokenCookie
 import com.xmankevin.lightspot.util.coroutines.runCatchingCancellable
+import com.xmankevin.lightspot.util.hash.sha256Hex
 import com.xmankevin.lightspot.util.network.UrlOriginUtil
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -24,7 +25,6 @@ import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
-import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 
 /**
@@ -139,10 +139,7 @@ object ArticlePdfDocumentStore {
         return read == PDF_MAGIC.size && head.contentEquals(PDF_MAGIC)
     }
 
-    private fun sha16(s: String): String {
-        val digest = MessageDigest.getInstance("SHA-256").digest(s.toByteArray(Charsets.UTF_8))
-        return digest.take(8).joinToString("") { "%02x".format(it) }
-    }
+    private fun sha16(s: String): String = sha256Hex(s).take(16)
 }
 
 private const val PDF_SERVICE_CLASS = "androidx.pdf.service.PdfDocumentServiceImpl"

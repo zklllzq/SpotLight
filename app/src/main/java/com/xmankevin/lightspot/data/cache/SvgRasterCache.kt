@@ -2,8 +2,8 @@ package com.xmankevin.lightspot.data.cache
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import com.xmankevin.lightspot.util.hash.sha256Hex
 import java.io.File
-import java.security.MessageDigest
 
 /**
  * SVG 光栅位图磁盘缓存：`filesDir/svg_raster_cache/{cacheKey}.png`
@@ -85,10 +85,5 @@ class SvgRasterCache(
     private fun fileOf(key: String): File {
         val safe = sha256Hex(key)
         return File(baseDir, "$safe.png")
-    }
-
-    private fun sha256Hex(input: String): String {
-        val md = MessageDigest.getInstance("SHA-256")
-        return md.digest(input.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
     }
 }

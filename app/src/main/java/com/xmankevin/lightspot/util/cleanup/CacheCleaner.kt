@@ -1,9 +1,13 @@
 package com.xmankevin.lightspot.util.cleanup
 import android.content.Context
 import android.util.Log
+import com.xmankevin.lightspot.core.startup.ColdStartFeedGate
+import com.xmankevin.lightspot.core.startup.ColdStartWorkPolicy
 import com.xmankevin.lightspot.data.prefs.ReadLaterDataStore
 import com.xmankevin.lightspot.data.source.FeedCachePrunePolicy
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import java.io.File
 
@@ -130,6 +134,14 @@ object CacheCleaner {
                     favoriteLinks = favoriteLinks,
                     maxAgeDays = maxAgeDays
                 )
+
+                // Feed 卡展示副本：清掉已不在列表、收藏、稍后读里的（含早先删除漏掉的索引行）
+                delay(ColdStartWorkPolicy.remainingDisplayCopyOrphanSweepDelayMs(ColdStartFeedGate.processUptimeMs()))
+                val displayCopyKeep = rt.favoritesDataStore.getFavoriteLinks() + rt.readLaterDataStore.getAll().keys
+                val orphans = rt.feedRepository.pruneFeedDisplayCopyOrphans(displayCopyKeep)
+                Log.i(TAG, "cleanOldCache: display copy orphans rows=${orphans.rows} files=${orphans.files}")
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 // 不静默吞异常：记录后继续，避免影响启动（遵循「不偷懒不兜底」规范）
                 Log.w(TAG, "cleanOldCache: datastore/filesDir cleanup failed, skipping", e)

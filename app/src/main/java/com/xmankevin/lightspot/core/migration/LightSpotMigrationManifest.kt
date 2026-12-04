@@ -107,7 +107,7 @@ object LightSpotMigrationManifest {
             versionCode = 15005,
             noStorageChanges = true,
         ),
-    ) + (15006..15013).map { code ->
+    ) + (15006..15014).map { code ->
         MigrationReleaseDeclaration(
             versionCode = code,
             noStorageChanges = true,

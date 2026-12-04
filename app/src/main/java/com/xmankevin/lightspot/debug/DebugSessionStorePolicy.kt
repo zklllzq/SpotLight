@@ -1,6 +1,6 @@
 package com.xmankevin.lightspot.debug
 
-import java.security.MessageDigest
+import com.xmankevin.lightspot.util.hash.sha256Hex as sha256HexOf
 
 data class DebugSessionShardMeta(
     val name: String,
@@ -11,7 +11,6 @@ data class DebugSessionShardMeta(
 object DebugSessionStorePolicy {
     const val MAX_BYTES = 256L * 1024 * 1024
     const val WINDOW_MS = 24L * 60 * 60 * 1000
-    const val SHA_ALGORITHM = "SHA-256"
     const val DIR_NAME = "debug_session_logs"
     const val EXECUTION_LOG_LINES_NAME = "executionLogLines"
 
@@ -46,10 +45,7 @@ object DebugSessionStorePolicy {
         return delete
     }
 
-    fun sha256Hex(bytes: ByteArray): String {
-        val digest = MessageDigest.getInstance(SHA_ALGORITHM).digest(bytes)
-        return digest.joinToString("") { b -> "%02x".format(b) }
-    }
+    fun sha256Hex(bytes: ByteArray): String = sha256HexOf(bytes)
 
     fun shouldClearSession(writtenHex: String, rereadHex: String): Boolean =
         writtenHex.isNotEmpty() && writtenHex == rereadHex

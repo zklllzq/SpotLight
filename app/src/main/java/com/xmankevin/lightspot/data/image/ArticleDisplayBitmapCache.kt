@@ -9,8 +9,8 @@ import coil3.memory.MemoryCache
 import coil3.toBitmap
 import com.xmankevin.lightspot.util.concurrent.FileStatSnapshot
 import com.xmankevin.lightspot.util.concurrent.statSnapshots
+import com.xmankevin.lightspot.util.hash.sha256Hex
 import java.io.File
-import java.security.MessageDigest
 
 /**
  * 已经解开、且没有增益图的正文预览。
@@ -84,8 +84,7 @@ internal object ArticleDisplayBitmapCache {
 
     private fun fileFor(context: Context, url: String, widthPx: Int): File {
         val key = ArticleImageCacheKeys.preview(url, widthPx)
-        val digest = MessageDigest.getInstance("SHA-256").digest(key.toByteArray())
-        val name = digest.joinToString("") { "%02x".format(it) }.take(32) + SUFFIX
+        val name = sha256Hex(key).take(32) + SUFFIX
         return File(File(context.cacheDir, DIR), name)
     }
 

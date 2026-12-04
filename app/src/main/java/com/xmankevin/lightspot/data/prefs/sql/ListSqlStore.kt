@@ -1,6 +1,7 @@
 package com.xmankevin.lightspot.data.prefs.sql
 
 import android.content.Context
+import android.os.Build
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import android.database.sqlite.SQLiteStatement
@@ -71,9 +72,7 @@ class ListSqlStore(context: Context) :
 
     /** 任一 [namespaces] 变更即重查；首次订阅立即查询一次。 */
     internal fun <T> observe(namespaces: Collection<String>, block: (ListSqlTransactionStore) -> T): Flow<T> {
-        val signals = namespaces.map { revisionOf(it) }
-        val trigger: Flow<Any> = if (signals.size == 1) signals.single() else combine(signals) { it.toList() }
-        return trigger
+        return revisionTrigger(namespaces)
             .map {
                 PerfTrace.section("ListSql.Observe") {
                     block(ListSqlTransactionStore(readableDatabase))
@@ -82,6 +81,16 @@ class ListSqlStore(context: Context) :
             .flowOn(Dispatchers.IO)
             .distinctUntilChanged()
     }
+
+    /** 任一 [namespaces] 的修订号变化即发一次；订阅时先发当前值。 */
+    internal fun revisionTrigger(namespaces: Collection<String>): Flow<Any> {
+        val signals = namespaces.map { revisionOf(it) }
+        return if (signals.size == 1) signals.single() else combine(signals) { it.toList() }
+    }
+
+    /** 同一修订号下多路读取共用一次查询结果，见 [ListSqlReadCache]。 */
+    internal fun <T> sharedRead(namespaces: List<String>, block: (ListSqlTransactionStore) -> T): ListSqlReadCache<T> =
+        ListSqlReadCache(this, namespaces, block)
 
     companion object {
         const val DB_NAME = "lightspot_lists.db"
@@ -97,14 +106,76 @@ internal class ListSqlTransactionStore(private val db: SQLiteDatabase) {
     private var upsertStmt: SQLiteStatement? = null
     private var deleteStmt: SQLiteStatement? = null
 
+    /**
+     * 整个命名空间按 ord、k 顺序的全部行。按 (ord, k) 接续分批取：单次结果超出游标窗口（2MB）时，
+     * 系统会从头重跑查询再跳到断点，整表 JSON 大的命名空间会被扫好几遍。
+     * 不在事务内时，API 35+ 把各批包进同一只读事务，读到同一快照。
+     */
     fun rows(ns: String): List<SqlRow> = PerfTrace.section("ListSql.Rows") {
-        db.rawQuery("SELECT k, ord, ts, v FROM entry WHERE ns = ? ORDER BY ord, k", arrayOf(ns)).use { c ->
-            val out = ArrayList<SqlRow>(c.count)
+        val snapshot = !db.inTransaction() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM
+        if (snapshot) db.beginTransactionReadOnly()
+        try {
+            val out = ArrayList<SqlRow>()
+            var last: SqlRow? = null
+            do {
+                val batch = rowsAfter(ns, last)
+                out.addAll(batch)
+                last = batch.lastOrNull()
+            } while (batch.size == ROWS_BATCH_SIZE)
+            if (snapshot) db.setTransactionSuccessful()
+            out
+        } finally {
+            if (snapshot) db.endTransaction()
+        }
+    }
+
+    private fun rowsAfter(ns: String, after: SqlRow?): List<SqlRow> {
+        val cursor = if (after == null) {
+            db.rawQuery(
+                "SELECT k, ord, ts, v FROM entry WHERE ns = ? ORDER BY ord, k LIMIT $ROWS_BATCH_SIZE",
+                arrayOf(ns),
+            )
+        } else {
+            db.rawQuery(
+                "SELECT k, ord, ts, v FROM entry WHERE ns = ? AND (ord, k) > (CAST(? AS INTEGER), ?) " +
+                    "ORDER BY ord, k LIMIT $ROWS_BATCH_SIZE",
+                arrayOf(ns, after.ord.toString(), after.key),
+            )
+        }
+        return cursor.use { c ->
+            val out = ArrayList<SqlRow>(ROWS_BATCH_SIZE)
             while (c.moveToNext()) {
                 out.add(SqlRow(c.getString(0), c.getLong(1), c.getLong(2), if (c.isNull(3)) null else c.getString(3)))
             }
             out
         }
+    }
+
+    /** 按 ord、k 顺序只读键列；[limit] 为负时不限条数。 */
+    fun orderedKeys(ns: String, limit: Int = -1): List<String> =
+        db.rawQuery("SELECT k FROM entry WHERE ns = ? ORDER BY ord, k LIMIT ?", arrayOf(ns, limit.toString())).use { c ->
+            val out = ArrayList<String>(c.count)
+            while (c.moveToNext()) out.add(c.getString(0))
+            out
+        }
+
+    /** 只取 [keys] 中库里存在的行（含值），顺序同 [rows]；整表大、要动的键少时用。 */
+    fun rowsFor(ns: String, keys: Collection<String>): List<SqlRow> {
+        if (keys.isEmpty()) return emptyList()
+        val out = ArrayList<SqlRow>(keys.size)
+        for (batch in keys.distinct().chunked(VALUE_BATCH_MAX_KEYS)) {
+            val placeholders = batch.joinToString(",") { "?" }
+            db.rawQuery(
+                "SELECT k, ord, ts, v FROM entry WHERE ns = ? AND k IN ($placeholders)",
+                arrayOf(ns) + batch.toTypedArray(),
+            ).use { c ->
+                while (c.moveToNext()) {
+                    out.add(SqlRow(c.getString(0), c.getLong(1), c.getLong(2), if (c.isNull(3)) null else c.getString(3)))
+                }
+            }
+        }
+        out.sortWith(compareBy<SqlRow> { it.ord }.thenBy { it.key })
+        return out
     }
 
     fun keys(ns: String): Set<String> =
@@ -248,5 +319,8 @@ internal class ListSqlTransactionStore(private val db: SQLiteDatabase) {
 
         /** SQLite 单条语句绑定参数上限 999，留出命名空间那一个。 */
         const val VALUE_BATCH_MAX_KEYS = 500
+
+        /** 资讯正文单行约 4KB、最大十几 KB；128 行一批在游标窗口内留足余量。 */
+        const val ROWS_BATCH_SIZE = 128
     }
 }

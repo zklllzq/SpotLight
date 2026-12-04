@@ -796,6 +796,18 @@ class FeedCacheDataStore(
             feedDisplayCopySidecarStore.deleteForLinks(links)
         }
 
+    /** 调用方已在 IO（手动清理编排 / 后台缓存清理）。 */
+    suspend fun clearAllFeedDisplayCopySidecars(): Int =
+        feedItemsStorageMutex.withLock { feedDisplayCopySidecarStore.clearAll() }
+
+    /** 保留集 = 当前资讯列表 + [extraKeepLinks]；与 [saveItems] 同锁，列表在清扫期间不会变。调用方已在 IO。 */
+    suspend fun pruneFeedDisplayCopyOrphans(extraKeepLinks: Set<String>): FeedDisplayCopySidecarStore.OrphanPruneResult =
+        feedItemsStorageMutex.withLock {
+            val startedAt = System.currentTimeMillis()
+            val keep = feedItems.firstSeenByLink().keys + extraKeepLinks
+            feedDisplayCopySidecarStore.pruneOrphans(keep, startedAt)
+        }
+
     fun feedDisplayCopySidecarStore(): FeedDisplayCopySidecarStore = feedDisplayCopySidecarStore
 
     fun svgMarkupSidecarStore(): SvgMarkupSidecarStore = svgMarkupSidecarStore

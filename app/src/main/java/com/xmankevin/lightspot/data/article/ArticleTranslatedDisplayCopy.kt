@@ -5,17 +5,14 @@ import com.xmankevin.lightspot.data.model.ArticleBlockJson
 import com.xmankevin.lightspot.data.parser.ArticleContentNormalizer
 import com.xmankevin.lightspot.data.llm.translate.reflowTranslatedBodyForDisplay
 import com.xmankevin.lightspot.util.display.DisplayCopyGateway
-import java.security.MessageDigest
+import com.xmankevin.lightspot.util.hash.sha256Hex
 import com.xmankevin.lightspot.data.llm.translate.ArticleBlocksTranslationSource
 import com.xmankevin.lightspot.util.display.articleBlocksForDisplay
 
 /** 译文正文展示块：算一次落进文章 sidecar，进页/切换只读。 */
 object ArticleTranslatedDisplayCopy {
 
-    fun rawFingerprint(translatedBody: String): String {
-        val md = MessageDigest.getInstance("SHA-256")
-        return md.digest(translatedBody.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
-    }
+    fun rawFingerprint(translatedBody: String): String = sha256Hex(translatedBody)
 
     fun computeBlocks(
         translatedBody: String,

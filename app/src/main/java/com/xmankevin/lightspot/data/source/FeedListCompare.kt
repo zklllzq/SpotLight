@@ -65,12 +65,27 @@ internal fun buildFeedVisibleRefreshSignature(items: List<FeedItem>): String =
         items.joinToString(separator = "\u0001") { it.visibleRefreshSignature() }
     }
 
+/** 与 [visibleRefreshSignature] 相等同义，逐字段比；冷启动多处对整表调用，不能每条拼一份签名字符串。 */
+internal fun FeedItem.visibleRefreshFieldsEqual(other: FeedItem): Boolean =
+    link == other.link &&
+        title == other.title &&
+        description == other.description &&
+        (description.isNotBlank() || descriptionHtml.orEmpty() == other.descriptionHtml.orEmpty()) &&
+        pubDate == other.pubDate &&
+        source == other.source &&
+        imageUrl.orEmpty() == other.imageUrl.orEmpty()
+
 /** 手动刷新后可见列表完全一致；同 link 但标题/摘要/时间/排序变化也必须刷新 UI。 */
 internal fun isFeedUnchangedForRefresh(
     current: List<FeedItem>,
     incoming: List<FeedItem>,
-): Boolean = current.size == incoming.size &&
-    current.map { it.visibleRefreshSignature() } == incoming.map { it.visibleRefreshSignature() }
+): Boolean {
+    if (current.size != incoming.size) return false
+    for (i in current.indices) {
+        if (!current[i].visibleRefreshFieldsEqual(incoming[i])) return false
+    }
+    return true
+}
 
 /**
  * 源内是否有更新：新 link、同 link 可见字段变化，或 RSS 正文 HTML 变化（按 [existingHtmlFingerprint] 比）。

@@ -11,6 +11,7 @@ import com.xmankevin.lightspot.data.prefs.sql.ListSqlStore
 import com.xmankevin.lightspot.data.prefs.sql.ListRowJsonEngine
 import com.xmankevin.lightspot.data.prefs.sql.ListSqlTransactionStore
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
@@ -181,23 +182,22 @@ class PodcastDataStore(private val context: Context, private val db: ListSqlStor
         rows.replaceOrdered(tx, latestFirst.asReversed().map { it.id to it }, tsOf = { it.createdAt })
     }
 
+    private val allEntries = db.sharedRead(listOf(rows.ns)) { rows.readList(it) }
+
     private suspend fun read(): List<PodcastEntry> {
         legacy.ensure()
-        return db.query { rows.readList(it) }
+        return allEntries.get()
     }
 
     fun getAll(): Flow<List<PodcastEntry>> = flow {
         legacy.ensure()
-        emitAll(db.observe(listOf(rows.ns)) { rows.readList(it) })
+        emitAll(allEntries.observe())
     }
 
     /** 按 id 获取单条播客的实时数据，用于全屏展示时始终显示最新 script（与音频一致）。 */
     fun getEntryById(id: String): Flow<PodcastEntry?> =
         if (id.isBlank()) flowOf(null)
-        else flow {
-            legacy.ensure()
-            emitAll(db.observe(listOf(rows.ns)) { rows.get(it, id) })
-        }
+        else getAll().map { list -> list.firstOrNull { it.id == id } }.distinctUntilChanged()
 
     suspend fun save(entry: PodcastEntry) {
         legacy.ensure()

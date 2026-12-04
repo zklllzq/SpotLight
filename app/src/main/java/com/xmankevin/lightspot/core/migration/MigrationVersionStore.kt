@@ -1,6 +1,6 @@
 package com.xmankevin.lightspot.core.migration
 
-import java.security.MessageDigest
+import com.xmankevin.lightspot.util.hash.sha256Hex
 
 const val MIGRATION_STATE_SCHEMA_VERSION = 1
 
@@ -345,9 +345,6 @@ class MigrationVersionStore(
         private fun trimTrailingXmlIndent(value: String): String =
             value.trimEnd { it == ' ' || it == '\t' }
 
-        private fun sha256(value: String): String {
-            val digest = MessageDigest.getInstance("SHA-256").digest(value.toByteArray(Charsets.UTF_8))
-            return digest.joinToString("") { b -> "%02x".format(b) }
-        }
+        private fun sha256(value: String): String = sha256Hex(value)
     }
 }

@@ -21,7 +21,7 @@ import okhttp3.MediaType.Companion.toMediaType
 import com.xmankevin.lightspot.data.json.LightSpotJsonEngine
 import kotlinx.serialization.json.JsonObject
 import com.xmankevin.lightspot.data.json.parseJsonObjectOrNull
-import java.security.MessageDigest
+import com.xmankevin.lightspot.util.hash.sha256Hex
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.coroutineContext
 
@@ -91,8 +91,7 @@ object DeepSeekCloudEngine {
     internal fun hashArticleLink(articleLink: String?): String? {
         val raw = articleLink?.trim().orEmpty()
         if (raw.isBlank()) return null
-        val bytes = MessageDigest.getInstance("SHA-256").digest(raw.toByteArray(Charsets.UTF_8))
-        return bytes.joinToString("") { b -> "%02x".format(b) }.take(12)
+        return sha256Hex(raw).take(12)
     }
 
     internal fun buildJsonTaskLogLine(

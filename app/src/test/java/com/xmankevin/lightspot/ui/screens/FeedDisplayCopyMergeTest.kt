@@ -79,6 +79,8 @@ class FeedDisplayCopyMergeTest {
         assertEquals(true, displayCopyRefreshInputsEquivalent(a, b))
         val c = a.copy(itemLinks = listOf("https://b"), items = listOf(sample("https://b", "另一篇")))
         assertEquals(false, displayCopyRefreshInputsEquivalent(a, c))
+        val boot = a.copy(completeReady = false)
+        assertEquals(false, displayCopyRefreshInputsEquivalent(boot, a))
     }
 
     @Test

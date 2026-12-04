@@ -2,6 +2,7 @@ package com.xmankevin.lightspot.data.insight.anomaly
 
 import kotlinx.serialization.Serializable
 import com.xmankevin.lightspot.data.model.FeedItem
+import com.xmankevin.lightspot.util.hash.toLowerHex
 import java.net.URI
 import java.security.MessageDigest
 import java.text.Normalizer
@@ -122,14 +123,7 @@ data class AnomalyAlert(
 
         private fun sha1Hex(s: String): String {
             val md = MessageDigest.getInstance("SHA-1")
-            val bytes = md.digest(s.toByteArray(Charsets.UTF_8))
-            val hex = StringBuilder(bytes.size * 2)
-            for (b in bytes) {
-                val v = b.toInt() and 0xff
-                hex.append("0123456789abcdef"[v ushr 4])
-                hex.append("0123456789abcdef"[v and 0x0f])
-            }
-            return hex.toString()
+            return md.digest(s.toByteArray(Charsets.UTF_8)).toLowerHex()
         }
     }
 }

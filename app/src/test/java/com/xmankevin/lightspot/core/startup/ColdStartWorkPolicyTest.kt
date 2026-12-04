@@ -288,6 +288,20 @@ class ColdStartWorkPolicyTest {
         assertEquals(4_500L, ColdStartWorkPolicy.preVecEnsureRunningAfterActivityResumedDelayMs())
         assertEquals(4_500L, ColdStartWorkPolicy.remainingPreVecEnsureDelayMs(0L))
         assertEquals(0L, ColdStartWorkPolicy.remainingPreVecEnsureDelayMs(4_500L))
+        assertEquals(2_000L, ColdStartWorkPolicy.remainingAiInsightScheduleDelayMs(0L))
+        assertEquals(800L, ColdStartWorkPolicy.remainingAiInsightScheduleDelayMs(1_200L))
+        assertEquals(0L, ColdStartWorkPolicy.remainingAiInsightScheduleDelayMs(5_000L))
+        assertEquals(3_000L, ColdStartWorkPolicy.remainingPackedVectorHydrateDelayMs(0L))
+        assertEquals(0L, ColdStartWorkPolicy.remainingPackedVectorHydrateDelayMs(3_000L))
+        assertTrue(
+            ColdStartWorkPolicy.packedVectorHydrateAfterProcessStartMs() <
+                ColdStartWorkPolicy.preVecEnsureRunningAfterActivityResumedDelayMs(),
+        )
+        assertEquals(
+            ColdStartWorkPolicy.articleAutoCacheFirstForegroundDelayMs(),
+            ColdStartWorkPolicy.remainingDisplayCopyOrphanSweepDelayMs(0L),
+        )
+        assertEquals(0L, ColdStartWorkPolicy.remainingDisplayCopyOrphanSweepDelayMs(60_000L))
         assertTrue(ColdStartWorkPolicy.shouldWaitHomeFeedIdleBeforePreVecEnsureRunning())
         assertFalse(ColdStartWorkPolicy.shouldPersistFirstScreenSnapshotDuringInboxPreload())
         assertTrue(

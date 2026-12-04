@@ -59,6 +59,7 @@ class GuardInventoryTest {
             "test/guard/PerfTraceOwnerGuardTest.kt",
             "data/llm/RunnerContractGuardTest.kt",
             "test/guard/CancellationPropagationGuardTest.kt",
+            "test/guard/HashHexHandwriteGuardTest.kt",
         )
         for (rel in required) {
             val f = File(testRoot, rel)

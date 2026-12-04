@@ -6,22 +6,64 @@ import com.xmankevin.lightspot.util.display.DisplayCopyCache
 import com.xmankevin.lightspot.util.display.DisplayTextKind
 import com.xmankevin.lightspot.util.display.DisplayCopyFeedBundle
 import com.xmankevin.lightspot.util.display.DisplayCopyGateway
+import com.xmankevin.lightspot.util.hash.sha256Hex
 import com.xmankevin.lightspot.util.time.formatPubDateDisplay
-import java.security.MessageDigest
+import java.util.concurrent.ConcurrentHashMap
 import org.jsoup.Jsoup
 
 /** Feed 卡展示副本：写入在保存管线，读取只认已落盘命中项。 */
 object FeedDisplayCopySidecarSync {
 
-    fun rawFingerprint(raw: String): String {
-        val md = MessageDigest.getInstance("SHA-256")
-        return md.digest(raw.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
-    }
+    fun rawFingerprint(raw: String): String = sha256Hex(raw)
 
     fun descRawForSidecar(item: FeedItem): String =
         item.description.takeIf { it.isNotBlank() }
             ?: item.descriptionHtml?.let { Jsoup.parse(it).text() }
             ?: ""
+
+    /** 首页每次列表 / 分流 / 译名变化都会对整表比指纹；原文未变时复用，免得反复算 SHA 和解析摘要 HTML。 */
+    private class ItemFingerprints(
+        val title: String,
+        val description: String,
+        val descriptionHtml: String?,
+        val titleFp: String,
+        val descFp: String,
+    )
+
+    private val itemFingerprints = ConcurrentHashMap<String, ItemFingerprints>()
+    private val translatedFingerprints = ConcurrentHashMap<String, Pair<String, String>>()
+
+    private fun fingerprintsOf(item: FeedItem): ItemFingerprints {
+        itemFingerprints[item.link]?.let { cached ->
+            if (cached.title == item.title &&
+                cached.description == item.description &&
+                cached.descriptionHtml == item.descriptionHtml
+            ) {
+                return cached
+            }
+        }
+        val computed = ItemFingerprints(
+            title = item.title,
+            description = item.description,
+            descriptionHtml = item.descriptionHtml,
+            titleFp = rawFingerprint(item.title),
+            descFp = rawFingerprint(descRawForSidecar(item)),
+        )
+        if (itemFingerprints.size >= FINGERPRINT_MEMO_MAX) itemFingerprints.clear()
+        itemFingerprints[item.link] = computed
+        return computed
+    }
+
+    private fun translatedFingerprintOf(link: String, translated: String): String {
+        translatedFingerprints[link]?.let { (raw, fp) -> if (raw == translated) return fp }
+        val fp = rawFingerprint(translated)
+        if (translatedFingerprints.size >= FINGERPRINT_MEMO_MAX) translatedFingerprints.clear()
+        translatedFingerprints[link] = translated to fp
+        return fp
+    }
+
+    /** 远大于首页常驻资讯条数；超出说明已删资讯的旧链接在堆积，整表清掉重算即可。 */
+    private const val FINGERPRINT_MEMO_MAX = 8192
 
     fun sidecarNeedsPersist(
         existing: FeedDisplayCopySidecarStore.StoredEntry?,
@@ -30,9 +72,10 @@ object FeedDisplayCopySidecarSync {
         insight: String? = null,
     ): Boolean {
         if (existing == null) return true
-        val titleFp = rawFingerprint(item.title)
-        val descFp = rawFingerprint(descRawForSidecar(item))
-        val translatedFp = translatedTitle?.takeIf { it.isNotBlank() }?.let { rawFingerprint(it) }
+        val fps = fingerprintsOf(item)
+        val titleFp = fps.titleFp
+        val descFp = fps.descFp
+        val translatedFp = translatedTitle?.takeIf { it.isNotBlank() }?.let { translatedFingerprintOf(item.link, it) }
         val titleHit = existing.rawTitleFingerprint == titleFp &&
             existing.rawDescFingerprint == descFp &&
             existing.formatterVersion == DisplayCopyCache.FORMATTER_VERSION
@@ -51,9 +94,10 @@ object FeedDisplayCopySidecarSync {
         val existing = store.get(item.link)
         if (!sidecarNeedsPersist(existing, item, translatedTitle, insight)) return
         val descRaw = descRawForSidecar(item)
-        val titleFp = rawFingerprint(item.title)
-        val descFp = rawFingerprint(descRaw)
-        val translatedFp = translatedTitle?.takeIf { it.isNotBlank() }?.let { rawFingerprint(it) }
+        val fps = fingerprintsOf(item)
+        val titleFp = fps.titleFp
+        val descFp = fps.descFp
+        val translatedFp = translatedTitle?.takeIf { it.isNotBlank() }?.let { translatedFingerprintOf(item.link, it) }
         val formattedTitle = DisplayCopyGateway.formatForDisplay(item.title, DisplayTextKind.Title)
         val formattedDesc = if (descRaw.isBlank()) {
             null
@@ -141,8 +185,13 @@ object FeedDisplayCopySidecarSync {
         translations: Map<String, TranslationCacheEntry>,
     ) {
         if (translations.isEmpty() || items.isEmpty()) return
+        val candidates = items.filter { !translations[it.link]?.translatedTitle.isNullOrBlank() }
+        if (candidates.isEmpty()) return
+        val known = store.getForLinks(candidates.map { it.link }, fillFromDisk = false)
+        val lacking = candidates.filter { known[it.link]?.formattedTitleTranslated.isNullOrBlank() }
+        if (lacking.isEmpty()) return
         store.runBatch {
-            for (item in items) {
+            for (item in lacking) {
                 val translated = translations[item.link]?.translatedTitle?.takeIf { it.isNotBlank() } ?: continue
                 val existing = store.get(item.link)
                 if (!existing?.formattedTitleTranslated.isNullOrBlank()) continue
@@ -230,7 +279,7 @@ object FeedDisplayCopySidecarSync {
             val translated = entry.formattedTitleTranslated
             if (!translated.isNullOrBlank()) {
                 if (translatedRaw.isNullOrBlank() ||
-                    entry.rawTitleTranslatedFingerprint == rawFingerprint(translatedRaw)
+                    entry.rawTitleTranslatedFingerprint == translatedFingerprintOf(entry.link, translatedRaw)
                 ) {
                     return translated
                 }

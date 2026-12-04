@@ -1,6 +1,6 @@
 package com.xmankevin.lightspot.core.diagnostics
 
-import java.security.MessageDigest
+import com.xmankevin.lightspot.util.hash.sha256Hex
 import java.util.ArrayDeque
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
@@ -85,8 +85,7 @@ object DiagnosticRedaction {
 
     fun mediaIdDigest(mediaId: String?): String? {
         if (mediaId.isNullOrBlank()) return null
-        val digest = MessageDigest.getInstance("SHA-256").digest(mediaId.toByteArray())
-        return digest.joinToString("") { b -> "%02x".format(b) }.take(16)
+        return sha256Hex(mediaId).take(16)
     }
 
     fun checkpointDigest(checkpoint: String?): String? {

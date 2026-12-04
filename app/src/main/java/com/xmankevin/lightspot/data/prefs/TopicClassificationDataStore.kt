@@ -105,7 +105,9 @@ class TopicClassificationDataStore(private val context: Context, private val db:
         return out
     }
 
-    private fun readSet(tx: ListSqlTransactionStore, ns: String): Set<String> = tx.rows(ns).mapTo(LinkedHashSet()) { it.key }
+    private fun readSet(tx: ListSqlTransactionStore, ns: String): Set<String> = tx.orderedKeys(ns).toCollection(LinkedHashSet())
+
+    private val sharedTagToTopic = db.sharedRead(listOf(NS_TAG_TO_TOPIC)) { readMap(it, NS_TAG_TO_TOPIC) }
 
     private fun writeMap(tx: ListSqlTransactionStore, ns: String, map: Map<String, String>) {
         tx.replaceAll(ns, map.entries.mapIndexed { index, (k, v) -> SqlRow(k, index.toLong(), 0L, v) })
@@ -130,7 +132,10 @@ class TopicClassificationDataStore(private val context: Context, private val db:
         db.edit(listOf(ns), block)
     }
 
-    val tagToTopic: Flow<Map<String, String>> = observe(NS_TAG_TO_TOPIC) { readMap(it, NS_TAG_TO_TOPIC) }
+    val tagToTopic: Flow<Map<String, String>> = flow {
+        legacy.ensure()
+        emitAll(sharedTagToTopic.observe())
+    }
 
     val classificationStatus: Flow<String> =
         context.topicClassificationDataStore.data.map {
@@ -142,7 +147,10 @@ class TopicClassificationDataStore(private val context: Context, private val db:
             it[booleanPreferencesKey(KEY_MIGRATION_DONE)] ?: false
         }
 
-    suspend fun getTagToTopic(): Map<String, String> = query { readMap(it, NS_TAG_TO_TOPIC) }
+    suspend fun getTagToTopic(): Map<String, String> {
+        legacy.ensure()
+        return sharedTagToTopic.get()
+    }
 
     suspend fun getCustomTopics(): Set<String> = query { readSet(it, NS_CUSTOM_TOPICS) }
 

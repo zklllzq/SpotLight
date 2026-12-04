@@ -137,6 +137,8 @@ internal data class DisplayCopyRefreshInputs(
     val searchQuery: String,
     val translations: Map<String, TranslationCacheEntry>,
     val perItemShowOriginal: Map<String, Boolean>,
+    /** 完整资讯表已到手。之前列表与组成员都是剥了摘要的首屏快照，展示副本只读不写。 */
+    val completeReady: Boolean = true,
 )
 
 internal fun extrasOutsideFirstScreen(
@@ -157,20 +159,29 @@ internal fun extrasOutsideFirstScreen(
     return out
 }
 
+/**
+ * 组成员可能来自冷启动首屏快照，摘要与正文已在落盘时剥掉；同 link 在列表里有完整条目时必须用列表那份，
+ * 否则展示副本按空摘要重写，随后列表那份又写回，每轮整份重写列表索引。
+ */
 internal fun heapItemsForDisplayCopy(
     visibleHeaps: List<HomeTopicVisibleHeap>,
     coldStartMembers: List<FeedItem>,
+    feedItems: List<FeedItem>,
 ): List<FeedItem> {
+    val full = HashMap<String, FeedItem>(feedItems.size * 2)
+    for (item in feedItems) {
+        if (item.link.isNotBlank()) full.putIfAbsent(item.link, item)
+    }
     val out = ArrayList<FeedItem>(visibleHeaps.size * 4 + coldStartMembers.size)
     val seen = HashSet<String>()
     for (heap in visibleHeaps) {
         for (article in heap.articles) {
             val item = article.item
-            if (item.link.isNotBlank() && seen.add(item.link)) out.add(item)
+            if (item.link.isNotBlank() && seen.add(item.link)) out.add(full[item.link] ?: item)
         }
     }
     for (item in coldStartMembers) {
-        if (item.link.isNotBlank() && seen.add(item.link)) out.add(item)
+        if (item.link.isNotBlank() && seen.add(item.link)) out.add(full[item.link] ?: item)
     }
     return out
 }
@@ -197,6 +208,7 @@ internal fun displayCopyRefreshInputsEquivalent(
     b: DisplayCopyRefreshInputs,
 ): Boolean =
     a.itemLinks == b.itemLinks &&
+        a.completeReady == b.completeReady &&
         a.perItemShowOriginal == b.perItemShowOriginal &&
         a.translations == b.translations
 

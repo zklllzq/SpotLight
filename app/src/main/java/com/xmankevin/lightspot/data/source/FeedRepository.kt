@@ -275,6 +275,10 @@ class FeedRepository(
         runCatching { feedCache.deleteFeedDisplayCopySidecars(links) }
     }
 
+    /** Feed 卡展示副本：手动清理整库清；后台清扫保留资讯列表 + [extraKeepLinks]（收藏、稍后读）之外的孤儿。 */
+    suspend fun clearAllFeedDisplayCopySidecars() = feedCache.clearAllFeedDisplayCopySidecars()
+    suspend fun pruneFeedDisplayCopyOrphans(extraKeepLinks: Set<String>) = feedCache.pruneFeedDisplayCopyOrphans(extraKeepLinks)
+
     /**
      * 清除单篇资讯的正文侧缓存及关联数据（译文、AI 速览、收藏摘要、关联播客、推理历史等）。
      * 不删除 feed 列表项本身、收藏/已读/不感兴趣标记。

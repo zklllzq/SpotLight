@@ -229,6 +229,30 @@ object ColdStartWorkPolicy {
 
     fun shouldWaitHomeFeedIdleBeforePreVecEnsureRunning(): Boolean = true
 
+    /**
+     * AI 速览批量调度（挑待生成、读正文判阈值）让开冷启动前段：它的分配会在首屏刚画完时触发主线程等 GC。
+     * 只推迟挑选与起 worker，不丢触发；分流 handoff 同样等到点后再合并。
+     */
+    fun aiInsightScheduleAfterProcessStartMs(): Long = 2_000L
+
+    fun remainingAiInsightScheduleDelayMs(processUptimeMs: Long): Long =
+        (aiInsightScheduleAfterProcessStartMs() - processUptimeMs).coerceAtLeast(0L)
+
+    /**
+     * 向量检索索引（主向量 / 不感兴趣）主动整份读入让开冷启动前段与首次上滑；早于预向量化续跑。
+     * 期间若有检索，检索自身会先按需读入，结果不受影响。
+     */
+    fun packedVectorHydrateAfterProcessStartMs(): Long = 3_000L
+
+    fun remainingPackedVectorHydrateDelayMs(processUptimeMs: Long): Long =
+        (packedVectorHydrateAfterProcessStartMs() - processUptimeMs).coerceAtLeast(0L)
+
+    /** Feed 卡展示副本孤儿清扫要扫整个目录，与正文预缓存同样让开首屏与首次上滑。 */
+    fun displayCopyOrphanSweepAfterProcessStartMs(): Long = articleAutoCacheFirstForegroundDelayMs()
+
+    fun remainingDisplayCopyOrphanSweepDelayMs(processUptimeMs: Long): Long =
+        (displayCopyOrphanSweepAfterProcessStartMs() - processUptimeMs).coerceAtLeast(0L)
+
     /** 首屏 inbox 预载不得在首帧前写快照；persist 由首帧后整表路径唯一负责。 */
     fun shouldPersistFirstScreenSnapshotDuringInboxPreload(): Boolean = false
 

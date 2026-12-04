@@ -16,11 +16,11 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
+import com.xmankevin.lightspot.util.hash.sha256Hex
 import com.xmankevin.lightspot.util.image.FeedCoverLoadCoordinator
 import java.io.File
 import java.io.InputStream
 import java.io.OutputStream
-import java.security.MessageDigest
 
 private val Context.imageCacheDataStoreLegacy: DataStore<Preferences> by preferencesDataStore(name = "image_cache_export")
 
@@ -273,10 +273,7 @@ class ImageCacheDataStore(private val context: Context) {
     }
 
     companion object {
-        private fun hashKey(url: String): String {
-            val digest = MessageDigest.getInstance("SHA-256")
-            return digest.digest(url.toByteArray()).joinToString("") { "%02x".format(it) }
-        }
+        private fun hashKey(url: String): String = sha256Hex(url)
     }
 }
 

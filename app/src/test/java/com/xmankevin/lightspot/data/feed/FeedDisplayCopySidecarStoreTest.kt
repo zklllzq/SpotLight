@@ -118,6 +118,72 @@ class FeedDisplayCopySidecarStoreTest {
     }
 
     @Test
+    fun deleteForLinks_beforeIndexHydrated_rowStaysGoneAfterReopen() {
+        val dir = File.createTempFile("feed-display-copy-del-cold", "").apply { delete(); mkdirs() }
+        val writer = FeedDisplayCopySidecarStore(dir)
+        writer.save(entry("https://example.com/a"))
+        writer.save(entry("https://example.com/b"))
+
+        FeedDisplayCopySidecarStore(dir).deleteForLinks(listOf("https://example.com/a"))
+
+        val loaded = FeedDisplayCopySidecarStore(dir)
+            .getForLinks(listOf("https://example.com/a", "https://example.com/b"), fillFromDisk = false)
+        assertNull(loaded["https://example.com/a"])
+        assertNotNull(loaded["https://example.com/b"])
+    }
+
+    @Test
+    fun pruneOrphans_keepsOnlyKeepLinks_rowsAndFiles() {
+        val dir = File.createTempFile("feed-display-copy-orphan", "").apply { delete(); mkdirs() }
+        val writer = FeedDisplayCopySidecarStore(dir)
+        listOf("a", "b", "c").forEach { writer.save(entry("https://example.com/$it")) }
+        File(dir, "${FeedDisplayCopySidecarStore.LIST_TITLE_INDEX_NAME}.tmp.1").writeText("x")
+
+        val result = FeedDisplayCopySidecarStore(dir)
+            .pruneOrphans(setOf("https://example.com/a"), startedAtMs = System.currentTimeMillis() + 60_000L)
+        assertEquals(2, result.rows)
+        assertEquals(3, result.files)
+
+        val reopened = FeedDisplayCopySidecarStore(dir)
+        val rows = reopened.getForLinks(
+            listOf("https://example.com/a", "https://example.com/b", "https://example.com/c"),
+            fillFromDisk = false,
+        )
+        assertEquals(setOf("https://example.com/a"), rows.keys)
+        assertNull(reopened.get("https://example.com/b"))
+        assertNotNull(reopened.get("https://example.com/a"))
+        assertEquals(2, dir.listFiles()!!.size)
+    }
+
+    @Test
+    fun pruneOrphans_spareFilesWrittenAfterStart() {
+        val dir = File.createTempFile("feed-display-copy-orphan-new", "").apply { delete(); mkdirs() }
+        val store = FeedDisplayCopySidecarStore(dir)
+        store.save(entry("https://example.com/new"))
+        val result = store.pruneOrphans(emptySet(), startedAtMs = 0L)
+        assertEquals(0, result.files)
+    }
+
+    @Test
+    fun clearAll_removesEverything() {
+        val dir = File.createTempFile("feed-display-copy-clear", "").apply { delete(); mkdirs() }
+        val store = FeedDisplayCopySidecarStore(dir)
+        store.save(entry("https://example.com/a"))
+        store.clearAll()
+        assertTrue(dir.listFiles().isNullOrEmpty())
+        assertNull(store.get("https://example.com/a"))
+        assertNull(FeedDisplayCopySidecarStore(dir).get("https://example.com/a"))
+    }
+
+    private fun entry(link: String) = FeedDisplayCopySidecarStore.StoredEntry(
+        link = link,
+        formatterVersion = DisplayCopyCache.FORMATTER_VERSION,
+        savedAt = 1L,
+        formattedTitle = "标题 $link",
+        rawTitleFingerprint = "fp",
+    )
+
+    @Test
     fun sourceHasNoGetAll() {
         val src = listOf(
             SourceGuard.repoFile("app/src/main/java/com/xmankevin/lightspot/data/feed/FeedDisplayCopySidecarStore.kt"),
