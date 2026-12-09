@@ -1,6 +1,7 @@
 package com.xmankevin.lightspot.ui.screens
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -82,6 +83,7 @@ class HomePullAutoHoldTest {
                 pulling = false,
                 rawPx = 0f,
                 atTop = true,
+                closing = false,
             ),
         )
         assertEquals(
@@ -92,7 +94,71 @@ class HomePullAutoHoldTest {
                 pulling = false,
                 rawPx = 0f,
                 atTop = false,
+                closing = false,
             ),
         )
     }
+
+    @Test
+    fun returningToTopWhileClosingDoesNotPushTheListDown() {
+        assertFalse(
+            homePullShouldAdoptPulledPosition(
+                capsulePinned = true,
+                holding = true,
+                pulling = false,
+                rawPx = 0f,
+                atTop = true,
+                closing = true,
+            ),
+        )
+    }
+
+    @Test
+    fun interruptedParkResumesSoTheCapsuleIsNotLeftBehindTheTopBar() {
+        val restPx = 168f
+        // 停开被打断后位移还是 0：胶囊顶边在列表顶之上，压在顶栏后面。
+        assertTrue(
+            homePullCapsuleTopPx(
+                listTopPx = 200,
+                contentOffsetPx = 0f,
+                capsulePinned = false,
+                restGapPx = 168,
+                gapPx = 36,
+                heightPx = 120,
+            ) < 200,
+        )
+        assertTrue(resumePark(contentOffsetPx = 0f, restPx = restPx))
+        assertTrue(resumePark(contentOffsetPx = 60f, restPx = restPx))
+        assertFalse(resumePark(contentOffsetPx = restPx, restPx = restPx))
+    }
+
+    @Test
+    fun resumeParkLeavesActiveMotionAndPinnedCapsuleAlone() {
+        assertFalse(resumePark(contentOffsetPx = 0f, restPx = 168f, holding = false))
+        assertFalse(resumePark(contentOffsetPx = 0f, restPx = 168f, capsulePinned = true))
+        assertFalse(resumePark(contentOffsetPx = 0f, restPx = 168f, pulling = true))
+        assertFalse(resumePark(contentOffsetPx = 0f, restPx = 168f, rawPx = 12f))
+        assertFalse(resumePark(contentOffsetPx = 0f, restPx = 168f, closing = true))
+        assertFalse(resumePark(contentOffsetPx = 0f, restPx = 168f, parking = true))
+    }
+
+    private fun resumePark(
+        contentOffsetPx: Float,
+        restPx: Float,
+        holding: Boolean = true,
+        capsulePinned: Boolean = false,
+        pulling: Boolean = false,
+        rawPx: Float = 0f,
+        closing: Boolean = false,
+        parking: Boolean = false,
+    ): Boolean = homePullShouldResumePark(
+        holding = holding,
+        capsulePinned = capsulePinned,
+        pulling = pulling,
+        rawPx = rawPx,
+        closing = closing,
+        parking = parking,
+        contentOffsetPx = contentOffsetPx,
+        restPx = restPx,
+    )
 }

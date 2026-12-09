@@ -725,6 +725,8 @@ fun ArticleScreen(
                                         navBarBottom = navBarBottom,
                                         topBarHeightDp = topBarHeightDp,
                                         displayedTitleForBody = displayedTitleForBody,
+                                        sourceTitleForBody = article.title.takeIf { usingTranslatedBody },
+                                        sourceBlocksForBody = effectiveBlocks.takeIf { usingTranslatedBody },
                                         wafUnlockInProgress = wafUnlockInProgress,
                                         wafRemainingSeconds = wafRemainingSeconds,
                                         podcastEntry = podcastEntry,

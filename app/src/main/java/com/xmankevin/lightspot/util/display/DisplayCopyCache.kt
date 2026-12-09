@@ -6,7 +6,7 @@ import java.util.concurrent.ConcurrentLinkedQueue
  * L1 内存缓存：短文案与重复展示串命中后零 CPU。
  */
 object DisplayCopyCache {
-    const val FORMATTER_VERSION = 2
+    const val FORMATTER_VERSION = 3
 
     /** Feed 全量标题预计算可达 800+ 条；512 易抖动淘汰，放大以稳定滚动期命中。 */
     private const val MAX_ENTRIES = 2048

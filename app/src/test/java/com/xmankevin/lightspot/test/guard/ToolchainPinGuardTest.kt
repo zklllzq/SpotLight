@@ -95,7 +95,14 @@ class ToolchainPinGuardTest {
     @Test
         fun upgradeAndReadme_followOpenSourceLayout() {
             val upgrade = locate("UPGRADE.md").readCode()
-            assertTrue(upgrade.contains("**当前版本**：`1.5.0.14`（versionCode `15014`）"))
+            assertTrue(upgrade.contains("**当前版本**：`1.5.0.15`（versionCode `15015`）"))
+            val current15 = upgrade.substringAfter("## 1.5.0.15").substringBefore("## 1.5.0.14")
+            assertTrue("1.5.0.15 须写英文词间空格", current15.contains("引号") && current15.contains("空格"))
+            assertTrue("1.5.0.15 须写正文标题去重", current15.contains("页面大标题") && current15.contains("重复"))
+            assertTrue("1.5.0.15 须写译文逐段对齐", current15.contains("逐段") && current15.contains("对齐"))
+            assertTrue("1.5.0.15 须写人名不被品牌名顶替", current15.contains("人名") && current15.contains("品牌"))
+            assertTrue("1.5.0.15 须写展示副本重写", current15.contains("品牌启动页") && current15.contains("展示副本"))
+            assertTrue("1.5.0.15 须写下拉刷新切栏目", current15.contains("下拉刷新") && current15.contains("胶囊"))
             val current14 = upgrade.substringAfter("## 1.5.0.14").substringBefore("## 1.5.0.13")
             assertTrue("1.5.0.14 须写冷启动内存", current14.contains("冷启动") && current14.contains("内存"))
             assertTrue("1.5.0.14 须写 AI 速览推迟与先查已有结果", current14.contains("AI 速览") && current14.contains("2 秒"))
@@ -127,7 +134,7 @@ class ToolchainPinGuardTest {
             assertFalse("禁止一句「优化动画」", upgrade.contains("优化动画"))
             assertFalse(upgrade.contains("sk-"))
             val readme = locate("README.md").readCode()
-            assertTrue(readme.contains("当前版本：1.5.0.14"))
+            assertTrue(readme.contains("当前版本：1.5.0.15"))
             assertTrue(readme.contains("聚光灯"))
             assertTrue("README 须说明私人字段没有内置默认", readme.contains("没有内置默认"))
             assertTrue(readme.contains("UPGRADE.md"))
@@ -174,8 +181,8 @@ class ToolchainPinGuardTest {
         }
 
     @Test
-        fun formatterVersion2_andFeedSidecar_remain() {
-            assertEquals(2, DisplayCopyCache.FORMATTER_VERSION)
+        fun formatterVersion3_andFeedSidecar_remain() {
+            assertEquals(3, DisplayCopyCache.FORMATTER_VERSION)
             assertTrue(
                 "FeedDisplayCopySidecarStore 须继续存在",
                 locate("app/src/main/java/com/xmankevin/lightspot/data/feed/FeedDisplayCopySidecarStore.kt").isFile,
@@ -258,10 +265,10 @@ class ToolchainPinGuardTest {
         }
 
     @Test
-        fun currentPackage_pins15014() {
+        fun currentPackage_pins15015() {
             val app = locate("app/build.gradle.kts").readCode()
-            assertTrue(app.contains("versionCode = 15014"))
-            assertTrue(app.contains("""versionName = "1.5.0.14""""))
+            assertTrue(app.contains("versionCode = 15015"))
+            assertTrue(app.contains("""versionName = "1.5.0.15""""))
             assertFalse(app.contains("versionCode = 14914"))
             assertTrue(app.contains("JavaVersion.VERSION_25"))
             assertTrue(app.contains("ndkVersion = ndkVer") || app.contains("30.0.16248370"))

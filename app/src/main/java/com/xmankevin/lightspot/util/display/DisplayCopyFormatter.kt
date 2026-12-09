@@ -8,6 +8,7 @@ package com.xmankevin.lightspot.util.display
  * 3. 化学式 / 专有名词 token 内不拆；单词（≥2 字母）与数字之间插空格
  * 4. 标题/按钮/标签/Toast 去句末句号；正文类东亚语境末尾 `.` → `。`
  * 5. 东亚/序列省略号为 ⋯；英文语境为 …
+ * 6. 标点旁空格：贴着东亚文字或全角标点时删；英文语境只删句末标点前、开括号后的，引号/连字符/`&` 两侧保留
  */
 object DisplayCopyFormatter {
 
@@ -309,13 +310,40 @@ object DisplayCopyFormatter {
         return false
     }
 
+    /**
+     * 引号、连字符、`&`、斜杠等两侧都可能是英文词间空格；只有贴着东亚文字或全角标点时才删。
+     * 英文语境只删句末类标点前、开括号后的空格。
+     */
     private fun shouldRemoveSpaceBetween(prev: Char, next: Char, text: String, nextIndex: Int): Boolean {
         if (isDigitUnitBoundary(text, nextIndex - 2, nextIndex)) return true
         if (isCurrencyDigitPair(prev, next)) return true
-        if (isPunctuationNoSpace(next) && !isSpaceAllowedBefore(next)) return true
-        if (isPunctuationNoSpace(prev) && !isSpaceAllowedAfter(prev, next)) return true
+        val eastAsianSide = isEastAsianSide(prev) || isEastAsianSide(next)
+        if (isPunctuationNoSpace(next) && !isSpaceAllowedBefore(next) &&
+            (eastAsianSide || isClosingPunctuation(next))
+        ) {
+            return true
+        }
+        if (isPunctuationNoSpace(prev) && !isSpaceAllowedAfter(prev, next) &&
+            (eastAsianSide || isOpeningPunctuation(prev))
+        ) {
+            return true
+        }
         return false
     }
+
+    private fun isEastAsianSide(ch: Char): Boolean = isEastAsian(ch) || isFullWidthPunctuation(ch)
+
+    private fun isFullWidthPunctuation(ch: Char): Boolean = when (ch) {
+        '，', '。', '；', '：', '！', '？', '、', '」', '』', '》', '）', '「', '『', '《', '（', '％', MIDLINE_ELLIPSIS -> true
+        else -> false
+    }
+
+    private fun isClosingPunctuation(ch: Char): Boolean = when (ch) {
+        '.', ',', ';', ':', '!', '?', HORIZONTAL_ELLIPSIS, '%', '‰', ')', ']', '}', '°', '℃', '℉', '′', '″' -> true
+        else -> false
+    }
+
+    private fun isOpeningPunctuation(ch: Char): Boolean = ch == '(' || ch == '[' || ch == '{'
 
     /** 英文列表/句号后的空格保留；全角标点与开闭括号旁仍删。 */
     private fun isSpaceAllowedAfter(prev: Char, next: Char): Boolean =

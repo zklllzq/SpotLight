@@ -1,18 +1,36 @@
 package com.xmankevin.lightspot.data.feed
 
+import android.util.Log
 import com.xmankevin.lightspot.test.guard.hasCode
 import com.xmankevin.lightspot.test.guard.readCode
 import com.xmankevin.lightspot.test.guard.SourceGuard
 
 import com.xmankevin.lightspot.util.display.DisplayCopyCache
+import io.mockk.every
+import io.mockk.mockkStatic
+import io.mockk.unmockkStatic
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import java.io.File
 
 class FeedDisplayCopySidecarStoreTest {
+
+    /** 调试变体下整份索引重写会打诊断日志。 */
+    @Before
+    fun mockLog() {
+        mockkStatic(Log::class)
+        every { Log.i(any(), any()) } returns 0
+    }
+
+    @After
+    fun unmockLog() {
+        unmockkStatic(Log::class)
+    }
 
     @Test
     fun saveAndGet_roundTripTitleDescDateInsightAndTranslation() {

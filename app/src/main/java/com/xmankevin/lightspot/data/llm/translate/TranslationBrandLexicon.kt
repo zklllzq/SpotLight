@@ -113,6 +113,24 @@ internal object TranslationBrandLexicon {
             .map { it.key }
     }
 
+    private val SENTENCE_START_MARKS = setOf('.', '!', '?', ':', ';', '"', '“', '‘', '\'', '(', '\n')
+
+    /**
+     * 至少有一次出现在句中（前面不是句首标点或段首）的大写拉丁词：句中大写才是专名，
+     * 句首的 Asked / Despite 只是首字母大写。
+     */
+    fun midSentenceProperNouns(source: String): Set<String> {
+        val text = source.replace(Regex("""<[^>]+>"""), "\n")
+        val out = LinkedHashSet<String>()
+        for (m in Regex("""\b[A-Z][A-Za-z0-9]{2,}\b""").findAll(text)) {
+            if (m.value in LATIN_STOP) continue
+            var i = m.range.first - 1
+            while (i >= 0 && text[i] == ' ') i--
+            if (i >= 0 && text[i] !in SENTENCE_START_MARKS) out += m.value
+        }
+        return out
+    }
+
     /** 原文反复出现或段内出现的产品/品牌拉丁专名，用于串台替换。 */
     fun repairTargetProperNoun(source: String): String? {
         val ranked = distinctiveSourceOrgs(source)

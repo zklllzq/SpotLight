@@ -9,6 +9,7 @@ import com.xmankevin.lightspot.data.llm.translate.TranslationBrandLexicon.distin
 import com.xmankevin.lightspot.data.llm.translate.TranslationBrandLexicon.frequentLatinEvidence
 import com.xmankevin.lightspot.data.llm.translate.TranslationBrandLexicon.latinProperNounTranslated
 import com.xmankevin.lightspot.data.llm.translate.TranslationBrandLexicon.levenshtein
+import com.xmankevin.lightspot.data.llm.translate.TranslationBrandLexicon.midSentenceProperNouns
 import com.xmankevin.lightspot.data.llm.translate.TranslationBrandLexicon.repairTargetProperNoun
 
 /**
@@ -765,12 +766,19 @@ object TranslationChunkQuality {
     /**
      * 原文高频拉丁专名已在译文出现时：把专名槽里的低频中文异写统一回该拉丁形。
      * 不维护某品牌中文别名表。译文完全没用拉丁形（纯中文译法）则不改。
+     * 原文还有别的专名在译文里只剩中文写法（人名特特、黄仁勋）时，专名槽里的中文分不清归谁，不改。
      */
     private fun unifyMixedLatinAndCjkBrandMentions(source: String, dest: String): String {
         val latin = distinctiveSourceOrgs(source).firstOrNull { brand ->
             Regex("""\b${Regex.escape(brand)}\b""").findAll(source).count() >= 2 &&
                 dest.contains(brand, ignoreCase = true)
         } ?: return dest
+        val othersRenderedInCjk = midSentenceProperNouns(source).any { noun ->
+            !noun.equals(latin, ignoreCase = true) &&
+                !dest.contains(noun, ignoreCase = true) &&
+                !latinProperNounTranslated(noun, dest)
+        }
+        if (othersRenderedInCjk) return dest
         var s = dest
         for (alias in cjkEntityAliasesCompetingWith(s)) {
             if (!alias.equals(latin, ignoreCase = true)) {

@@ -231,6 +231,13 @@ object LightSpotMigrationFactory {
             )
             .plus(LightSpotV14909Migration.wiredSteps())
             .plus(LightSpotV14910Migration.steps())
+            .plus(
+                dcsSidecars(
+                    ctx,
+                    stepId = LightSpotV15015Migration.DCS_SIDECARS_STEP_ID,
+                    watermarkKey = LightSpotV15015Migration.DCS_WATERMARK_KEY,
+                ),
+            )
             .associateBy { it.id }
     }
 
@@ -523,8 +530,12 @@ object LightSpotMigrationFactory {
         }
     }
 
-    private fun dcsSidecars(ctx: Context) = object : MigrationStep {
-        override val id = "dcs_sidecars_v14807"
+    private fun dcsSidecars(
+        ctx: Context,
+        stepId: String = "dcs_sidecars_v14807",
+        watermarkKey: String = KEY_DCS,
+    ) = object : MigrationStep {
+        override val id = stepId
         override val label = "刷新展示文案"
         override suspend fun inspect(context: MigrationStepContext): StepInspection {
             val dirty = LightSpotDcsSidecarRefresh.countDirtyDcs(AppContainer.feedRepository, context.fromVersion)
@@ -546,7 +557,7 @@ object LightSpotMigrationFactory {
         }
         override suspend fun gcAfterCommit(context: MigrationStepContext) {
             ctx.getSharedPreferences(UPGRADE_PREFS, Context.MODE_PRIVATE)
-                .edit().putBoolean(KEY_DCS, true).commitMigrationWatermark()
+                .edit().putBoolean(watermarkKey, true).commitMigrationWatermark()
         }
     }
 

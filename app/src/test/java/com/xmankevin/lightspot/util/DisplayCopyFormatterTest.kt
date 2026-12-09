@@ -47,8 +47,38 @@ class DisplayCopyFormatterTest {
     }
 
     @Test
-    fun formatterVersionIs2() {
-        assertEquals(2, DisplayCopyCache.FORMATTER_VERSION)
+    fun formatterVersionIs3() {
+        assertEquals(3, DisplayCopyCache.FORMATTER_VERSION)
+    }
+
+    @Test
+    fun latinWordSpacingAroundSymmetricPunctuationIsKept() {
+        for (raw in listOf(
+            "Nvidia made 'non-public' agreement with China, top lawyer tells Congress",
+            "He said \"no\" today",
+            "He said “no” today",
+            "Tom & Jerry",
+            "well - known",
+            "Apple (AAPL) shares rise",
+            "AC/DC and / or",
+        )) {
+            assertEquals(raw, DisplayCopyFormatter.formatForDisplayUncached(raw, DisplayTextKind.Title))
+            assertEquals(raw, DisplayCopyFormatter.formatForDisplayUncached(raw, DisplayTextKind.Body))
+        }
+    }
+
+    @Test
+    fun latinSpaceBeforeClosingAndAfterOpeningIsRemoved() {
+        assertEquals("Hello, world!", DisplayCopyFormatter.formatForDisplayUncached("Hello , world !", DisplayTextKind.Body))
+        assertEquals("Apple (AAPL) rises", DisplayCopyFormatter.formatForDisplayUncached("Apple ( AAPL ) rises", DisplayTextKind.Body))
+    }
+
+    @Test
+    fun eastAsianPunctuationSpacingUnchanged() {
+        assertEquals("苹果-发布会", DisplayCopyFormatter.formatForDisplayUncached("苹果 - 发布会", DisplayTextKind.Title))
+        assertEquals("你好“世界”很好", DisplayCopyFormatter.formatForDisplayUncached("你好 “世界” 很好", DisplayTextKind.Body))
+        assertEquals("苹果（发布）会", DisplayCopyFormatter.formatForDisplayUncached("苹果 (发布) 会", DisplayTextKind.Body))
+        assertEquals("你好，世界", DisplayCopyFormatter.formatForDisplayUncached("你好 , 世界", DisplayTextKind.Body))
     }
 
     @Test

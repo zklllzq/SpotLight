@@ -196,7 +196,7 @@ class EvidenceChainStepsTest {
     fun rfc822AndRelativeMixSortNewestFirst() {
         val rfc = "Thu, 26 Nov 2026 18:38:49 +0800"
         val rfcMs = evidenceTimeMillis(rfc, noon)
-        assertTrue(rfcMs != null && rfcMs!! > 0L)
+        assertTrue(rfcMs != null && rfcMs > 0L)
         val nodes = evidenceChainNodes(
             evidence = emptyList(),
             timeline = listOf(

@@ -14,6 +14,10 @@ import com.xmankevin.lightspot.data.insight.store.ArticleInsight
 import com.xmankevin.lightspot.util.video.VideoPlatformLauncher
 import com.xmankevin.lightspot.data.model.ArticleMediaGalleryItem
 import com.xmankevin.lightspot.ui.article.ArticleBlockList
+import com.xmankevin.lightspot.data.article.ArticleLeadingTitlePolicy
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import com.xmankevin.lightspot.BuildConfig
 import com.xmankevin.lightspot.data.article.ArticleFullscreenGalleryAnchorKeys
 import com.xmankevin.lightspot.data.article.ArticleFullscreenGalleryAnchorRegistry
 import com.xmankevin.lightspot.data.article.ArticleFullscreenGalleryCoordinator
@@ -72,6 +76,9 @@ internal fun ArticleScreenAnimatedBody(
     navBarBottom: Dp,
     topBarHeightDp: Dp,
     displayedTitleForBody: String,
+    /** 展示译文时的原文标题与原文块（交给正文去重按位置定位标题）；展示原文时为 null。 */
+    sourceTitleForBody: String?,
+    sourceBlocksForBody: List<ArticleBlock>?,
     wafUnlockInProgress: Boolean,
     wafRemainingSeconds: MutableIntState,
     podcastEntry: PodcastEntry?,
@@ -237,8 +244,34 @@ internal fun ArticleScreenAnimatedBody(
                                             }
                                             targetKey.startsWith("blocks_") -> {
                                                 val nonNullBlocks = blocks ?: return@AnimatedContent
+                                                val bodyBlocks = remember(
+                                                    displayedTitleForBody, nonNullBlocks, sourceTitleForBody, sourceBlocksForBody,
+                                                ) {
+                                                    ArticleLeadingTitlePolicy.dropDuplicateLeadingHeadings(
+                                                        displayedTitleForBody, nonNullBlocks, sourceTitleForBody, sourceBlocksForBody,
+                                                    )
+                                                }
+                                                if (BuildConfig.DEBUG && sourceTitleForBody != null && sourceBlocksForBody != null) {
+                                                    val skipReason = remember(
+                                                        displayedTitleForBody, nonNullBlocks, sourceTitleForBody, sourceBlocksForBody,
+                                                    ) {
+                                                        ArticleLeadingTitlePolicy.translatedTitleAlignmentSkipReason(
+                                                            displayedTitleForBody, nonNullBlocks, sourceTitleForBody, sourceBlocksForBody,
+                                                        )
+                                                    }
+                                                    LaunchedEffect(article.link, skipReason) {
+                                                        if (skipReason != null &&
+                                                            ArticleLeadingTitlePolicy.claimTranslatedTitleAlignmentLog(article.link, skipReason)
+                                                        ) {
+                                                            Log.i(
+                                                                ARTICLE_DEBUG_TAG,
+                                                                "translatedTitleAlignSkip reason=$skipReason link=${article.link}",
+                                                            )
+                                                        }
+                                                    }
+                                                }
                                                 ArticleBlockList(
-                                                    blocks = nonNullBlocks,
+                                                    blocks = bodyBlocks,
                                                     listState = nativeListState,
                                                     modifier = Modifier
                                                         .fillMaxSize()

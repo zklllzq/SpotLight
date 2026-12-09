@@ -246,6 +246,20 @@ class TranslationPostProcessorTest {
     }
 
     @Test
+    fun unifyMixedBrand_keepsChineseNamesOfOtherSourcePeople() {
+        val source =
+            "Tim Teter was questioned for hours, while Nvidia boss Jensen Huang also faced lawmakers. " +
+                "Teter said Megaspeed was among the first customers. Huang said he knew little about Megaspeed."
+        val dest =
+            "蒂姆·特特接受了数小时质询，英伟达老板黄仁勋也面对了议员。" +
+                "特特在证词中表示 Megaspeed 是首批客户之一。黄仁勋在证词中表示他对 Megaspeed 了解甚少。"
+        val out = TranslationPostProcessor.polishAgainstSource(source, dest)
+        assertTrue(out.contains("特特在证词中"))
+        assertTrue(out.contains("黄仁勋在证词中"))
+        assertTrue(out.contains("Megaspeed 是首批客户"))
+    }
+
+    @Test
     fun nthTimeYears_andUnsourcedSuffix_andProgramming_notTiedToOneOutlet() {
         val source =
             "For the third time in five years, Roku has raised its prices. " +

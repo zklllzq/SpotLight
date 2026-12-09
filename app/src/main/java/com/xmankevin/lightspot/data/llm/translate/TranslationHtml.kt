@@ -76,7 +76,8 @@ fun wrapAssembledTranslatedHtml(assembledBody: String): String =
 
 /**
  * 展示已缓存译文。已有多段 `<p>` 时 **不得** 压成纯文本再按原文块数/句号重切
- * （会把截断译文切成「一句一段」，并丢掉已有结构）。仅回填原文链接。
+ * （会把截断译文切成「一句一段」，并丢掉已有结构）；只在模型已给出的段界上按原文块重新分组
+ * （[TranslatedSegmentAlignmentPolicy]），再回填原文链接。
  */
 fun reflowTranslatedBodyForDisplay(
     cachedPlainOrHtml: String,
@@ -95,7 +96,8 @@ fun reflowTranslatedBodyForDisplay(
             } else {
                 stylePrefix + """<div class="ls-translated-html">${ps.joinToString("") { it.outerHtml() }}</div>"""
             }
-            return HtmlLinkParser.applySourceBlockLinksToTranslatedHtml(html, sourceBlocksHtmlForAlignment)
+            val aligned = TranslatedSegmentAlignmentPolicy.alignToSourceSegments(html, sourceBlocksHtmlForAlignment)
+            return HtmlLinkParser.applySourceBlockLinksToTranslatedHtml(aligned, sourceBlocksHtmlForAlignment)
         }
     }
     val visible = visibleTranslatedPlainForReflow(cachedPlainOrHtml)

@@ -1,5 +1,4 @@
 package com.xmankevin.lightspot.ui.article
-import com.xmankevin.lightspot.data.article.ArticleLeadingTitlePolicy
 import com.xmankevin.lightspot.ui.unified.icon.AppIconStore as Icons
 
 import androidx.compose.animation.AnimatedVisibility
@@ -213,9 +212,6 @@ fun ArticleBlockList(
     allowMediaDecode: Boolean = true,
 ) {
     val context = LocalContext.current
-    val blocks = remember(displayTitle, blocks) {
-        ArticleLeadingTitlePolicy.dropDuplicateLeadingHeadings(displayTitle, blocks)
-    }
     val embedWebViewPool = remember { ArticleEmbedWebViewPool(context) }
     DisposableEffect(currentArticle?.link) {
         onDispose { embedWebViewPool.destroyAll() }

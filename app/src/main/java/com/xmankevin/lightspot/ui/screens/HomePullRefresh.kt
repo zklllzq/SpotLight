@@ -17,6 +17,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -37,8 +38,12 @@ import com.xmankevin.lightspot.ui.unified.chrome.LocalUnifiedInteractiveChromeHo
 import com.xmankevin.lightspot.ui.unified.chrome.topBarButtonFrostedScrimAlpha
 import com.xmankevin.lightspot.ui.unified.glass.LocalTopBarButtonFrostedScrim
 import com.xmankevin.lightspot.ui.unified.unifiedDestructiveActionColor
+import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /** 稿子里的阻尼：拉得越远越沉，上限趋近 [rubberPx]。 */
 internal fun dampHomePull(rawPx: Float, rubberPx: Float): Float {
@@ -99,7 +104,24 @@ internal fun homePullShouldAdoptPulledPosition(
     pulling: Boolean,
     rawPx: Float,
     atTop: Boolean,
-): Boolean = capsulePinned && holding && !pulling && rawPx <= 0f && atTop
+    closing: Boolean,
+): Boolean = capsulePinned && holding && !pulling && rawPx <= 0f && atTop && !closing
+
+/**
+ * 按住期间列表没停在已下拉的位置：停开被打断（新一轮刷新掐掉收起回弹等）。
+ * 不补停开，胶囊就一半压在顶栏后面，列表也没让出位置。钉住的胶囊不位移。
+ */
+internal fun homePullShouldResumePark(
+    holding: Boolean,
+    capsulePinned: Boolean,
+    pulling: Boolean,
+    rawPx: Float,
+    closing: Boolean,
+    parking: Boolean,
+    contentOffsetPx: Float,
+    restPx: Float,
+): Boolean = holding && !capsulePinned && !pulling && rawPx <= 0f && !closing && !parking &&
+    abs(contentOffsetPx - restPx) > 0.5f
 
 private val HomePullThreshold = 56.dp
 private val HomePullRubber = 150.dp
@@ -159,6 +181,13 @@ internal fun homePullReboundShouldSkip(
     if (pullOffsetPx <= 1f) return false
     if (firstVisibleItemIndex > 0) return true
     return firstVisibleItemScrollOffset >= pullOffsetPx
+}
+
+/** 停开与收起的协程句柄、停开序号：新一轮刷新掐掉收起、新停开顶掉旧停开时用。不驱动绘制，不是快照状态。 */
+private class HomePullMotionStore {
+    var park: Job? = null
+    var parkToken = 0
+    var close: Job? = null
 }
 
 @Stable
@@ -251,6 +280,12 @@ internal fun rememberHomePullRefresh(
     }
     var rawPx by remember { mutableFloatStateOf(0f) }
     var closing by remember { mutableStateOf(false) }
+    var parking by remember { mutableStateOf(false) }
+    // 停开、收起播完或被打断都 +1，判定重跑一遍，按住却没停到位、该收却没收的都能接着收敛。
+    var motionSettled by remember { mutableIntStateOf(0) }
+    // 停开与收起挂在页面作用域上：分流、冷却等旗标变化重启判定时，不连带掐掉正在播的位移和淡出。
+    val motionScope = rememberCoroutineScope()
+    val motionJobs = remember { HomePullMotionStore() }
     val atListTop by remember(listState) {
         derivedStateOf {
             listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset <= 0
@@ -322,6 +357,7 @@ internal fun rememberHomePullRefresh(
             }
             state.scripted = false
             closing = false
+            motionSettled++
         }
     }
     suspend fun delayPreview(ms: Long): Boolean {
@@ -374,17 +410,47 @@ internal fun rememberHomePullRefresh(
             closeHeld(HomePullCloseKind.TriageDone)
         }
     }
-    suspend fun parkAtRest(from: Float) {
+    suspend fun parkAtRest(from: Float, token: Int) {
         state.scripted = true
+        parking = true
         try {
             release.snapTo(from)
             release.animateTo(restPx, PullRefreshReboundSpec) { state.contentOffsetPx = value }
             state.contentOffsetPx = restPx
         } finally {
-            state.scripted = false
+            // 被新一次停开顶掉的旧协程收尾晚于新协程开播，不能替它清旗标。
+            if (token == motionJobs.parkToken) {
+                parking = false
+                // 收起在停开途中接手时，脚本位移归收起。
+                if (!closing) state.scripted = false
+            }
             state.pulling = false
+            motionSettled++
         }
     }
+    fun launchPark(from: Float): Job {
+        motionJobs.park?.cancel()
+        val token = ++motionJobs.parkToken
+        return motionScope.launch(start = CoroutineStart.UNDISPATCHED) { parkAtRest(from, token) }
+            .also { motionJobs.park = it }
+    }
+    // 停开还在播时不掐：成功停留期间它播完，收起再从停好的位置回弹。
+    fun launchClose(kind: HomePullCloseKind, skipHold: Boolean = false) {
+        if (closing) return
+        motionJobs.close = motionScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            closeHeld(kind, skipHold)
+        }
+    }
+    fun shouldResumePark(): Boolean = homePullShouldResumePark(
+        holding = state.holding,
+        capsulePinned = state.capsulePinned,
+        pulling = state.pulling,
+        rawPx = rawPx,
+        closing = closing,
+        parking = parking,
+        contentOffsetPx = state.contentOffsetPx,
+        restPx = restPx,
+    )
     LaunchedEffect(fakeAutoToken) {
         if (fakeAutoToken == 0 || !latestEnabled) return@LaunchedEffect
         // 真刷新占着胶囊时不抢。演练被下一次 pulse 取消后 previewing 会留真，必须接过来重演，不能直接 return。
@@ -407,7 +473,7 @@ internal fun rememberHomePullRefresh(
                 HomePullAutoHold.ParkNow -> {
                     state.capsulePinned = false
                     state.holding = true
-                    parkAtRest(state.contentOffsetPx)
+                    launchPark(state.contentOffsetPx).join()
                 }
                 HomePullAutoHold.ShowWithoutShift -> {
                     state.capsulePinned = true
@@ -431,7 +497,7 @@ internal fun rememberHomePullRefresh(
             }
         }
     }
-    LaunchedEffect(atListTop, state.capsulePinned, state.holding) {
+    LaunchedEffect(atListTop, state.capsulePinned, state.holding, closing) {
         if (
             !homePullShouldAdoptPulledPosition(
                 capsulePinned = state.capsulePinned,
@@ -439,6 +505,7 @@ internal fun rememberHomePullRefresh(
                 pulling = state.pulling,
                 rawPx = rawPx,
                 atTop = atListTop,
+                closing = closing,
             )
         ) {
             return@LaunchedEffect
@@ -450,12 +517,17 @@ internal fun rememberHomePullRefresh(
     LaunchedEffect(triageCancelled) {
         if (!triageCancelled || state.previewing) return@LaunchedEffect
         if (state.holding && !state.pulling && !closing) {
-            closeHeld(HomePullCloseKind.TriageCancelled)
+            launchClose(HomePullCloseKind.TriageCancelled)
         }
         latestTriageCancelConsumed()
     }
-    LaunchedEffect(refreshing, blocked, failed, triageFollowPending, triageFollow, triageRunning, triageTip, triageFailed, triageCancelled, successHoldDone) {
+    LaunchedEffect(refreshing, blocked, failed, triageFollowPending, triageFollow, triageRunning, triageTip, triageFailed, triageCancelled, successHoldDone, motionSettled) {
         if (refreshing) {
+            if (closing) {
+                // 新一轮刷新接手：收起让位，保留按住；收起结束后判定重跑，按住却没停到位的补停开。
+                motionJobs.close?.cancel()
+                return@LaunchedEffect
+            }
             sawTriageRunning = false
             successHoldToken = 0
             successHoldDone = false
@@ -476,14 +548,14 @@ internal fun rememberHomePullRefresh(
                 HomePullAutoHold.ParkNow -> {
                     state.capsulePinned = false
                     state.holding = true
-                    parkAtRest(state.contentOffsetPx)
+                    launchPark(state.contentOffsetPx)
                 }
                 HomePullAutoHold.ShowWithoutShift -> {
                     state.capsulePinned = true
                     state.manualRefresh = false
                     state.holding = true
                 }
-                HomePullAutoHold.None -> Unit
+                HomePullAutoHold.None -> if (shouldResumePark()) launchPark(state.contentOffsetPx)
             }
             return@LaunchedEffect
         }
@@ -497,6 +569,7 @@ internal fun rememberHomePullRefresh(
             state.contentOffsetPx = 0f
             state.pastThreshold = false
         }
+        if (shouldResumePark()) launchPark(state.contentOffsetPx)
         val blockedNow = latestBlocked
         val cancelledNow = latestCancelled
         val failedNow = latestFailed
@@ -510,7 +583,7 @@ internal fun rememberHomePullRefresh(
         }
         val kind = homePullCloseKind(cancelledNow, blockedNow, failedNow)
         if (kind != HomePullCloseKind.Success) {
-            closeHeld(kind)
+            launchClose(kind)
             if (cancelledNow) latestCancelConsumed()
             if (blockedNow) latestBlockedConsumed()
             if (failedNow) latestFailedConsumed()
@@ -527,7 +600,7 @@ internal fun rememberHomePullRefresh(
             if (idleClose == HomePullCloseKind.TriageDone) {
                 state.triageLabel = com.xmankevin.lightspot.data.insight.triage.InboxTriageRefreshTipPolicy.SUCCEEDED
             }
-            closeHeld(idleClose)
+            launchClose(idleClose)
             return@LaunchedEffect
         }
         if (!successHoldDone) {
@@ -538,14 +611,14 @@ internal fun rememberHomePullRefresh(
             return@LaunchedEffect
         }
         if (!latestTriageFollow && !sawTriageRunning && tip == null && !latestTriageFailed) {
-            closeHeld(HomePullCloseKind.Success, skipHold = true)
+            launchClose(HomePullCloseKind.Success, skipHold = true)
             return@LaunchedEffect
         }
         state.succeeded = false
         state.awaitingTriage = true
         if (latestTriageFailed) {
             state.triageLabel = com.xmankevin.lightspot.data.insight.triage.InboxTriageRefreshTipPolicy.FAILED
-            closeHeld(HomePullCloseKind.TriageFailed)
+            launchClose(HomePullCloseKind.TriageFailed)
             sawTriageRunning = false
             latestTriageFailureConsumed()
             return@LaunchedEffect
@@ -555,7 +628,7 @@ internal fun rememberHomePullRefresh(
         }
         if (sawTriageRunning && !latestTriageRunning) {
             state.triageLabel = com.xmankevin.lightspot.data.insight.triage.InboxTriageRefreshTipPolicy.SUCCEEDED
-            closeHeld(HomePullCloseKind.TriageDone)
+            launchClose(HomePullCloseKind.TriageDone)
             sawTriageRunning = false
             return@LaunchedEffect
         }
@@ -618,8 +691,9 @@ internal fun rememberHomePullRefresh(
                     state.pullsReleased++
                     latestRefresh()
                 }
-                parkAtRest(shown)
+                val park = launchPark(shown)
                 if (latestDryRun) {
+                    park.join()
                     val until = SystemClock.uptimeMillis() + HomePullHoldMs
                     while (SystemClock.uptimeMillis() < until && !state.cancelPreview) delay(32)
                     finishDryRun(state.cancelPreview, latestPullPreview)
