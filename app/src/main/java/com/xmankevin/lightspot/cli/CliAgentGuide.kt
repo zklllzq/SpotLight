@@ -408,6 +408,9 @@ object CliAgentGuide {
         if (id == "article.pdf.scrub") {
             add("须已开着 PDF 文章。--arg percent=0..100；滑块只在滚动时出现，没露出来会先在正文上短滑一下再拖。")
         }
+        if (id == "article.pdf.favorite.toggle") {
+            add("须已开着已收藏的 PDF，且收藏摘要是读过 PDF 正文生成的；摘要还没生成或只读过 RSS 速览时没有浮卡，打令算缺内容。上滑正文浮卡会自己收起。")
+        }
         if (id.startsWith("list.scroll.")) {
             add("到达后甩一页。dir=up 不是回顶。速度 --speed slow|fast，方向 --arg dir=up|down。")
         }

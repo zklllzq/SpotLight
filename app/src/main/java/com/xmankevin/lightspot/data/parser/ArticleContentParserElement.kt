@@ -153,8 +153,7 @@ internal fun ArticleContentParser.parseElement(
             "video", "amp-video" -> parseVideoElement(el)?.let(out::add)
 
             "audio" -> {
-                val src = resolveMediaUrl(el)
-                    .ifBlank { resolveMediaUrl(el.select("source").firstOrNull()) }
+                val src = resolvePlayableSource(el)
                 if (src.isNotBlank()) {
                     val title = el.attr("title").takeIf { it.isNotBlank() }
                     out.add(ArticleBlock.AudioBlock(url = src, title = title))

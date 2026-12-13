@@ -1,5 +1,16 @@
 package com.xmankevin.lightspot.ui.unified
 import com.xmankevin.lightspot.ui.unified.icon.AppIconStore as Icons
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -10,7 +21,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -24,8 +34,60 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.xmankevin.lightspot.ui.unified.display.displayCopyForUi
+import com.xmankevin.lightspot.ui.adaptive.LocalPaneActive
+import com.xmankevin.lightspot.ui.theme.contentAreaBackground
 import com.xmankevin.lightspot.util.display.DisplayTextKind
+
+enum class UnifiedEmptyIllustration { Loading, Empty, Failed }
+
+internal data class UnifiedEmptyPage(val illustration: UnifiedEmptyIllustration, val text: String)
+
+/** 阅读面、原译文和空页的切换共用一条淡化曲线，内容尺寸保持不变。 */
+internal val UnifiedReadingFadeSpec = tween<Float>(UnifiedContentFadeDurationMs, easing = FastOutSlowInEasing)
+
+internal fun readingContentTransition(): ContentTransform =
+    ContentTransform(fadeIn(UnifiedReadingFadeSpec), fadeOut(UnifiedReadingFadeSpec), sizeTransform = null)
+
+/**
+ * 不淡化、直接换成新内容。与 [readingContentTransition] 一样不带尺寸过渡：
+ * 旧内容可能是零尺寸的等待帧，默认尺寸过渡会把新内容从左上角裁剪着展开。
+ */
+internal fun readingContentSwap(): ContentTransform =
+    ContentTransform(EnterTransition.None, ExitTransition.None, sizeTransform = null)
+
+/**
+ * 透明终态露出下方已挂载的内容，不重建或隐藏阅读器。出场时使用原文案；
+ * 同一插画更新进度文字不重启动画。底色铺满 [modifier] 给定的区域（含顶栏、底栏下方），
+ * 插画在扣除 [contentPadding] 后的区域里居中。
+ */
+@Composable
+internal fun UnifiedEmptyStateOverlay(
+    page: UnifiedEmptyPage?,
+    modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(),
+) {
+    AnimatedContent(
+        targetState = page,
+        modifier = modifier,
+        contentKey = { it?.illustration },
+        transitionSpec = { readingContentTransition() },
+        label = "emptyPage",
+    ) { shown ->
+        if (shown != null) {
+            Box(Modifier.fillMaxSize().background(contentAreaBackground()), contentAlignment = Alignment.Center) {
+                UnifiedEmptyState(
+                    text = shown.text,
+                    illustration = shown.illustration,
+                    modifier = Modifier.fillMaxSize().padding(contentPadding),
+                )
+            }
+        } else {
+            // 保持过渡容器的测量尺寸，否则空目标会把淡出中的旧层裁到零。
+            Spacer(Modifier.fillMaxSize())
+        }
+    }
+}
+
 /**
  * 统一空状态：插图 + 提示文案组合，用于列表/任务为空等场景。
  * 插图和文字可按需配置；默认使用 [Icons.Default.PendingActions] 与 [MaterialTheme] 文案样式。
@@ -54,7 +116,8 @@ fun UnifiedEmptyState(
     iconTextSpacing: Dp = 16.dp,
     textStyle: TextStyle? = null,
     textColor: Color? = null,
-    animateTextChangeAsTypewriter: Boolean = false
+    animateTextChangeAsTypewriter: Boolean = false,
+    illustration: UnifiedEmptyIllustration? = null,
 ) {
     val tint = iconTint ?: MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
     val style = textStyle ?: MaterialTheme.typography.bodyLarge
@@ -64,12 +127,18 @@ fun UnifiedEmptyState(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            modifier = Modifier.size(iconSize),
-            tint = tint
-        )
+        if (illustration != null) {
+            Box(Modifier.weight(1f, fill = false)) {
+                FluxDocumentLamp(illustration, animate = LocalPaneActive.current)
+            }
+        } else {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                modifier = Modifier.size(iconSize),
+                tint = tint
+            )
+        }
         Spacer(Modifier.height(iconTextSpacing))
         if (animateTextChangeAsTypewriter) {
             val visibleChars = remember { Animatable(0f) }
@@ -106,14 +175,16 @@ fun UnifiedEmptyState(
                 n > text.length -> previousText!!.take(n)
                 else -> text.take(n)
             }
-            Text(
-                text = displayCopyForUi(displayText, DisplayTextKind.Description),
+            DisplayText(
+                text = displayText,
+                kind = DisplayTextKind.Description,
                 style = style,
                 color = color
             )
         } else {
-            Text(
-                text = displayCopyForUi(text, DisplayTextKind.Description),
+            DisplayText(
+                text = text,
+                kind = DisplayTextKind.Description,
                 style = style,
                 color = color
             )

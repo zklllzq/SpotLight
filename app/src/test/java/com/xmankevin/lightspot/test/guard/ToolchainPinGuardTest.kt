@@ -95,7 +95,15 @@ class ToolchainPinGuardTest {
     @Test
         fun upgradeAndReadme_followOpenSourceLayout() {
             val upgrade = locate("UPGRADE.md").readCode()
-            assertTrue(upgrade.contains("**当前版本**：`1.5.0.15`（versionCode `15015`）"))
+            assertTrue(upgrade.contains("**当前版本**：`1.5.0.16`（versionCode `15016`）"))
+            val current16 = upgrade.substringAfter("## 1.5.0.16").substringBefore("## 1.5.0.15")
+            assertTrue("1.5.0.16 须写摘要卡等待前序任务", current16.contains("等待前序任务") && current16.contains("收尾补全"))
+            assertTrue("1.5.0.16 须写证据链网址日期", current16.contains("证据链") && current16.contains("时间戳"))
+            assertTrue("1.5.0.16 须写媒体地址过滤", current16.contains("外部打开") && current16.contains("文章自身"))
+            assertTrue("1.5.0.16 须写统一空页面", current16.contains("空页面") && current16.contains("正文缓存"))
+            assertTrue("1.5.0.16 须写 PDF 收藏卡", current16.contains("悬浮收藏卡") && current16.contains("采样"))
+            assertTrue("1.5.0.16 须写 PDF 翻译原位排版", current16.contains("PDF 可以翻译") && current16.contains("续页"))
+            assertTrue("1.5.0.16 须写覆盖安装不搬数据", current16.contains("15015→15016") && current16.contains("PDF 正文"))
             val current15 = upgrade.substringAfter("## 1.5.0.15").substringBefore("## 1.5.0.14")
             assertTrue("1.5.0.15 须写英文词间空格", current15.contains("引号") && current15.contains("空格"))
             assertTrue("1.5.0.15 须写正文标题去重", current15.contains("页面大标题") && current15.contains("重复"))
@@ -134,7 +142,7 @@ class ToolchainPinGuardTest {
             assertFalse("禁止一句「优化动画」", upgrade.contains("优化动画"))
             assertFalse(upgrade.contains("sk-"))
             val readme = locate("README.md").readCode()
-            assertTrue(readme.contains("当前版本：1.5.0.15"))
+            assertTrue(readme.contains("当前版本：1.5.0.16"))
             assertTrue(readme.contains("聚光灯"))
             assertTrue("README 须说明私人字段没有内置默认", readme.contains("没有内置默认"))
             assertTrue(readme.contains("UPGRADE.md"))
@@ -265,10 +273,10 @@ class ToolchainPinGuardTest {
         }
 
     @Test
-        fun currentPackage_pins15015() {
+        fun currentPackage_pins15016() {
             val app = locate("app/build.gradle.kts").readCode()
-            assertTrue(app.contains("versionCode = 15015"))
-            assertTrue(app.contains("""versionName = "1.5.0.15""""))
+            assertTrue(app.contains("versionCode = 15016"))
+            assertTrue(app.contains("""versionName = "1.5.0.16""""))
             assertFalse(app.contains("versionCode = 14914"))
             assertTrue(app.contains("JavaVersion.VERSION_25"))
             assertTrue(app.contains("ndkVersion = ndkVer") || app.contains("30.0.16248370"))

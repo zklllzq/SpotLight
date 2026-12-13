@@ -30,39 +30,70 @@ internal object TranslationBodyHealth {
         TOO_SHORT,
         SYMBOL_DENSITY,
         LINE_REPEAT,
+        SINGLE_CHAR,
         CHAR_REPEAT,
+        ENGLISH_CONTINUATION,
         PROMPT_LEAK,
     }
 
+    /** 单段不套整篇 60 字下限。无对齐证据时仍严格拒绝孤字和长英文续写。 */
+    fun paragraphMetric(source: String, dest: String): UnhealthyMetric? {
+        val text = dest.trim()
+        if (TranslationPostProcessor.containsPromptLeakOrTranslatorMeta(text)) return UnhealthyMetric.PROMPT_LEAK
+        if (TranslationChunkQuality.isCharRepeatGarbage(text)) {
+            if (text.length > 1) return UnhealthyMetric.CHAR_REPEAT
+            if (source.trim() != text) return UnhealthyMetric.SINGLE_CHAR
+        }
+        if (TranslationChunkQuality.hasRunawayEnglishContinuation(text, source)) {
+            return UnhealthyMetric.ENGLISH_CONTINUATION
+        }
+        return null
+    }
+
+    /** 云端生成与写缓存前必须检查同一份可见文本，不能用标签、属性或错位的段落作证据。 */
+    fun evaluateCloudBody(
+        source: String,
+        dest: String,
+        html: Boolean,
+        linked: Boolean,
+    ): UnhealthyMetric? = evaluateUnhealthyMetric(
+        sanitizedPlainBody = cloudVisibleText(dest, html),
+        relaxLineRepeatForLinkPlaceholderArticle = linked,
+        sourcePlainBody = cloudVisibleText(source, html),
+    )
+
     /**
      * 若不满足健康度，返回首个命中的指标；否则返回 null。
-     * 含链接/ZWSP/PH 占位符时跳过 [UnhealthyMetric.LINE_REPEAT]，避免合法占位译文被误判。
-     *
-     * @param relaxLineRepeatForLinkPlaceholderArticle 为 true 时表示原文走「HTML 链接触发的占位符翻译」管道：
-     * 即使模型未在译文中保留 [LINK:]，多段结构相似也常见，不再用行重复率拦截（仍保留最短长度与符号密度）。
+     * 无原文时保留旧链接占位兼容规则。云端有对齐原文，仅当链接段原本就重复时才认可相同译文。
      */
     fun evaluateUnhealthyMetric(
         sanitizedPlainBody: String,
         relaxLineRepeatForLinkPlaceholderArticle: Boolean = false,
+        sourcePlainBody: String = "",
     ): UnhealthyMetric? {
         val normalized = sanitizedPlainBody.trim()
         if (normalized.length < MIN_EFFECTIVE_CHARS) return UnhealthyMetric.TOO_SHORT
-        if (TranslationPostProcessor.containsPromptLeakOrTranslatorMeta(normalized)) {
-            return UnhealthyMetric.PROMPT_LEAK
-        }
-        if (TranslationChunkQuality.bodyContainsUnusableParagraph(normalized)) {
-            return UnhealthyMetric.CHAR_REPEAT
+        if (TranslationPostProcessor.containsPromptLeakOrTranslatorMeta(normalized)) return UnhealthyMetric.PROMPT_LEAK
+        val lines = normalized.lines().map { it.trim() }.filter { it.isNotBlank() }
+        val sourceLines = sourcePlainBody.lines().map { it.trim() }.filter { it.isNotBlank() }
+        val aligned = sourceLines.size == lines.size
+        lines.forEachIndexed { index, line ->
+            val source = if (aligned) sourceLines[index] else ""
+            paragraphMetric(source, line)?.let { return it }
         }
         val symbolCount = normalized.count { !it.isLetterOrDigit() && !it.isWhitespace() }
         val symbolDensity = symbolCount.toFloat() / max(1, normalized.length)
         if (symbolDensity > MAX_SYMBOL_DENSITY) return UnhealthyMetric.SYMBOL_DENSITY
-        val lines = normalized.lines().map { it.trim() }.filter { it.isNotBlank() }
         // 仅 1 行时 repeatRatio 恒为 1.0（与内容质量无关）；云端翻译 HTML 常整段一行，误判为 LINE_REPEAT 会导致反复重试与任务失败。
         if (lines.size >= 2) {
-            val topLineCount = lines.groupingBy { it }.eachCount().values.maxOrNull() ?: 0
-            val repeatRatio = topLineCount.toFloat() / lines.size.toFloat()
-            val skipLineRepeat = containsStructuredTranslationPlaceholders(normalized) ||
-                relaxLineRepeatForLinkPlaceholderArticle
+            val top = lines.groupingBy { it }.eachCount().maxBy { it.value }
+            val repeatRatio = top.value.toFloat() / lines.size.toFloat()
+            val skipLineRepeat = if (sourcePlainBody.isBlank()) {
+                containsStructuredTranslationPlaceholders(normalized) || relaxLineRepeatForLinkPlaceholderArticle
+            } else {
+                aligned && relaxLineRepeatForLinkPlaceholderArticle &&
+                    lines.indices.filter { lines[it] == top.key }.map { sourceLines[it] }.distinct().size == 1
+            }
             if (repeatRatio > MAX_REPEAT_RATIO && !skipLineRepeat) {
                 return UnhealthyMetric.LINE_REPEAT
             }

@@ -5,10 +5,13 @@ import android.util.Log
 import com.xmankevin.lightspot.data.article.ArticleFileBody
 import com.xmankevin.lightspot.data.article.ArticleFileKind
 import com.xmankevin.lightspot.data.article.ArticleSessionStateWriter
+import com.xmankevin.lightspot.util.coroutines.runCatchingCancellable
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private const val TAG = "ArticleContentEngine"
 
@@ -24,6 +27,9 @@ internal fun launchArticleFileBody(
     session: ArticleSessionStateWriter,
     articleUrl: String,
     kind: ArticleFileKind,
+    pdfRepository: PdfArticleRepository,
+    activeTranslation: (String) -> Job? = { null },
+    preferOriginal: suspend () -> Boolean = { true },
 ): Job? {
     val initial = when (kind) {
         ArticleFileKind.PDF -> ArticleFileBody.PdfLoading()
@@ -35,15 +41,34 @@ internal fun launchArticleFileBody(
         return null
     }
     return scope.launch {
-        val cached = ArticlePdfDocumentStore.isCached(appContext, articleUrl, ioDispatcher)
-        writeFileBody(session, articleUrl, ArticleFileBody.PdfLoading(cached))
-        val uri = ArticlePdfDocumentStore.ensureContentUri(appContext, articleUrl, ioDispatcher)
+        val uri = ArticlePdfDocumentStore.ensureContentUri(appContext, articleUrl, ioDispatcher) { cached ->
+            ensureActive()
+            writeFileBody(session, articleUrl, ArticleFileBody.PdfLoading(cached))
+        }
         Log.i(TAG, "fileBody pdf ${if (uri == null) "failed" else "ready"} link=$articleUrl")
-        writeFileBody(
-            session,
-            articleUrl,
-            if (uri == null) ArticleFileBody.PdfFailed else ArticleFileBody.PdfReady(uri.toString()),
-        )
+        if (uri == null) {
+            writeFileBody(session, articleUrl, ArticleFileBody.PdfFailed)
+            return@launch
+        }
+        // 同篇重开时立即显示原件并接回取消入口。任务可能在下载/打开期间已完成，
+        // 此时再从已发布译本恢复，不能因回调早于 PdfReady 而丢结果。
+        val task = activeTranslation(articleUrl)
+        if (task != null) {
+            writeFileBody(session, articleUrl, ArticleFileBody.PdfReady(uri.toString(), translating = true))
+            task.join()
+            val current = session.value.article
+            if (current.selectedArticle?.link != articleUrl ||
+                (current.fileBody as? ArticleFileBody.PdfReady)?.translating != true ||
+                activeTranslation(articleUrl) != null
+            ) return@launch
+        }
+        val body = withContext(ioDispatcher) {
+            val translation = pdfRepository.cachedTranslation(articleUrl)
+            val original = translation == null || runCatchingCancellable { preferOriginal() }
+                .onFailure { Log.w(TAG, "pdf preference read failed", it) }.getOrDefault(true)
+            ArticleFileBody.PdfReady(uri.toString(), translation, !original)
+        }
+        writeFileBody(session, articleUrl, body)
     }
 }
 

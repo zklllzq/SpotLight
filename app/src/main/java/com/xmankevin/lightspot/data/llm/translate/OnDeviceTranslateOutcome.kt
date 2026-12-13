@@ -15,6 +15,8 @@ data class OnDeviceTranslateOutcome(
      * （依赖草稿在场判断会在全文成功清草稿后失效，故由出参自带）。
      */
     val isHtml: Boolean = false,
+    /** 产出方已对整篇原文做过 [TranslationBodyHealth.evaluateCloudBody]；finalize 不再重复体检。 */
+    val bodyHealthChecked: Boolean = false,
 ) {
     fun toPair(): Pair<String, String> = title to body
 }

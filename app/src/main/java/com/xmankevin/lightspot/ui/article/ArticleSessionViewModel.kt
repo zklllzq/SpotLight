@@ -4,6 +4,7 @@ import com.xmankevin.lightspot.data.llm.aisearch.SemanticSearchHelper
 import com.xmankevin.lightspot.data.insight.store.ReadLaterEntry
 import com.xmankevin.lightspot.data.insight.store.QuestionBoxEntry
 import com.xmankevin.lightspot.data.prefs.ArticleBlockCacheEntry
+import com.xmankevin.lightspot.data.prefs.FavoriteAutoSummaryEntry
 import com.xmankevin.lightspot.data.model.ArticleBlock
 import com.xmankevin.lightspot.data.insight.store.ArticleInsight
 import com.xmankevin.lightspot.data.article.ArticleDisplayCopySidecarStore
@@ -11,12 +12,12 @@ import com.xmankevin.lightspot.data.article.ArticleContentEngine
 import com.xmankevin.lightspot.data.article.ArticleWafUnlockCoordinator
 import com.xmankevin.lightspot.data.article.ArticleWafUnlockPolicy
 import com.xmankevin.lightspot.data.article.ArticleBlockCachePolicy
+import com.xmankevin.lightspot.data.article.ArticleBodyReadabilityPolicy
+import com.xmankevin.lightspot.data.article.readableCachedBody
+import com.xmankevin.lightspot.data.article.resolveDisplayBlocksForUi
 import com.xmankevin.lightspot.data.article.ArticleReloadUiMessages
 import com.xmankevin.lightspot.data.article.SummaryOnlyArticlePolicy
 import com.xmankevin.lightspot.data.article.routeUserOpenFullTextAttempt
-import com.xmankevin.lightspot.data.model.ArticleBlockJson
-import com.xmankevin.lightspot.data.parser.ArticleContentNormalizer
-import com.xmankevin.lightspot.util.display.DisplayCopyGateway
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -41,6 +42,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.shareIn
@@ -57,7 +59,6 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.xmankevin.lightspot.data.llm.translate.ArticleBlocksTranslationSource
-import com.xmankevin.lightspot.util.display.resolveArticleBlocksForUi
 import com.xmankevin.lightspot.data.article.ArticleSessionStateWriter
 
 /**
@@ -91,6 +92,9 @@ class ArticleSessionViewModel(
         .map { it.translation }
         .distinctUntilChanged()
         .stateIn(viewModelScope, SharingStarted.Eagerly, TranslationState())
+    private val _pdfFavoriteSummary = MutableStateFlow<FavoriteAutoSummaryEntry?>(null)
+    /** PDF 收藏浮卡的内容：只有从文件生成、且这篇仍在收藏里的摘要；否则为 null。 */
+    val pdfFavoriteSummary: StateFlow<FavoriteAutoSummaryEntry?> = _pdfFavoriteSummary.asStateFlow()
     private lateinit var deps: HomeViewModelDependencies
     private lateinit var state: MutableStateFlow<HomeUiState>
     private lateinit var exceptionHandler: CoroutineExceptionHandler
@@ -126,6 +130,18 @@ class ArticleSessionViewModel(
         restoreOpenArticleIfNeeded()
         hydratePaneArticlesIfNeeded()
         observeWafUnlockForOpenArticle()
+        observePdfFavoriteSummary()
+    }
+
+    private fun observePdfFavoriteSummary() {
+        viewModelScope.launch(exceptionHandler) {
+            combine(
+                mutableSession.map { it.article.selectedArticle?.link to it.article.currentArticleAutoSummary },
+                state.map { it.feed.favoriteLinks },
+            ) { (link, entry), favorites -> entry?.takeIf { it.fromPdf && link != null && link in favorites } }
+                .distinctUntilChanged()
+                .collect { _pdfFavoriteSummary.value = it }
+        }
     }
 
     private fun observeWafUnlockForOpenArticle() {
@@ -165,13 +181,27 @@ class ArticleSessionViewModel(
         link: String,
         observed: ArticleWafUnlockCoordinator.LinkState?,
     ) {
+        if (mutableSession.value.article.selectedArticle?.link != link) return
+        // 浏览器完成不等于可显示：读回正文、格式化与撤掉进行中标志必须一次发布。
+        when (observed?.phase) {
+            ArticleWafUnlockCoordinator.Phase.Succeeded -> {
+                applyWafUnlockSucceeded(link)
+                return
+            }
+            ArticleWafUnlockCoordinator.Phase.Failed -> {
+                applyWafUnlockFailed(link, clientRender = observed.reason == ArticleWafUnlockCoordinator.Reason.ClientRender)
+                return
+            }
+            else -> Unit
+        }
         val inProgress = observed?.inProgress == true
         mutableSession.update { session ->
+            if (session.article.selectedArticle?.link != link) return@update session
             session.copy(
                 article = session.article.copy(
                     wafUnlockInProgress = inProgress,
                     wafUnlockDeadlineUptimeMs = observed?.deadlineUptimeMs,
-                    // 提示条淡出期间仍读这个值：结束后保留最后一次进行中的原因，文案不翻转。
+                    // 结束后保留最后一次进行中的原因，空页淡出时文案不翻转。
                     wafUnlockClientRender = if (inProgress) {
                         observed.reason == ArticleWafUnlockCoordinator.Reason.ClientRender
                     } else {
@@ -180,54 +210,42 @@ class ArticleSessionViewModel(
                 ),
             )
         }
-        when (observed?.phase) {
-            ArticleWafUnlockCoordinator.Phase.Succeeded -> applyWafUnlockSucceeded(link)
-            ArticleWafUnlockCoordinator.Phase.Failed ->
-                applyWafUnlockFailed(link, clientRender = observed.reason == ArticleWafUnlockCoordinator.Reason.ClientRender)
-            else -> Unit
-        }
     }
 
     private suspend fun applyWafUnlockSucceeded(link: String) {
-        val loaded = withContext(Dispatchers.IO) {
-            val entry = feedRepo.getArticleBlockCache(link)
-            if (entry == null || !ArticleBlockCachePolicy.isReadable(entry.blockVersion, entry.blockJson)) {
-                null
-            } else {
-                val parsed = ArticleBlockJson.fromJson(entry.blockJson)
-                val raw = ArticleContentNormalizer.resolveBlockMediaUrls(parsed, link)
-                if (raw.isEmpty()) {
-                    null
-                } else {
-                    val display = DisplayCopyGateway.resolveArticleBlocksForUi(
-                        rawBlocks = raw,
-                        sidecarEntry = feedRepo.getArticleDisplayCopySidecarEntry(link),
-                        persistSidecar = { json, fp ->
-                            feedRepo.saveArticleDisplayCopyBlockJson(link, json, fp)
-                        },
-                    ) ?: raw
-                    display to entry.isFullTextVersion
-                }
-            }
-        }
-        if (loaded != null) {
-            val (blocks, isFullText) = loaded
-            if (isFullText) SummaryOnlyArticlePolicy.markFullTextResolved(link)
-            mutableSession.update { session ->
-                if (session.article.selectedArticle?.link != link) session
-                else session.copy(
-                    article = session.article.copy(
-                        preloadedBlocks = blocks,
-                        preloadedBlocksIsFullText = isFullText || session.article.preloadedBlocksIsFullText,
-                        preloadedBlocksSettled = true,
-                        wafUnlockInProgress = false,
-                        wafUnlockDeadlineUptimeMs = null,
+        val title = mutableSession.value.article.selectedArticle?.takeIf { it.link == link }?.title ?: return
+        val loaded = com.xmankevin.lightspot.util.coroutines.runCatchingCancellable {
+            readBrowserBody(link, title)
+        }.onFailure { android.util.Log.w("ArticleWafUnlock", "read browser body failed", it) }.getOrNull()
+        if (loaded != null) SummaryOnlyArticlePolicy.markFullTextResolved(link)
+        mutableSession.update { session ->
+            if (session.article.selectedArticle?.link != link) return@update session
+            session.copy(article = session.article.copy(
+                preloadedBlocks = loaded ?: session.article.preloadedBlocks,
+                preloadedBlocksIsFullText = loaded != null || session.article.preloadedBlocksIsFullText,
+                bodyLoadFailed = loaded == null && !ArticleWafUnlockCoordinator.presentingPage.value &&
+                    ArticleWafUnlockPolicy.shouldEscalateToBrowserChannel(
+                        session.article.preloadedBlocks.orEmpty(),
+                        session.article.selectedArticle.title,
                     ),
-                )
-            }
+                wafUnlockInProgress = false,
+                wafUnlockDeadlineUptimeMs = null,
+            ))
         }
         ArticleWafUnlockCoordinator.acknowledge(link)
     }
+
+    private suspend fun readBrowserBody(link: String, title: String): List<ArticleBlock>? =
+        withContext(Dispatchers.IO) {
+            val entry = feedRepo.getArticleBlockCache(link)
+            // 浏览器任务成功不代表缓存已换成正文，旧 RSS 预览不能当本轮渲染结果。
+            val raw = entry?.takeIf { it.isFullTextVersion }
+                ?.let { readableCachedBody(link, title, it.blockVersion, it.blockJson, fullText = true) }
+                ?.first
+                ?: return@withContext null
+            val display = resolveDisplayBlocksForUi(feedRepo, link, raw) ?: raw
+            display.takeIf { ArticleBodyReadabilityPolicy.hasContent(it, title) }
+        }
 
     private fun applyWafUnlockFailed(link: String, clientRender: Boolean) {
         val sessionNow = mutableSession.value
@@ -245,9 +263,12 @@ class ArticleSessionViewModel(
             state.update { it.copy(toastMessage = toast) }
         }
         mutableSession.update { session ->
+            if (session.article.selectedArticle?.link != link) return@update session
             session.copy(
                 article = session.article.copy(
+                    bodyLoadFailed = !bodyAlreadyUsable,
                     wafUnlockInProgress = false,
+                    wafUnlockClientRender = clientRender,
                     wafUnlockDeadlineUptimeMs = null,
                 ),
             )
@@ -325,7 +346,7 @@ class ArticleSessionViewModel(
         val attempt = deps.process.articleContentEngine.mergeAndPersistFullTextIfBetter(
             link, title, currentBlocks,
         )
-        routeUserOpenFullTextAttempt(link, title, attempt, visibleBlocks = { currentBlocks }) { kind ->
+        routeUserOpenFullTextAttempt(link, title, attempt, sessionWriter, visibleBlocks = { currentBlocks }) { kind ->
             articleHelper.openArticleFileBody(link, kind)
         }
         return attempt
@@ -524,12 +545,6 @@ class ArticleSessionViewModel(
         }
     }
 
-    fun commitStagedArticleOpenForHeavyMount(link: String) {
-        articleHelper.commitStagedArticleOpenForHeavyMount(link) { block ->
-            viewModelScope.launch(Dispatchers.Default + exceptionHandler) { block() }
-        }
-    }
-
     fun setCachedArticleHtml(link: String, html: String) = articleHelper.setCachedArticleHtml(link, html)
 
     fun toggleTitleShowOriginalInList(link: String) {
@@ -542,6 +557,22 @@ class ArticleSessionViewModel(
         articleHelper.reloadCurrentArticle(
             launchIO = { block -> viewModelScope.launch(Dispatchers.IO + exceptionHandler) { block() } },
         )
+    }
+
+    fun translatePdf(article: FeedItem) {
+        translationHelper.pdf.action(deps.process.appScope, article.link, article.title)
+    }
+
+    fun onPdfTranslationOpenFailed(link: String, uri: String) {
+        if (mutableSession.value.article.selectedArticle?.link != link) return
+        mutableSession.update { session ->
+            val pdf = session.article.fileBody as? com.xmankevin.lightspot.data.article.ArticleFileBody.PdfReady
+            if (session.article.selectedArticle?.link != link || pdf?.translation?.uri != uri) return@update session
+            session.copy(article = session.article.copy(fileBody = pdf.copy(
+                translation = null, showTranslation = false, translationFailed = true,
+            )))
+        }
+        state.update { it.copy(toastMessage = com.xmankevin.lightspot.data.llm.translate.PdfTranslationOpenError) }
     }
 
     fun translateArticle(

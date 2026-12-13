@@ -1,5 +1,10 @@
 package com.xmankevin.lightspot.ui.unified
 
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,28 +25,35 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import com.xmankevin.lightspot.util.display.DisplayTextKind
+import kotlin.math.PI
+import kotlin.math.cos
 
-/** 灯柱插画加一行说明，与横屏右栏空页面同一套灯。文案由调用方给。 */
+/** 只在可见的加载页启动动画。帧进度在绘制阶段读取，不重组阅读面或文案。 */
 @Composable
-fun FluxLampEmptyState(
-    text: String,
-    modifier: Modifier = Modifier,
-    kind: FluxLampKind = FluxLampKind.Home,
-) {
-    Column(
-        modifier = modifier,
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        FluxColumnLamp(kind = kind, modifier = Modifier.size(160.dp))
-        DisplayText(
-            text = text,
-            kind = DisplayTextKind.Description,
-            modifier = Modifier.padding(top = 12.dp),
+internal fun FluxDocumentLamp(illustration: UnifiedEmptyIllustration, animate: Boolean) {
+    val dark = androidx.compose.foundation.isSystemInDarkTheme()
+    val phase = if (animate && illustration == UnifiedEmptyIllustration.Loading) {
+        rememberInfiniteTransition(label = "documentLamp").animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(tween(4 * UnifiedContentFadeDurationMs, easing = LinearEasing)),
+            label = "readingLine",
         )
+    } else null
+    Canvas(Modifier.size(160.dp)) {
+        // 以同一画布坐标画灯和纸张，小屏和不同像素密度下横线都留在纸内。
+        val scale = size.minDimension / 360f
+        if (scale <= 0f) return@Canvas
+        withTransform({
+            translate((size.width - size.minDimension) / 2f, (size.height - size.minDimension) / 2f)
+            scale(scale, scale, Offset.Zero)
+        }) {
+            drawColumnLamp(FluxLampKind.Home, dark, 360f, 360f, phase?.value, illustration)
+        }
     }
 }
 
@@ -61,8 +73,6 @@ fun FluxColumnLamp(
 ) {
     val dark = androidx.compose.foundation.isSystemInDarkTheme()
     // 亮色页是浅底，不能再用暗色那套白灯，否则灯和横条都会消失。
-    val beam = if (dark) Color(0xFFD6E4FF) else Color(0xFF2663EF)
-    val ink = if (dark) Color(0xFFD6E4FF) else Color(0xFF1E4BB5)
     val title: String
     val subtitle: String
     when (kind) {
@@ -95,42 +105,7 @@ fun FluxColumnLamp(
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Canvas(Modifier.size(width = 280.dp, height = 300.dp)) {
-                val cx = size.width / 2f
-                drawLine(
-                    color = beam.copy(alpha = 0.7f),
-                    start = Offset(cx, 0f),
-                    end = Offset(cx, size.height * 0.28f),
-                    strokeWidth = 2f,
-                )
-                val shadeTop = size.height * 0.22f
-                val shadeBottom = size.height * 0.36f
-                val shade = Path().apply {
-                    moveTo(cx - 18f, shadeTop)
-                    lineTo(cx + 18f, shadeTop)
-                    lineTo(cx + 28f, shadeBottom)
-                    lineTo(cx - 28f, shadeBottom)
-                    close()
-                }
-                drawPath(shade, beam.copy(alpha = 0.92f))
-                val coneTop = shadeBottom
-                val cone = Path().apply {
-                    moveTo(cx - 24f, coneTop)
-                    lineTo(cx + 24f, coneTop)
-                    lineTo(cx + size.width * 0.42f, size.height * 0.92f)
-                    lineTo(cx - size.width * 0.42f, size.height * 0.92f)
-                    close()
-                }
-                drawPath(
-                    cone,
-                    Brush.verticalGradient(
-                        0f to beam.copy(alpha = if (dark) 0.40f else 0.22f),
-                        0.6f to beam.copy(alpha = if (dark) 0.10f else 0.08f),
-                        1f to Color.Transparent,
-                        startY = coneTop,
-                        endY = size.height,
-                    ),
-                )
-                drawLampBars(kind, cx, size.width, size.height, ink)
+                drawColumnLamp(kind, dark, size.width, size.height)
             }
             DisplayText(
                 text = title,
@@ -152,22 +127,56 @@ fun FluxColumnLamp(
 private val LampWarm = Color(0xFFFF9A16)
 
 /** 光锥里的图形。线重对齐品牌页，不画图标。 */
-private fun DrawScope.drawLampBars(
+private fun DrawScope.drawColumnLamp(
     kind: FluxLampKind,
-    cx: Float,
+    dark: Boolean,
     canvasWidth: Float,
     canvasHeight: Float,
-    ink: Color,
+    phase: Float? = null,
+    illustration: UnifiedEmptyIllustration? = null,
 ) {
+    val beam = if (dark) Color(0xFFD6E4FF) else Color(0xFF2663EF)
+    val ink = if (dark) Color(0xFFD6E4FF) else Color(0xFF1E4BB5)
+    val cx = canvasWidth / 2f
+    drawLine(beam.copy(alpha = 0.7f), Offset(cx, 0f), Offset(cx, canvasHeight * 0.28f), 2f)
+    val shadeTop = canvasHeight * 0.22f
+    val coneTop = canvasHeight * 0.36f
+    drawPath(Path().apply {
+        moveTo(cx - 18f, shadeTop)
+        lineTo(cx + 18f, shadeTop)
+        lineTo(cx + 28f, coneTop)
+        lineTo(cx - 28f, coneTop)
+        close()
+    }, beam.copy(alpha = 0.92f))
+    val cone = Path().apply {
+        moveTo(cx - 24f, coneTop)
+        lineTo(cx + 24f, coneTop)
+        lineTo(cx + canvasWidth * 0.42f, canvasHeight * 0.92f)
+        lineTo(cx - canvasWidth * 0.42f, canvasHeight * 0.92f)
+        close()
+    }
+    drawPath(
+        cone,
+        Brush.verticalGradient(
+            0f to beam.copy(alpha = if (dark) 0.40f else 0.22f),
+            0.6f to beam.copy(alpha = if (dark) 0.10f else 0.08f),
+            1f to Color.Transparent,
+            startY = coneTop,
+            endY = canvasHeight,
+        ),
+        alpha = phase?.let { 0.82f - 0.18f * cos(2 * PI * it).toFloat() } ?: 1f,
+    )
     when (kind) {
-        FluxLampKind.Home -> drawReading(cx, canvasWidth, canvasHeight, ink)
+        FluxLampKind.Home -> drawReading(cx, canvasWidth, canvasHeight, ink, phase, illustration)
         FluxLampKind.Podcast -> drawVoice(cx, canvasWidth, canvasHeight, ink)
         FluxLampKind.Shelf -> drawPages(cx, canvasWidth, canvasHeight, ink)
     }
 }
 
 /** 一页纸。外形是页面，里面才是被照亮的那一行。 */
-private fun DrawScope.drawReading(cx: Float, width: Float, height: Float, ink: Color) {
+private fun DrawScope.drawReading(
+    cx: Float, width: Float, height: Float, ink: Color, phase: Float?, illustration: UnifiedEmptyIllustration?,
+) {
     val pageW = width * 0.42f
     val pageH = height * 0.34f
     val left = cx - pageW / 2f
@@ -180,15 +189,26 @@ private fun DrawScope.drawReading(cx: Float, width: Float, height: Float, ink: C
         CornerRadius(14f),
         style = Stroke(width = 2.4f),
     )
+    if (illustration == UnifiedEmptyIllustration.Failed) {
+        drawLine(LampWarm, Offset(cx, top + pageH * 0.26f), Offset(cx, top + pageH * 0.56f), 7f, StrokeCap.Round)
+        drawCircle(LampWarm, 4f, Offset(cx, top + pageH * 0.72f))
+        return
+    }
+    if (illustration == UnifiedEmptyIllustration.Empty) return
     val inset = 16f
     val inner = pageW - inset * 2f
     val lines = floatArrayOf(0.62f, 1f, 0.92f, 0.78f)
     lines.forEachIndexed { index, fraction ->
-        val lit = index == 0
+        val lit = if (phase == null) {
+            if (index == 0) 1f else 0f
+        } else {
+            val distance = kotlin.math.abs(phase * lines.size - index)
+            1f - minOf(distance, lines.size - distance).coerceIn(0f, 1f)
+        }
         drawRoundRect(
-            color = if (lit) LampWarm else ink.copy(alpha = 0.55f),
+            color = androidx.compose.ui.graphics.lerp(ink.copy(alpha = 0.55f), LampWarm, lit),
             topLeft = Offset(left + inset, top + 22f + index * 16f),
-            size = Size(inner * fraction, if (lit) 6f else 4f),
+            size = Size(inner * fraction, 4f + lit * 2f),
             cornerRadius = CornerRadius(3f),
         )
     }

@@ -189,8 +189,9 @@ internal fun ImageBlockView(
         }
     }
     var remoteSvgDecodeFailed by remember(block.url) { mutableStateOf(false) }
-    var imageFailed by remember(block.url) {
-        mutableStateOf(ArticleImageDecodeFailureCache.isFailed(block.url))
+    val imageFailures = LocalArticleImageFailures.current
+    var imageFailed by remember(block.url, imageFailures) {
+        mutableStateOf(imageFailures?.isFailed(block.url) == true)
     }
     // 整篇是一个选区项，块级图不会被 Lazy 卸掉。视口外不挂解码和 HDR 表面。
     val bandOrientation = LocalConfiguration.current.orientation

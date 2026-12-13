@@ -28,30 +28,45 @@ class SummaryCoordinatorGuardTest {
         assertTrue(models.hasCode("val weeklySummaryWaiting: Boolean"))
         assertTrue(models.hasCode("val favoriteSummaryWaiting: Boolean"))
         val selection = readMain("data/llm/summary/SummarySourceSelectionTask.kt")
-        assertTrue(selection.hasCode("waitingBehindOtherTasks"))
+        assertTrue(KotlinAst.functionTail(selection, "begin").hasCode("inferenceTaskCoordinator.taskEnqueued("))
         val lease = KotlinAst.functionTail(selection, "runMultiSummaryForegroundTask")
         assertTrue("waiting 须在排到租约后才清", lease.hasCode("runWithLease"))
-        assertTrue(lease.hasCode("onTurnAcquired()"))
         val coordinator = readMain("data/llm/summary/SummaryCoordinator.kt")
-        assertTrue(
-            KotlinAst.functionTail(coordinator, "beginSelectionTask")
-                .hasCode("it.withWaiting(kind, begin.waitingBehindOtherTasks)"),
-        )
-        for (kind in listOf("DAILY", "WEEKLY", "FAVORITE")) {
-            assertTrue(coordinator.hasCode("beginSelectionTask(MultiSummaryKind.$kind, useOnDevice)"))
-            assertTrue(
-                "排到租约才清 waiting",
-                coordinator.hasCode(
-                    "runMultiSummaryForegroundTask(selectionTaskId, { emitSummary { it.withWaiting(MultiSummaryKind.$kind, false) } })",
-                ),
-            )
+        val begin = KotlinAst.functionTail(coordinator, "beginSelectionTask")
+        assertTrue(begin.hasCode("syncQueue(inferenceTaskCoordinator.queueState.value, inferenceTaskCoordinator::isForegroundLeaseBlocked)"))
+        val init = readMain("ui/screens/HomeViewModelInitFeed.kt")
+        assertTrue(init.hasCode("foregroundLeaseInputs.collect { summaryHelper.syncTaskQueue() }"))
+        assertTrue(KotlinAst.functionTail(coordinator, "syncTaskQueue").hasCode("syncQueue(inferenceTaskCoordinator.queueState.value, inferenceTaskCoordinator::isForegroundLeaseBlocked)"))
+        val auto = KotlinAst.functionTail(coordinator, "checkAndGenerateYesterdaySummary")
+        assertTrue(auto.hasCode("beginSelectionTask(MultiSummaryKind.DAILY, useOnDevice)"))
+        assertTrue(auto.hasCode("generateAndPublish(MultiSummaryKind.DAILY, taskId, useOnDevice, yesterdayYmd"))
+        assertTrue(auto.hasCode("apiKey = apiKey.ifBlank { null }, taskIdOverride = taskId"))
+        val select = KotlinAst.functionTail(coordinator, "runSelection")
+        assertTrue(select.hasCode("beginSelectionTask(kind, useOnDevice)"))
+        assertTrue(select.hasCode("runMultiSummaryForegroundTask(selectionTaskId)"))
+        val publish = KotlinAst.functionTail(coordinator, "generateAndPublish")
+        assertTrue(publish.hasCode("onDeviceTaskQueue.run(ModelSlot.SUMMARY, kind.taskType, taskIdOverride = taskId)"))
+        assertTrue(publish.hasCode("it.awaitResult(kind, taskId)"))
+        assertTrue(publish.hasCode("val text = completeText(content.text, followUp)"))
+        assertTrue("补结尾任务须登记到卡片", publish.hasCode("it.trackFollowUp(kind, taskId, id)"))
+        assertTrue(coordinator.hasCode("onDeviceTaskQueue.run(ModelSlot.SUMMARY, \"总结补全\", taskIdOverride = followUp())"))
+        assertTrue(publish.hasCode("it.finishTask(kind, taskId, result = result, topic = topic)"))
+        for ((method, kind) in mapOf(
+            "generateSummary" to "DAILY",
+            "generateWeeklySummary" to "WEEKLY",
+            "generateFavoriteSummary" to "FAVORITE",
+        )) {
+            val body = KotlinAst.functionTail(coordinator, method)
+            assertTrue(body.hasCode("runSelection(MultiSummaryKind.$kind, useOnDevice)"))
+            assertTrue(body.hasCode("generateAndPublish(MultiSummaryKind.$kind, selectionTaskId, useOnDevice"))
+            assertTrue(body.hasCode("taskIdOverride = selectionTaskId"))
         }
         for (field in listOf("summaryWaiting", "weeklySummaryWaiting", "favoriteSummaryWaiting")) {
             assertFalse("入队前不得预置 waiting=true", coordinator.hasCode("$field = true"))
             assertTrue("不在生成就清 waiting", models.hasCode("$field = $field &&"))
         }
         assertTrue("所有状态写入都经等待位归一", KotlinAst.functionTail(coordinator, "emitSummary").hasCode("clearWaitingWhenIdle()"))
-        assertTrue(KotlinAst.functionTail(coordinator, "releaseLoadingForIdleTaskTypes").hasCode("clearWaitingWhenIdle()"))
+        assertTrue(KotlinAst.functionTail(models, "syncQueue").hasCode("clearWaitingWhenIdle()"))
         val card = readMain("ui/business/SummaryCard.kt")
         assertTrue(
             "转圈动画只在等待态挂载",
@@ -60,6 +75,7 @@ class SummaryCoordinatorGuardTest {
         )
         assertTrue(card.hasCode("Icons.Filled.HourglassTop"))
         assertTrue(card.hasText("等待前序任务"))
+        assertTrue(card.hasCode("latestGeneratedAt != previousGeneratedAt && latestSummaryText.isNotBlank()"))
         assertFalse("waiting 不得走 capsule Progress 环", card.hasCode("loading = isLoading && !justCompleted"))
     }
 

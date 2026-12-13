@@ -41,7 +41,7 @@ class ArticlePdfScrollGeometryTest {
     fun readingLineInsideThirdPage_reportsPage3() {
         // 第 3 页（下标 2）顶边比阅读线高半页
         val g = geometry(firstVisiblePage = 2, firstPageTopPx = TopInset - Stride / 2f)!!
-        assertEquals(2.5f, g.positionPages, 0.0001f)
+        assertEquals(ArticlePdfScrollAnchor(2, .5f), g.anchor)
         assertEquals(3, g.currentPage(10))
     }
 
@@ -68,8 +68,48 @@ class ArticlePdfScrollGeometryTest {
     fun scrollDelta_movesToTargetFraction() {
         val g = geometry(firstVisiblePage = 0, firstPageTopPx = TopInset.toFloat())!!
         val delta = g.scrollDeltaPx(0.5f)
-        assertEquals(0.5f * g.maxPositionPages * Stride, delta, 0.01f)
+        assertEquals(0.5f * (10 * Stride - (Viewport - TopInset - BottomInset)), delta, 0.01f)
         assertEquals(0f, g.scrollDeltaPx(0f), 0.0001f)
+    }
+
+    @Test
+    fun extendedPageUsesItsOwnHeightAndCumulativeDistanceNotNeighbourStride() {
+        // 累计顶边 0、810、2220、2930；总高 3130 点，间距不计入页内比例。
+        val index = ArticlePdfPageIndexStore(listOf(800, 1400, 700, 200))
+        fun sample(first: Int, above: Float, scale: Float = 2f) = requireNotNull(
+            articlePdfScrollGeometry(
+                first, TopInset - above * scale, null, Stride, 4,
+                TopInset + BottomInset + 1200, TopInset, BottomInset, index, scale, 10f,
+            ),
+        )
+        val mid = sample(1, 700f)
+        assertEquals(ArticlePdfScrollAnchor(1, .5f), mid.anchor)
+        assertEquals(2, mid.currentPage(4))
+        assertEquals(3020f / 5060f, mid.fraction, .00001f)
+        assertEquals(1770f, mid.deltaToAnchor(ArticlePdfScrollAnchor(2, .25f)), .01f)
+        assertEquals(-3020f, mid.scrollDeltaPx(0f), .01f)
+        assertEquals(2040f, mid.scrollDeltaPx(1f), .01f)
+        assertEquals(2, sample(1, 1409f).currentPage(4))
+        assertEquals(3, sample(1, 1410f).currentPage(4))
+        assertEquals(sample(1, 1410f).fraction, sample(2, 0f).fraction, .00001f)
+        val end = sample(2, 310f)
+        assertEquals(1f, end.fraction, .00001f)
+        assertEquals(4, end.currentPage(4))
+        assertEquals(2, end.anchor.page)
+        assertEquals(0f, end.deltaToAnchor(ArticlePdfScrollAnchor(3, 0f)), .001f)
+        val rotated = sample(0, 0f, 3f)
+        assertEquals(4530f, rotated.deltaToAnchor(mid.anchor), .01f)
+    }
+
+    @Test
+    fun singleTallPageIsScrollableWithoutAnyNeighbourOrPreviousStride() {
+        val g = requireNotNull(articlePdfScrollGeometry(
+            0, -100f, null, 0f, 1, 1200, 100, 100,
+            ArticlePdfPageIndexStore(listOf(1800)), 1f, 24f,
+        ))
+        assertEquals(.25f, g.fraction, .0001f)
+        assertEquals(600f, g.scrollDeltaPx(1f), .001f)
+        assertEquals(1, g.currentPage(1))
     }
 
     @Test

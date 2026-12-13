@@ -1,5 +1,6 @@
 package com.xmankevin.lightspot.data.insight.favorite
-import com.xmankevin.lightspot.data.article.ArticleSessionUiState
+import com.xmankevin.lightspot.data.article.ArticleSessionStateWriter
+import com.xmankevin.lightspot.data.article.pdf.PdfFavoriteContent
 import com.xmankevin.lightspot.data.llm.AiCapabilityRunners
 import com.xmankevin.lightspot.data.llm.InferenceTaskCoordinator
 import com.xmankevin.lightspot.data.llm.LlmTaskRouter
@@ -13,11 +14,9 @@ import com.xmankevin.lightspot.data.prefs.TopicClassificationDataStore
 import com.xmankevin.lightspot.data.source.FeedRepository
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.flow.MutableStateFlow
-import com.xmankevin.lightspot.data.article.ArticleSessionStateWriter
 
 /** 收藏一句话+标签流水线对首页的回调面；实现在 ui/screens，禁止 Coordinator 再订 HomeViewModel。 */
-interface FavoriteSummaryHost {
+internal interface FavoriteSummaryHost {
     val appScope: CoroutineScope
     val scope: CoroutineScope
     val exceptionHandler: CoroutineExceptionHandler
@@ -44,6 +43,10 @@ interface FavoriteSummaryHost {
     )
     fun favoriteLinks(): Set<String>
     fun feedItems(): List<FeedItem>
+    /** 只看链接和本地原件判断是否 PDF，不下载、不识别。 */
+    suspend fun isPdfFavorite(link: String): Boolean
+    /** 仅非 PDF 返回 null；文件读取和提取在 IO 上执行。[localOnly] 为真时不下载，未缓存按读不到返回。 */
+    suspend fun pdfFavoriteContent(link: String, localOnly: Boolean = false): PdfFavoriteContent?
     fun setAggregatedFavoriteTags(tags: List<String>)
     suspend fun refreshTopicTagSelectionCache()
     suspend fun runIncrementalTopicClassificationSuspending(tags: List<String>)

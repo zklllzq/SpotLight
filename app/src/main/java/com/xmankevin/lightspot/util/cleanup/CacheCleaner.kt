@@ -1,8 +1,10 @@
 package com.xmankevin.lightspot.util.cleanup
+
 import android.content.Context
 import android.util.Log
 import com.xmankevin.lightspot.core.startup.ColdStartFeedGate
 import com.xmankevin.lightspot.core.startup.ColdStartWorkPolicy
+import com.xmankevin.lightspot.data.article.pdf.ArticlePdfDocumentStore
 import com.xmankevin.lightspot.data.prefs.ReadLaterDataStore
 import com.xmankevin.lightspot.data.source.FeedCachePrunePolicy
 import kotlinx.coroutines.CancellationException
@@ -108,11 +110,24 @@ object CacheCleaner {
                     rt.articleDetailSnapshotRepository.prune(favoriteLinks, maxAgeDays = maxAgeDays)
                 }.onFailure { Log.w(TAG, "prune article_detail_snapshots failed", it) }
 
+                val currentFeedLinks = runCatching { rt.feedRepository.getCachedOnly().mapTo(HashSet()) { it.link } }
+                    .onFailure { Log.w(TAG, "read feed links for prune failed", it) }
+                    .getOrNull()
+
+                // filesDir/article_pdf：资讯移除时已按链接删过；这里清扫不在收藏、资讯列表、稍后读里的超龄孤儿（搜索等入口打开过的）
+                if (currentFeedLinks != null) {
+                    runCatching {
+                        val pdfKeep = favoriteLinks + currentFeedLinks + rt.readLaterDataStore.getAll().keys
+                        ArticlePdfDocumentStore.pruneUnreferenced(context, pdfKeep, cutoffMs)
+                    }.onFailure { Log.w(TAG, "prune article_pdf failed", it) }
+                }
+
                 // 裁剪 inbox_triage doneLinks：只保留与当前 feed 交集（B3，避免只增不减无界膨胀）
-                runCatching {
-                    val currentFeedLinks = rt.feedRepository.getCachedOnly().map { it.link }.toSet()
-                    rt.inboxTriageDataStore.pruneDoneLinks(currentFeedLinks)
-                }.onFailure { Log.w(TAG, "prune inbox_triage doneLinks failed", it) }
+                if (currentFeedLinks != null) {
+                    runCatching {
+                        rt.inboxTriageDataStore.pruneDoneLinks(currentFeedLinks)
+                    }.onFailure { Log.w(TAG, "prune inbox_triage doneLinks failed", it) }
+                }
 
                 // AI 速览：超过 maxAgeDays 的非收藏条目清理；收藏链接对应速览永久保留（与 [ArticleInsightDataStore.pruneOldEntries] 一致）
                 rt.articleInsightDataStore.pruneOldEntries(favoriteLinks, maxAgeDays)

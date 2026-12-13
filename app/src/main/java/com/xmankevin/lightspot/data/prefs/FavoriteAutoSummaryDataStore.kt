@@ -31,7 +31,9 @@ data class FavoriteAutoSummaryEntry(
     val oneLineSummary: String,
     val tags: List<String>,
     val generatedAt: Long,
-    val lastFailureType: String = FAV_AUTO_FAIL_NONE
+    val lastFailureType: String = FAV_AUTO_FAIL_NONE,
+    /** 旧缓存可能只用了 RSS 速览；只有实际读过 PDF 正文的摘要才能直接命中 PDF 收藏。 */
+    val fromPdf: Boolean = false,
 ) {
     /**
      * 收藏一句话+标签真正成功才算增强素材。

@@ -4,6 +4,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import com.xmankevin.lightspot.ui.unified.DisplayText
@@ -33,8 +35,8 @@ internal fun resolveArticleImageLoadPhase(
     else -> ArticleImageLoadPhase.FirstLoad
 }
 
-/** 同一地址解码失败后，重新进入正文不再无限转圈。 */
-internal object ArticleImageDecodeFailureCache {
+/** 只记本次阅读中已耗尽重试的地址。列表项回收后不重复请求，退出正文即释放。 */
+internal class ArticleImageFailureStore {
     private val failed = ConcurrentHashMap.newKeySet<String>()
 
     fun mark(url: String) {
@@ -42,7 +44,18 @@ internal object ArticleImageDecodeFailureCache {
     }
 
     fun isFailed(url: String): Boolean = failed.contains(url)
+
+    fun clear(url: String) {
+        failed.remove(url)
+    }
 }
+
+internal val LocalArticleImageFailures = staticCompositionLocalOf<ArticleImageFailureStore?> { null }
+
+/** 失败记录跟着正文组合和文章走：同一篇重组沿用，换篇或退出后再进入重新请求。 */
+@Composable
+internal fun rememberArticleImageFailures(articleLink: String?): ArticleImageFailureStore =
+    remember(articleLink) { ArticleImageFailureStore() }
 
 @Composable
 internal fun ArticleImageLoadFailedLabel() {

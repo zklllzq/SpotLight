@@ -394,6 +394,10 @@ object AppContainer {
     val topicCoordinator: com.xmankevin.lightspot.data.insight.topic.TopicCoordinator by lazy {
         com.xmankevin.lightspot.core.graph.assembleTopicCoordinator(this)
     }
+    /** PDF 原件识别与译本发布唯一实例：识别锁、发布锁和最近一次识别结果都挂在它上面。 */
+    val pdfArticleRepository: com.xmankevin.lightspot.data.article.pdf.PdfArticleRepository by lazy {
+        com.xmankevin.lightspot.core.graph.assemblePdfArticleRepository(this)
+    }
     /** 播控单写门面唯一实例；UI / VM 只经它读写播客与播放器。 */
     val podcastPlaybackCoordinator: com.xmankevin.lightspot.data.podcast.PodcastPlaybackCoordinator by lazy {
         com.xmankevin.lightspot.data.podcast.PodcastPlaybackCoordinator(

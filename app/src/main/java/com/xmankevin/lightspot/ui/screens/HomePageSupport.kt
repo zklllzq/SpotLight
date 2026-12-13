@@ -4,6 +4,7 @@ import android.content.Context
 import com.xmankevin.lightspot.core.startup.ColdStartInboxLayout
 import com.xmankevin.lightspot.core.ui.UiPerformanceCoordinator
 import com.xmankevin.lightspot.data.article.ArticleContentEngine
+import com.xmankevin.lightspot.data.article.pdf.PdfArticleRepository
 import com.xmankevin.lightspot.data.insight.store.ReadLaterEntry
 import com.xmankevin.lightspot.data.model.ArticleBlock
 import com.xmankevin.lightspot.data.model.FeedItem
@@ -24,7 +25,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 
-/** 首页收藏 / 稍后读 / 原文 / 播客，真实读写方法，不是商店袋。 */
+/** 首页收藏 / 稍后读 / 原文（含 PDF 原件与译本）/ 播客，真实读写方法，不是商店袋。 */
 class HomeLibrarySupport(
     val favoritesDataStore: FavoritesDataStore,
     val favoriteAutoSummaryDataStore: FavoriteAutoSummaryDataStore,
@@ -36,6 +37,7 @@ class HomeLibrarySupport(
     val readLinksDataStore: ReadLinksDataStore,
     val imageCacheDataStore: ImageCacheDataStore,
     val podcastDataStore: PodcastDataStore,
+    val pdfArticleRepository: PdfArticleRepository,
 ) {
     suspend fun addOrUpdateReadLaterEntry(entry: ReadLaterEntry) = readLaterDataStore.addOrUpdate(entry)
 }

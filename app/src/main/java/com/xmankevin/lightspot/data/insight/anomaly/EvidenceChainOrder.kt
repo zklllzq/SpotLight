@@ -170,15 +170,21 @@ internal fun evidenceChainNodes(
         val summary = point.summary.trim()
         if (summary.isEmpty() || evidenceRepeatsGroupTitle(summary, groupTitle)) return@forEach
         val host = point.sourceHost.trim()
-        val matched = evidence.firstOrNull { it.title.trim() == summary && it.url !in usedUrls }
-            ?: evidence.firstOrNull {
+        // 有网址时不能借用同站另一篇的本地身份或发布时间。
+        val matched = if (point.url.isNotBlank()) {
+            evidence.firstOrNull { it.url.trim() == point.url.trim() }
+        } else {
+            evidence.firstOrNull { it.title.trim() == summary && it.url !in usedUrls } ?: evidence.firstOrNull {
                 it.host.equals(host, ignoreCase = true) && it.url.isNotBlank() && it.url !in usedUrls
             }
+        }
         val url = point.url.trim().ifBlank { matched?.url?.trim().orEmpty() }
         if (url.isNotEmpty()) usedUrls.add(url)
         val cachedFromPoint = point.cachedArticleLink.isNotBlank()
+        val sourceDate = matched?.dateOrRelTime.orEmpty()
+        val date = if (sourceDate.isEvidenceTimestamp()) sourceDate else point.dateOrRelTime.ifBlank { sourceDate }
         nodes += draftNode(
-            whenLabel = mergeEvidenceDate(extractEvidenceUrlDate(url), point.dateOrRelTime).orEmpty(),
+            whenLabel = mergeEvidenceDate(extractEvidenceUrlDate(url), date).orEmpty(),
             title = summary,
             site = host.ifBlank { matched?.host?.trim().orEmpty() },
             link = url,
@@ -195,9 +201,7 @@ internal fun evidenceChainNodes(
         if (nodes.any { it.title == title }) return@forEach
         if (url.isNotEmpty()) usedUrls.add(url)
         nodes += draftNode(
-            whenLabel = source.cachedArticlePubDate.ifBlank {
-                extractEvidenceUrlDate(url).orEmpty()
-            },
+            whenLabel = mergeEvidenceDate(extractEvidenceUrlDate(url), source.dateOrRelTime).orEmpty(),
             title = title,
             site = source.host.trim(),
             link = url,

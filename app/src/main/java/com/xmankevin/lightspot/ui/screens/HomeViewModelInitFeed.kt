@@ -47,6 +47,7 @@ import com.xmankevin.lightspot.data.source.feedLinkSetsEqual
 import com.xmankevin.lightspot.data.source.isFeedUnchangedForRefresh
 import com.xmankevin.lightspot.data.source.shouldDeferFeedCacheReplaceDuringRefresh
 import com.xmankevin.lightspot.data.source.uiIsAheadOfFeedSnapshot
+import com.xmankevin.lightspot.data.article.ArticleFileBody
 import com.xmankevin.lightspot.data.article.ReadLinksUiUpdateGate
 import com.xmankevin.lightspot.data.article.loadItemBodyShowOriginalMap
 import com.xmankevin.lightspot.data.article.loadItemTitleShowOriginalMap
@@ -501,6 +502,11 @@ internal fun HomeViewModel.installHomeInitFeed() {
                         itemBodyShowOriginal = emptyMap(),
                         preloadedTranslatedBlocks = null,
                         translationHydratedFromDisk = false,
+                        // PDF 译本文件已删；正在翻译的保留，发布时写新译本。
+                        fileBody = (s.article.fileBody as? ArticleFileBody.PdfReady)
+                            ?.takeUnless { it.translating }
+                            ?.copy(translation = null, showTranslation = false, translationFailed = false)
+                            ?: s.article.fileBody,
                     ),
                     translation = s.translation.copy(
                         translatedTitle = "",
@@ -530,10 +536,10 @@ internal fun HomeViewModel.installHomeInitFeed() {
             deps.library.favoritesDataStore
         )
     }
-    // 推理任务列表页停止/取消任务后，队列中不再含该类型任务时，首页对应摘要卡应恢复为「生成」状态
+    // 摘要卡等待态跟租约判定的输入走：任务进出、后端或依赖阶段变化时重判，不跟随每次推理进度更新。
     viewModelScope.launch(exceptionHandler) {
-        deps.llm.inferenceTaskCoordinator.activeQueueTaskTypes.collect { runningOrQueuedTypes ->
-            summaryHelper.releaseLoadingForIdleTaskTypes(runningOrQueuedTypes)
+        deps.llm.inferenceTaskCoordinator.foregroundLeaseInputs.collect {
+            summaryHelper.syncTaskQueue()
         }
     }
     viewModelScope.launch(exceptionHandler) {

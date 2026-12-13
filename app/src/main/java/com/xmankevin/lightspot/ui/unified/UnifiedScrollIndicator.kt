@@ -21,6 +21,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -29,6 +32,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -37,16 +41,24 @@ import com.xmankevin.lightspot.ui.unified.glass.LocalTopBarButtonFrostedScrim
 import com.xmankevin.lightspot.ui.unified.observe.unifiedHitIf
 import kotlin.math.roundToInt
 
+internal fun scrollChromeTarget(luminance: Float, fallback: Color): Color = when {
+    !luminance.isFinite() -> fallback
+    luminance >= 0.5f -> Color.Black
+    else -> Color.White
+}
+
+/** 同一阅读面只持有一份过渡，页码与其它浮层直接用同一帧的前景色。 */
 @Composable
-private fun scrollThumbColor(backdropLuminance: Float?): Color {
-    val scheme = MaterialTheme.colorScheme.onSurface
-    if (backdropLuminance == null || backdropLuminance.isNaN()) return scheme
-    val target = if (backdropLuminance >= 0.5f) Color.Black else Color.White
+internal fun rememberScrollChromeColor(luminance: State<Float>): State<Color> {
+    val fallback = MaterialTheme.colorScheme.onSurface
+    val target by remember(luminance, fallback) {
+        derivedStateOf { scrollChromeTarget(luminance.value, fallback) }
+    }
     return androidx.compose.animation.animateColorAsState(
         targetValue = target,
         animationSpec = tween(280, easing = FastOutSlowInEasing),
         label = "pdfScrollChrome",
-    ).value
+    )
 }
 
 /** 滑块触控区宽；可见竖条贴其右侧。 */
@@ -82,7 +94,8 @@ fun BoxScope.UnifiedScrollIndicator(
     onDragEnd: () -> Unit,
     cliId: String? = null,
     trackCliId: String? = null,
-    backdropLuminance: Float? = null,
+    chromeColor: Color = MaterialTheme.colorScheme.onSurface,
+    onIndicatorWidthChanged: ((Int) -> Unit)? = null,
 ) {
     val density = LocalDensity.current
     val thumbHeightPx = with(density) { ScrollThumbHeight.roundToPx() }
@@ -92,7 +105,6 @@ fun BoxScope.UnifiedScrollIndicator(
     val latestOnDrag by rememberUpdatedState(onDrag)
     val latestOnDragEnd by rememberUpdatedState(onDragEnd)
     val interaction = remember { MutableInteractionSource() }
-    val chromeColor = scrollThumbColor(backdropLuminance)
 
     if (visible && trackCliId != null) {
         Box(
@@ -114,9 +126,14 @@ fun BoxScope.UnifiedScrollIndicator(
         exit = fadeOut(ScrollIndicatorFadeSpec),
         label = "UnifiedScrollIndicator",
     ) {
+        // 退场仍在绘制，等真正卸载才释放采样避让区。
+        DisposableEffect(onIndicatorWidthChanged) {
+            onDispose { onIndicatorWidthChanged?.invoke(0) }
+        }
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
+                .onSizeChanged { onIndicatorWidthChanged?.invoke(it.width) }
                 .unifiedHitIf(cliId)
                 .pointerInput(travelPx) {
                     var startFraction = 0f
@@ -149,7 +166,7 @@ fun BoxScope.UnifiedScrollIndicator(
                 UnifiedCapsuleButton(
                     onClick = {},
                     text = label,
-                    textColor = if (backdropLuminance != null) chromeColor else null,
+                    textColor = chromeColor,
                     clickHandledByParent = true,
                     interactionSource = interaction,
                     // 玻璃走和刷新胶囊同一条顶栏路径。浮动投影在白页上会透出一块重阴影，刷新胶囊的投影落在顶栏上，这里不画。

@@ -40,20 +40,31 @@ object TranslationChunkQuality {
         return dst < maxOf(4, (src * 0.18).toInt())
     }
 
-    /**
-     * 中文译文里又接上大段英文续写（原文没有的句子）。
-     * 专名残留（Peacock / NBCUniversal）不触发。
-     */
-    fun hasRunawayEnglishContinuation(dest: String): Boolean {
+    private val EnglishRun = Regex("""[A-Za-z][A-Za-z0-9'%,.\- ]{48,}[.!?]?\s*""")
+    private val EvidenceWord = Regex("""[\p{L}\p{N}]+""")
+
+    private fun englishEvidence(text: String): String =
+        EvidenceWord.findAll(text)
+            .joinToString(" ", prefix = " ", postfix = " ") { it.value.lowercase() }
+
+    /** 中文译文里又接上大段无原文依据的英文。无原文时仍用严格检查。 */
+    fun hasRunawayEnglishContinuation(dest: String, source: String = ""): Boolean {
         val cjk = dest.count { it.code in 0x4E00..0x9FFF }
         if (cjk < 12) return false
-        // 连续拉丁词句：至少约 8 个词 / 50 字母，排除单独专名
-        val runs = Regex("""[A-Za-z][A-Za-z0-9'%,.\- ]{48,}[.!?]?\s*""").findAll(dest)
-        return runs.any { m ->
+        // 仅同段连续原词序列可作为证据，且一次出现只能解释一次引用。
+        var evidence: String? = null
+        for (m in EnglishRun.findAll(dest)) {
             val t = m.value.trim()
             val words = t.split(Regex("\\s+")).filter { it.any { c -> c.isLetter() } }
-            words.size >= 8
+            if (words.size < 8) continue
+            if (source.isBlank()) return true
+            val available = evidence ?: englishEvidence(source)
+            val quoted = englishEvidence(t)
+            val start = available.indexOf(quoted)
+            if (start < 0) return true
+            evidence = available.replaceRange(start, start + quoted.length, " | ")
         }
+        return false
     }
 
     /**
@@ -75,7 +86,7 @@ object TranslationChunkQuality {
     fun countDestSentences(dest: String): Int {
         val plain = dest.replace(Regex("<[^>]+>"), " ").trim()
         if (plain.isEmpty()) return 0
-        val byStop = Regex("""[^。！？]+[。！？]""").findAll(plain).count()
+        val byStop = plain.indices.count { i -> i > 0 && plain[i] in "。！？" && plain[i - 1] !in "。！？" }
         val byPara = plain.split(Regex("""\n{2,}""")).count { it.isNotBlank() }
         return maxOf(byStop, byPara, 1)
     }

@@ -3,6 +3,7 @@ package com.xmankevin.lightspot.data.source
 import com.xmankevin.lightspot.core.concurrent.JoinableSingleFlight
 import com.xmankevin.lightspot.data.model.FeedItem
 import com.xmankevin.lightspot.data.article.ARTICLE_BLOCK_CACHE_VERSION
+import com.xmankevin.lightspot.data.article.ArticleContentEngine
 import com.xmankevin.lightspot.data.model.ArticleBlock
 import com.xmankevin.lightspot.data.parser.ArticleContentNormalizer
 import com.xmankevin.lightspot.data.parser.ArticleContentQualityGate
@@ -12,6 +13,7 @@ import com.xmankevin.lightspot.data.prefs.FeedCacheItemsPersistence
 import com.xmankevin.lightspot.data.prefs.FeedDescriptionHtmlPolicy
 import com.xmankevin.lightspot.util.time.parsePubDateForLabel
 import com.xmankevin.lightspot.data.prefs.FeedCacheDataStore
+import com.xmankevin.lightspot.data.article.pdf.ArticlePdfDocumentStore
 import com.xmankevin.lightspot.data.prefs.FavoritesDataStore
 import com.xmankevin.lightspot.data.prefs.RssConditionalGetStore
 import com.xmankevin.lightspot.data.prefs.RssSourceDataStore
@@ -181,6 +183,7 @@ class FeedRepository(
             runCatching { feedCache.deleteArticleBlockCaches(removedLinks) }
             runCatching { feedCache.deleteFeedDisplayCopySidecars(removedLinks) }
             runCatching { articleDetailSnapshotRepository.deleteForLinks(removedLinks) }
+            runCatching { ArticlePdfDocumentStore.deleteForLinks(rt.appContext, removedLinks) }
         }
         removedLinks
     }
@@ -262,11 +265,12 @@ class FeedRepository(
         toRemove
     }
 
-    /** 删除指定 link 的正文块与详情快照（稍后阅读超龄清理等场景）。 */
+    /** 删除指定 link 的正文块、详情快照与 PDF 原件 / 译本（稍后阅读超龄清理等场景）。 */
     suspend fun purgeArticleSideCaches(links: Set<String>) = withContext(Dispatchers.IO) {
         if (links.isEmpty()) return@withContext
         runCatching { feedCache.deleteArticleBlockCaches(links) }
         runCatching { articleDetailSnapshotRepository.deleteForLinks(links) }
+        runCatching { ArticlePdfDocumentStore.deleteForLinks(rt.appContext, links) }
     }
 
     /** 列表项被移除时删 Feed 卡展示副本（不走 [deleteArticleBlockCaches]）。 */
@@ -338,8 +342,8 @@ class FeedRepository(
         val feedItem: FeedItem,
         val blocks: List<ArticleBlock>,
         val isFullText: Boolean,
-        /** 网络全文被源站 WAF challenge 拦截，当前仅有 RSS 摘要。 */
-        val fullTextBlockedByWaf: Boolean = false,
+        /** 重新加载仍可能需要文件或网页渲染接手；不能把所有未取到全文的情况都当空正文。 */
+        val attempt: ArticleContentEngine.FullTextFetchAttempt? = null,
     )
 
     /**
@@ -356,21 +360,10 @@ class FeedRepository(
                 ignoreUiProtection = true,
             )
         }.onFailure { Log.w(TAG, "reloadArticleFromNetwork: force snapshot rebuild failed", it) }
-        ArticleReloadOutcome(
-            feedItem = refreshedItem,
-            blocks = loaded.blocks,
-            isFullText = loaded.isFullText,
-            fullTextBlockedByWaf = loaded.fullTextBlockedByWaf,
-        )
+        loaded
     }
 
-    private data class FreshBlocksLoad(
-        val blocks: List<ArticleBlock>,
-        val isFullText: Boolean,
-        val fullTextBlockedByWaf: Boolean = false,
-    )
-
-    private suspend fun loadFreshBlocksAfterCacheClear(item: FeedItem): FreshBlocksLoad {
+    private suspend fun loadFreshBlocksAfterCacheClear(item: FeedItem): ArticleReloadOutcome {
         var blocks = emptyList<ArticleBlock>()
         val html = item.descriptionHtml?.takeIf { it.isNotBlank() }
         if (html != null) {
@@ -404,16 +397,11 @@ class FeedRepository(
             currentBlocks = blocks,
         )
         val fullTextOutcome = fullTextAttempt.outcome
-        if (fullTextOutcome != null) {
-            return FreshBlocksLoad(
-                blocks = fullTextOutcome.blocks,
-                isFullText = fullTextOutcome.isFullTextVersion,
-            )
-        }
-        return FreshBlocksLoad(
-            blocks = blocks,
-            isFullText = false,
-            fullTextBlockedByWaf = fullTextAttempt.blockedByWaf,
+        return ArticleReloadOutcome(
+            feedItem = item,
+            blocks = fullTextOutcome?.blocks ?: blocks,
+            isFullText = fullTextOutcome?.isFullTextVersion == true,
+            attempt = fullTextAttempt,
         )
     }
 
@@ -854,9 +842,10 @@ class FeedRepository(
     data class TranslationCacheClearStats(
         val translationShardsRemoved: Int,
         val snapshotsStripped: Int,
+        val pdfEditionsRemoved: Int = 0,
     )
 
-    /** 清除全部文章译文本地缓存（设置页「清理数据」）。 */
+    /** 清除全部文章译文本地缓存（设置页「清理数据」），含 PDF 译本；PDF 原件保留。 */
     suspend fun clearAllTranslationCache(): TranslationCacheClearStats {
         val shardsRemoved = feedCache.replaceArticleTranslationsMap(emptyMap())
         clearTranslatedNormalizedTextCache()
@@ -864,13 +853,17 @@ class FeedRepository(
             articleDetailSnapshotRepository.clearTranslationFieldsInAllSnapshots()
         }.onFailure { Log.w(TAG, "clearAllTranslationCache: strip snapshot translation failed", it) }
             .getOrDefault(0)
+        val pdfEditionsRemoved = runCatching { ArticlePdfDocumentStore.deleteAllEditions(rt.appContext) }
+            .onFailure { Log.w(TAG, "clearAllTranslationCache: delete pdf editions failed", it) }
+            .getOrDefault(0)
         Log.i(
             "LightSpot/Translate",
-            "clearAllTranslationCache: shardsRemoved=$shardsRemoved snapshotsStripped=$snapshotsStripped",
+            "clearAllTranslationCache: shardsRemoved=$shardsRemoved snapshotsStripped=$snapshotsStripped pdfEditionsRemoved=$pdfEditionsRemoved",
         )
         return TranslationCacheClearStats(
             translationShardsRemoved = shardsRemoved,
             snapshotsStripped = snapshotsStripped,
+            pdfEditionsRemoved = pdfEditionsRemoved,
         )
     }
 

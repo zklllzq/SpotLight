@@ -2,9 +2,7 @@ package com.xmankevin.lightspot.data.article
 
 import android.util.Log
 import com.xmankevin.lightspot.data.model.ArticleBlock
-import com.xmankevin.lightspot.data.model.ArticleBlockJson
 import com.xmankevin.lightspot.data.model.FeedItem
-import com.xmankevin.lightspot.data.parser.ArticleContentNormalizer
 import com.xmankevin.lightspot.data.parser.ArticleContentQualityGate
 import com.xmankevin.lightspot.data.source.FeedRepository
 
@@ -19,15 +17,39 @@ internal suspend fun routeUserOpenFullTextAttempt(
     link: String,
     title: String,
     attempt: ArticleContentEngine.FullTextFetchAttempt,
+    session: ArticleSessionStateWriter,
     visibleBlocks: suspend () -> List<ArticleBlock>,
     openFileBody: (ArticleFileKind) -> Unit,
 ) {
+    if (session.value.article.selectedArticle?.link != link || session.value.article.isArticleClosing) return
+    // 队列在进程协程中异步发布。先把交接写进同一篇会话，避免常规抓取先结束一帧。
+    fun beginBrowser(clientRender: Boolean) {
+        session.update { st ->
+            if (st.article.selectedArticle?.link != link || st.article.isArticleClosing) return@update st
+            st.copy(article = st.article.copy(wafUnlockInProgress = true, wafUnlockClientRender = clientRender))
+        }
+    }
+    fun requestClientRender() {
+        // 冷却中的同一篇不会再发进度或终态，不能把上一次渲染失败改报为「暂无正文」。
+        var accepted = false
+        ArticleWafUnlockCoordinator.enqueueClientRender(link, title) {
+            accepted = true
+            beginBrowser(true)
+        }
+        if (!accepted) session.update { st ->
+            if (st.article.selectedArticle?.link != link || st.article.isArticleClosing ||
+                st.article.wafUnlockInProgress || st.article.preloadedBlocksIsFullText
+            ) return@update st
+            st.copy(article = st.article.copy(bodyLoadFailed = true, wafUnlockClientRender = true))
+        }
+    }
     attempt.fileKind?.let { kind ->
         openFileBody(kind)
         return
     }
     if (attempt.openOriginalPage) {
-        ArticleWafUnlockCoordinator.enqueueClientRender(link, title)
+        // 源站拒绝时同样只在用户已见正文不完整时才渲染原网页，可读摘要不被加载页顶替。
+        if (ArticleWafUnlockPolicy.shouldEscalateToBrowserChannel(visibleBlocks(), title)) requestClientRender()
         return
     }
     if (!attempt.blockedByWaf && !attempt.needsBrowserRender) return
@@ -40,6 +62,7 @@ internal suspend fun routeUserOpenFullTextAttempt(
             "needsBrowser=${attempt.needsBrowserRender} waf=${attempt.blockedByWaf}",
     )
     if (attempt.blockedByWaf && escalate) {
+        beginBrowser(false)
         ArticleWafUnlockCoordinator.enqueue(
             link,
             title,
@@ -48,30 +71,25 @@ internal suspend fun routeUserOpenFullTextAttempt(
         )
     }
     if (attempt.needsBrowserRender && escalate) {
-        ArticleWafUnlockCoordinator.enqueueClientRender(link, title)
+        requestClientRender()
     }
 }
 
 /**
  * 浏览器通道升级判定用的「用户已见正文」。
  * early 块缓存未命中时 Screen 会从块缓存 / RSS 摘要解出正文并上屏；此处必须同源，
- * 禁止用空的 early/raw 误判 escalate，从而弹出「正在渲染原网页」tip。
+ * 禁止用空的 early/raw 误判 escalate，从而在已有全文时显示网页加载页。
  */
 internal suspend fun resolveBlocksForBrowserChannelEscalate(
     feedRepo: FeedRepository,
     item: FeedItem,
     openedBlocks: List<ArticleBlock>?,
 ): List<ArticleBlock> {
-    if (!openedBlocks.isNullOrEmpty()) return openedBlocks
+    if (ArticleBodyReadabilityPolicy.hasContent(openedBlocks, item.title)) return openedBlocks.orEmpty()
     val cached = feedRepo.getArticleBlockCache(item.link)
-    if (cached != null && ArticleBlockCachePolicy.isReadable(cached.blockVersion, cached.blockJson)) {
-        val parsed = ArticleBlockJson.fromJson(cached.blockJson)
-        val resolved = ArticleContentNormalizer.resolveBlockMediaUrls(parsed, item.link)
-        if (resolved.isNotEmpty()) return resolved
-    }
+    cached?.let { item.readableCachedBody(it.blockVersion, it.blockJson, it.isFullTextVersion) }
+        ?.let { (blocks, _) -> return blocks }
     val html = feedRepo.descriptionHtmlOf(item)
         ?: cached?.rawContentBackup?.takeIf { it.isNotBlank() }
-    if (html.isNullOrBlank()) return emptyList()
-    val normalized = ArticleContentNormalizer.normalizeFromHtml(html, item.link)
-    return ArticleContentNormalizer.resolveBlockMediaUrls(normalized.blocks, item.link)
+    return item.readableSummaryBody(html)?.second.orEmpty()
 }

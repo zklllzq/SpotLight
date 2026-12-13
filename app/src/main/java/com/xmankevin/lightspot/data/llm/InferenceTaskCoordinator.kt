@@ -48,6 +48,7 @@ import com.xmankevin.lightspot.data.llm.orchestration.isInboxTriageBlockingAiIns
 import com.xmankevin.lightspot.data.llm.orchestration.mergeMonotonicBatchProgress
 import com.xmankevin.lightspot.data.llm.orchestration.InferenceForegroundQueueStructure
 import com.xmankevin.lightspot.data.llm.orchestration.toForegroundStructure
+import com.xmankevin.lightspot.data.llm.orchestration.toForegroundLeaseInputs
 import com.xmankevin.lightspot.data.llm.orchestration.findForegroundTask
 /**
  * 推理任务协调器：统一管理推理任务的进度上报和状态。
@@ -388,6 +389,9 @@ class InferenceTaskCoordinator(
      */
     fun diagnoseForegroundLeaseBlockReason(taskId: String): String? = leaseGate.diagnoseBlockReason(taskId)
 
+    /** 只读：排队任务此刻拿不到前台租约（与 [tryGrantForegroundLease] 同一判定）。 */
+    fun isForegroundLeaseBlocked(taskId: String): Boolean = leaseGate.isBlocked(taskId)
+
     /** 最后一次进度更新时间（D1：用于应用从后台恢复时检测任务是否卡死） */
     @Volatile
     internal var lastProgressUpdateMs: Long = 0L
@@ -468,32 +472,26 @@ class InferenceTaskCoordinator(
     internal val scope = CoroutineScope(Dispatchers.IO)
 
     /**
-     * 推理任务列表用骨架流：仅当前台任务 id 列表/顺序变化时发射；
-     * 单任务 phase/progress 更新走各 Lazy 项内的 [rememberForegroundQueueTask]。
+     * 队列派生投影：只在投影值变化时发射。
      *
      * 必须 [SharingStarted.Eagerly]：资讯页生成播客后用户会离开该页再打开列表。
      * [SharingStarted.WhileSubscribed] 在无人订阅时 `.value` 停在初始空表，列表首帧和
      * 历史修剪都会把仍在 [queueState] 里的任务当成不存在。
      */
+    private fun <T> queueProjection(initial: T, project: (InferenceTaskQueueState) -> T): StateFlow<T> =
+        queueState.map(project).distinctUntilChanged().stateIn(scope, SharingStarted.Eagerly, initial)
+
+    /** 推理任务列表用骨架流：仅当前台任务 id 列表/顺序变化时发射；单任务 phase/progress 更新走各 Lazy 项内的 [rememberForegroundQueueTask]。 */
     val foregroundQueueStructure: StateFlow<InferenceForegroundQueueStructure> =
-        queueState
-            .map(InferenceTaskQueueState::toForegroundStructure)
-            .distinctUntilChanged()
-            .stateIn(scope, SharingStarted.Eagerly, InferenceForegroundQueueStructure())
+        queueProjection(InferenceForegroundQueueStructure(), InferenceTaskQueueState::toForegroundStructure)
+
+    /** 租约判定的输入变化时发射，供摘要卡等待态重新判定。 */
+    val foregroundLeaseInputs: StateFlow<List<String>> =
+        queueProjection(emptyList(), InferenceTaskQueueState::toForegroundLeaseInputs)
 
     /** 运行中/排队任务 id 集合；仅入队/出队变化时发射，供已中断列表去重与运行期缓存修剪。 */
     val activeQueueTaskIds: StateFlow<Set<String>> =
-        queueState
-            .map { state -> (state.runningTasks + state.queuedTasks).map { it.taskId }.toSet() }
-            .distinctUntilChanged()
-            .stateIn(scope, SharingStarted.Eagerly, emptySet())
-
-    /** 运行中/排队任务类型集合；仅类型集合变化时发射，供首页摘要卡 loading 状态判定。 */
-    val activeQueueTaskTypes: StateFlow<Set<String>> =
-        queueState
-            .map { state -> (state.runningTasks + state.queuedTasks).map { it.taskType }.toSet() }
-            .distinctUntilChanged()
-            .stateIn(scope, SharingStarted.Eagerly, emptySet())
+        queueProjection(emptySet()) { state -> (state.runningTasks + state.queuedTasks).map { it.taskId }.toSet() }
 
     fun cacheMnnContextJson(taskId: String, contextJson: String) {
         if (contextJson.isBlank()) return

@@ -122,12 +122,12 @@ object CliProductSurface {
                 ),
             )
         }
-        add(cmd("article.open", "竖屏列表点开文章（全屏 overlay）", "横屏左栏点卡→右栏出文", needsContent = true, vmFile = "ArticleSessionViewModel.kt", vmFunction = "openArticle"))
+        add(cmd("article.open", "竖屏列表点开文章，缓存直显，网页渲染与 PDF 首屏等待用统一空页，就绪淡入，重进重试失败图", "横屏左栏点卡→右栏缓存直显，网页渲染与 PDF 首屏等待用统一空页，就绪淡入，重进重试失败图", needsContent = true, vmFile = "ArticleSessionViewModel.kt", vmFunction = "openArticle"))
         add(cmd("article.close", "竖屏产品关闭文章", "横屏关右栏文章", vmFile = "ArticleSessionViewModel.kt", vmFunction = "closeArticle"))
-        add(cmd("article.open.by_link", "按链接开已缓存文章", "按链接开已缓存文章", needsContent = true, vmFile = "ArticleSessionViewModel.kt", vmFunction = "openArticleByLink"))
+        add(cmd("article.open.by_link", "按链接全屏开已缓存文章；保留可读摘要，PDF 首屏绘制后撤加载页", "按链接在右栏开已缓存文章；保留可读摘要，PDF 首屏绘制后撤加载页", needsContent = true, vmFile = "ArticleSessionViewModel.kt", vmFunction = "openArticleByLink"))
         add(cmd("article.menu", "文章菜单打开", "右栏文章菜单打开", needsContent = true))
-        add(cmd("article.menu.favorite", "文章菜单收藏", "右栏文章菜单收藏", needsContent = true, vmFile = "HomeViewModel.kt", vmFunction = "toggleFavorite", sourceAnchor = "收藏"))
-        add(cmd("article.menu.translate", "文章菜单翻译", "右栏文章菜单翻译", needsContent = true, vmFile = "ArticleSessionViewModel.kt", vmFunction = "translateArticle", sourceAnchor = "translateArticle"))
+        add(cmd("article.menu.favorite", "文章菜单收藏，PDF 按文字与 OCR 生成浮卡", "右栏文章菜单收藏，PDF 按文字与 OCR 生成浮卡", needsContent = true, vmFile = "HomeViewModel.kt", vmFunction = "toggleFavorite", sourceAnchor = "收藏"))
+        add(cmd("article.menu.translate", "文章菜单翻译、取消或淡切原译文，PDF 文本与 OCR 段落原位重排", "右栏文章菜单翻译、取消或淡切原译文，PDF 文本与 OCR 段落原位重排", needsContent = true, vmFile = "ArticleSessionViewModel.kt", vmFunction = "translateArticle", sourceAnchor = "translateArticle"))
         add(cmd("article.menu.podcast", "文章菜单生成播客", "右栏文章菜单生成播客", needsContent = true, sourceAnchor = "生成播客"))
         add(cmd("article.menu.read_later", "文章菜单稍后读", "右栏文章菜单稍后读", needsContent = true, sourceAnchor = "加入稍后阅读"))
         add(cmd("article.menu.question_box", "文章菜单问题盒子", "右栏文章菜单问题盒子", needsContent = true, featureGate = "research_tools", sourceAnchor = "加入问题盒子"))
@@ -351,9 +351,9 @@ object CliProductSurface {
         cmd("home.search.history.apply", "点搜索历史", "点搜索历史", vmFile = "HomeSearchViewModel.kt", vmFunction = "applySearchHistoryKeyword"),
         cmd("home.search.history.remove", "删搜索历史", "删搜索历史", vmFile = "HomeSearchViewModel.kt", vmFunction = "removeSearchHistory"),
         cmd("home.search.more_results", "查看更多搜索结果", "横屏左栏查看更多→右栏结果"),
-        cmd("home.summary.daily", "生成今日摘要", "生成今日摘要", needsContent = true, vmFile = "HomeViewModel.kt", vmFunction = "generateSummary"),
-        cmd("home.summary.weekly", "生成本周摘要", "生成本周摘要", needsContent = true, vmFile = "HomeViewModel.kt", vmFunction = "generateWeeklySummary"),
-        cmd("home.summary.favorite", "生成收藏摘要", "生成收藏摘要", needsContent = true, vmFile = "HomeViewModel.kt", vmFunction = "generateFavoriteSummary"),
+        cmd("home.summary.daily", "生成今日摘要，排队时显示等待前序任务，新正文就绪才显示已完成", "左栏生成今日摘要，排队时显示等待前序任务，新正文就绪才显示已完成", needsContent = true, vmFile = "HomeViewModel.kt", vmFunction = "generateSummary"),
+        cmd("home.summary.weekly", "生成本周摘要，排队时显示等待前序任务，新正文就绪才显示已完成", "左栏生成本周摘要，排队时显示等待前序任务，新正文就绪才显示已完成", needsContent = true, vmFile = "HomeViewModel.kt", vmFunction = "generateWeeklySummary"),
+        cmd("home.summary.favorite", "生成收藏摘要，排队时显示等待前序任务，新正文就绪才显示已完成", "左栏生成收藏摘要，排队时显示等待前序任务，新正文就绪才显示已完成", needsContent = true, vmFile = "HomeViewModel.kt", vmFunction = "generateFavoriteSummary"),
         cmd("home.summary.daily.cancel", "取消今日摘要", "取消今日摘要", vmFile = "HomeViewModel.kt", vmFunction = "cancelSummaryGeneration"),
         cmd("home.summary.weekly.cancel", "取消本周摘要", "取消本周摘要", vmFile = "HomeViewModel.kt", vmFunction = "cancelWeeklySummaryGeneration"),
         cmd("home.summary.favorite.cancel", "取消收藏摘要", "取消收藏摘要", vmFile = "HomeViewModel.kt", vmFunction = "cancelFavoriteSummaryGeneration"),
@@ -378,7 +378,7 @@ object CliProductSurface {
         cmd("home.anomaly.mark_read", "异常块已读", "横屏左栏异常块已读", vmFile = "HomeViewModel.kt", vmFunction = "markAnomalyRead"),
         cmd("home.anomaly.evidence", "打开异常证据", "横屏左栏打开异常证据"),
         cmd("home.anomaly.evidence.fold", "展开或收起其余证据", "横屏左栏展开或收起其余证据", vmFile = "HomeViewModel.kt", vmFunction = "toggleAnomalyEvidenceFold"),
-        cmd("home.evidence.browse", "用浏览器打开外网证据", "横屏左栏用浏览器打开外网证据"),
+        cmd("home.evidence.browse", "外网证据卡显示已知发布时间，点按用浏览器打开", "横屏左栏外网证据卡显示已知发布时间，点按用浏览器打开"),
         cmd("home.summary.tags.pick", "摘要选标签后点一项", "摘要选标签后点一项"),
         cmd("home.search.tags.pick", "搜索选标签后点一项", "搜索选标签后点一项"),
         cmd("article.gallery.open", "点开正文图进画廊", "点开正文图进画廊", needsContent = true),
@@ -394,7 +394,8 @@ object CliProductSurface {
         cmd("article.gallery.save", "保存画廊图片", "保存画廊图片", needsContent = true),
         cmd("article.video.close", "关闭视频", "关闭视频", needsContent = true),
         cmd("article.file.browse", "文件类文章用浏览器打开", "文件类文章用浏览器打开", needsContent = true),
-        cmd("article.pdf.scrub", "PDF 拖页码滑块到 --percent 处", "PDF 拖页码滑块到 --percent 处", needsContent = true),
+        cmd("article.pdf.scrub", "PDF 按当前版实际页高拖滑块到 --percent 处（含补译和续页）", "右栏 PDF 按当前版实际页高拖滑块到 --percent 处（含补译和续页）", needsContent = true),
+        cmd("article.pdf.favorite.toggle", "PDF 顶部 AI 收藏浮卡点箭头开合，星标用主题主色，文字和箭头跟随页码", "右栏 PDF 顶部 AI 收藏浮卡点箭头开合，星标用主题主色，文字和箭头跟随页码", needsContent = true),
         cmd("home.filter.date", "日期筛选", "日期筛选", vmFile = "HomeViewModel.kt", vmFunction = "toggleDateLabels"),
         cmd("home.filter.source", "来源筛选", "来源筛选", vmFile = "HomeViewModel.kt", vmFunction = "toggleSources"),
         cmd("home.filter.mode", "筛选模式", "筛选模式", vmFile = "HomeViewModel.kt", vmFunction = "toggleFilterModes"),

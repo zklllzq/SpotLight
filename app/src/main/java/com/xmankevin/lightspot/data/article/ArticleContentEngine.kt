@@ -56,6 +56,8 @@ class ArticleContentEngine(
         val openOriginalPage: Boolean = false,
         /** 链接是文件：进文件正文面，不入浏览器通道。 */
         val fileKind: ArticleFileKind? = null,
+        /** 请求失败和请求成功但没有正文是不同的结束原因。 */
+        val fetchFailed: Boolean = false,
     )
 
     private val networkFetchMutexByLink = ConcurrentHashMap<String, Mutex>()
@@ -209,7 +211,7 @@ class ArticleContentEngine(
         ) {
             val parsed = ArticleBlockJson.fromJson(freshEntry.blockJson)
             val resolved = ArticleContentNormalizer.resolveBlockMediaUrls(parsed, link)
-            if (resolved.isNotEmpty() && !JavaScriptShellBodyPolicy.blocksAreOnlyShell(resolved)) {
+            if (ArticleBodyReadabilityPolicy.hasContent(resolved, title) && !JavaScriptShellBodyPolicy.blocksAreOnlyShell(resolved)) {
                 if (freshAction == ArticleBlockCachePolicy.CacheAction.Migrate) {
                     feedRepository.saveArticleBlockCache(
                         link,
@@ -236,7 +238,7 @@ class ArticleContentEngine(
                 interstitialHtml = network.interstitialHtml,
             )
             is NetworkFetchAttempt.HttpFailed -> FullTextFetchAttempt(outcome = null, openOriginalPage = true)
-            NetworkFetchAttempt.Failed -> FullTextFetchAttempt(outcome = null)
+            NetworkFetchAttempt.Failed -> FullTextFetchAttempt(outcome = null, fetchFailed = true)
             NetworkFetchAttempt.NeedsBrowserRender -> FullTextFetchAttempt(outcome = null, needsBrowserRender = true)
             is NetworkFetchAttempt.FileResource -> FullTextFetchAttempt(outcome = null, fileKind = network.kind)
             is NetworkFetchAttempt.Ready -> {
@@ -264,7 +266,7 @@ class ArticleContentEngine(
                 interstitialHtml = network.interstitialHtml,
             )
             is NetworkFetchAttempt.HttpFailed -> FullTextFetchAttempt(outcome = null, openOriginalPage = true)
-            NetworkFetchAttempt.Failed -> FullTextFetchAttempt(outcome = null)
+            NetworkFetchAttempt.Failed -> FullTextFetchAttempt(outcome = null, fetchFailed = true)
             NetworkFetchAttempt.NeedsBrowserRender -> FullTextFetchAttempt(outcome = null, needsBrowserRender = true)
             is NetworkFetchAttempt.FileResource -> FullTextFetchAttempt(outcome = null, fileKind = network.kind)
             is NetworkFetchAttempt.Ready -> {

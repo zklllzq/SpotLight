@@ -10,6 +10,7 @@ import com.xmankevin.lightspot.data.insight.triage.buildInboxTriagePendingForLlm
 import com.xmankevin.lightspot.data.insight.triage.inboxTriageAssignedLinks
 import com.xmankevin.lightspot.data.insight.triage.inboxTriageCandidateKey
 import com.xmankevin.lightspot.data.llm.orchestration.InboxTriageResumeGate
+import com.xmankevin.lightspot.data.llm.summary.SummaryCoordinator
 import com.xmankevin.lightspot.data.model.FeedItem
 import com.xmankevin.lightspot.data.prefs.AiCapability
 import com.xmankevin.lightspot.data.source.feedLinkSetsEqual
@@ -18,6 +19,7 @@ import com.xmankevin.lightspot.data.source.uiIsAheadOfFeedSnapshot
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -111,11 +113,16 @@ internal fun HomeViewModel.scheduleYesterdaySummaryCheckIfNeeded(reason: String)
         Log.i("LightSpot/Yesterday", "scheduleYesterdaySummaryCheck: skip (MULTI_SUMMARY disabled) reason=$reason")
         return
     }
+    // 自动补查不能取消正在执行的手动简报，也不能与同一轮检查并发。
+    if (summaryHelper.summaryGenerationJob?.isActive == true) return
     yesterdayCheckTriggered = true
     Log.i("LightSpot/Yesterday", "scheduleYesterdaySummaryCheck: start reason=$reason")
-    summaryHelper.summaryGenerationJob?.cancel()
     summaryHelper.summaryGenerationJob = viewModelScope.launch(exceptionHandler) {
-        summaryHelper.checkAndGenerateYesterdaySummary()
+        if (summaryHelper.checkAndGenerateYesterdaySummary() == SummaryCoordinator.YesterdayCheck.RetryOnResume) {
+            coroutineContext.ensureActive()
+            yesterdayCheckTriggered = false
+            Log.i("LightSpot/Yesterday", "scheduleYesterdaySummaryCheck: deferred until next resume")
+        }
     }
 }
 
@@ -184,7 +191,7 @@ fun HomeViewModel.autoRefreshOnLaunch() {
                 withTimeoutOrNull(45_000L) {
                     refreshFeeds(incremental = true)
                 }
-                // 无论 refresh 是否超时完成，仅在本进程内触发一次昨日简报检查
+                // 刷新超时也检查昨日简报，临时未获准入时可在下次恢复时补查。
                 scheduleYesterdaySummaryCheckIfNeeded("launch-after-network")
             } finally {
                 _state.update { it.copy(feed = it.feed.copy(isRefreshing = false)) }

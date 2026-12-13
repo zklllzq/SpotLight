@@ -80,6 +80,20 @@ internal data class ArticleImageStats(
     val imageBlockCount: Int,
     val inlineImageSpanCount: Int
 )
+
+/** 出场内容保留自己的正文和标题，不能让动画两侧同时读到最新的译文。 */
+internal data class ArticleReadingFrame(
+    val key: String,
+    val blocks: List<ArticleBlock>?,
+    val title: String,
+    val sourceTitle: String?,
+    val sourceBlocks: List<ArticleBlock>?,
+)
+
+internal fun articleBodySettled(session: ArticleState?, pagePending: Boolean, translationPending: Boolean): Boolean =
+    !pagePending && !translationPending && (session == null ||
+        (session.preloadedBlocksSettled && !session.wafUnlockInProgress && !session.isArticleReloading))
+
 internal fun buildArticleContentKey(
     articleLink: String,
     nativeArticleEnabled: Boolean,
@@ -87,25 +101,29 @@ internal fun buildArticleContentKey(
     blocks: List<ArticleBlock>?,
     /** 当前是否展示译文正文（与原文切换时用于区分 key，避免错误复用过渡） */
     usingTranslatedBody: Boolean,
-    /** openArticle 磁盘译文尚未并入状态：首帧不得用原文 blocks 冒充，占位 loading。 */
+    /** 语言选择尚未并入：不拿原文冒充译文，也不把本地水合显示成网络请求。 */
     translationDiskHydrationPending: Boolean = false,
-    /** openArticle 的完整 IO 路径（缓存+HTML解析+全文抓取）已全部完成；
-     *  仅在 settled=true 时才允许显示「暂无正文内容」，防止 emptyList() 在加载中途误触空态。 */
+    /** 仅在所有正文来源都已结束时显示空页或失败。 */
     settled: Boolean = false,
-    /**
-     * 正文是否为「全文」版本（预览/摘要 vs 抓取全文）。
-     * blocks.size 仍不参与 key；仅在 partial→full  flip 时变更后缀，驱动 AnimatedContent 走短时 fade，
-     * 避免同 blocks_* key 下列表整体替换时的硬切闪烁。
-     */
-    isFullTextBody: Boolean = false,
+    failed: Boolean = false,
+    cachePending: Boolean = false,
+    /** 网页渲染与失败页只顶替空正文；已可读的摘要保留，预览和全文保持相同的列表身份。 */
+    browserPending: Boolean = false,
+    clientRenderFailed: Boolean = false,
+    heavyReady: Boolean = true,
 ): String = when {
-    translationDiskHydrationPending -> "loading_${articleLink.hashCode()}"
+    browserPending && blocks.isNullOrEmpty() -> "browser_loading_${articleLink.hashCode()}"
+    clientRenderFailed && blocks.isNullOrEmpty() ->
+        if (settled) "failed_${articleLink.hashCode()}" else "browser_loading_${articleLink.hashCode()}"
+    cachePending || (translationDiskHydrationPending && !settled) -> "overlay_enter_hold_${articleLink.hashCode()}"
     nativeArticleEnabled && translationPending -> "translation_pending_${articleLink.hashCode()}"
-    nativeArticleEnabled && blocks.isNullOrEmpty() && !settled -> "loading_${articleLink.hashCode()}"
     nativeArticleEnabled && !blocks.isNullOrEmpty() -> {
-        // blocks.size / 全文与否均不参与 key：预览→全文仅原地更新 LazyColumn 项，避免 AnimatedContent 整页 crossfade。
-        "blocks_${articleLink.hashCode()}_${usingTranslatedBody}"
+        // 快照命中、少块和重媒体同样等进场错峰完成。预览→全文只更新列表项。
+        if (!heavyReady) "overlay_enter_hold_${articleLink.hashCode()}"
+        else "blocks_${articleLink.hashCode()}_${usingTranslatedBody}"
     }
+    !settled -> "loading_${articleLink.hashCode()}"
+    failed -> "failed_${articleLink.hashCode()}"
     else -> "empty_${articleLink.hashCode()}"
 }
 /**
@@ -118,37 +136,6 @@ internal fun resolveArticleDisplayTitle(
     translatedTitle: String,
     originalTitle: String,
 ): String = if (showOriginal || translatedTitle.isBlank()) originalTitle else translatedTitle
-/** 正文区 AnimatedContent：占位 → 首帧真实 blocks 时用淡入，避免「晚一点出来」时硬切闪现。 */
-internal fun isArticleBodyPlaceholderContentKey(key: String): Boolean =
-    key.startsWith("loading_") ||
-        key.startsWith("overlay_enter_hold") ||
-        key.startsWith("translation_pending") ||
-        key.startsWith("empty_")
-internal const val ARTICLE_BODY_PLACEHOLDER_TO_BLOCKS_FADE_IN_MS = 90
-internal const val ARTICLE_BODY_PLACEHOLDER_TO_BLOCKS_FADE_OUT_MS = 70
-/** 错峰占位 overlay_enter_hold → LazyColumn：标题已与正文同源，缩短叠帧淡化窗口减轻「闪一下」。 */
-internal const val ARTICLE_OVERLAY_HOLD_TO_BLOCKS_FADE_IN_MS = 48
-internal const val ARTICLE_OVERLAY_HOLD_TO_BLOCKS_FADE_OUT_MS = 36
-
-/** 预览正文 ↔ 抓取全文：缩短时长，减少全文就绪时的“尾段拖滞”体感。 */
-internal const val ARTICLE_PREVIEW_FULL_FADE_IN_MS = 120
-internal const val ARTICLE_PREVIEW_FULL_FADE_OUT_MS = 90
-
-internal fun articleBlocksBodyStem(key: String): String? = when {
-    key.endsWith("_pv") -> key.removeSuffix("_pv")
-    key.endsWith("_ft") -> key.removeSuffix("_ft")
-    else -> null
-}
-
-/** 是否为同一 blocks_* 桶仅在预览/全文质检后缀间切换（非译文 toggle 等其它 blocks_* 变化）。 */
-internal fun isArticlePreviewFullBodyKeySwap(initialKey: String, targetKey: String): Boolean {
-    if (!initialKey.startsWith("blocks_") || !targetKey.startsWith("blocks_")) return false
-    val a = articleBlocksBodyStem(initialKey) ?: return false
-    val b = articleBlocksBodyStem(targetKey) ?: return false
-    if (a != b) return false
-    return (initialKey.endsWith("_pv") && targetKey.endsWith("_ft")) ||
-        (initialKey.endsWith("_ft") && targetKey.endsWith("_pv"))
-}
 
 internal fun isImagePagerSwipeEnabled(scale: Float, minimumScale: Float = 1f): Boolean =
     scale <= minimumScale * FULLSCREEN_ZOOM_THRESHOLD

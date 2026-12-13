@@ -7,6 +7,7 @@ import androidx.pdf.ExperimentalPdfApi
 import androidx.pdf.ocr.OcrProvider
 import androidx.pdf.ocr.OcrResult
 import androidx.pdf.ocr.OcrText
+import com.google.android.gms.tasks.Task
 import com.google.mlkit.common.MlKitException
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.Text
@@ -29,15 +30,39 @@ class BundledChineseLatinOcrEngine : OcrProvider {
     private val recognizer by recognizerDelegate
 
     override suspend fun recognizeText(image: Bitmap): OcrResult? {
+        return recognize(image)?.let(::MlKitOcrResult)
+    }
+
+    /**
+     * 提取方独占的位图交给 ML Kit，保留行框、角度和置信度。协程取消只会停止 await，
+     * 不会停止底层识别，因此等 Task 完成再回收；阅读器传入的位图仍由阅读器管理。
+     */
+    internal suspend fun recognizeOwnedPage(image: Bitmap): List<Text.Line> {
+        var submitted = false
+        return try {
+            recognize(image) { task ->
+                task.addOnCompleteListener({ it.run() }) { image.recycle() }
+                submitted = true
+            }?.textBlocks.orEmpty().flatMap { it.lines }
+        } finally {
+            if (!submitted) image.recycle()
+        }
+    }
+
+    private suspend fun recognize(
+        image: Bitmap,
+        onSubmitted: (Task<Text>) -> Unit = {},
+    ): Text? {
         require(!image.isRecycled) { "Cannot process a recycled bitmap." }
         require(image.width >= MIN_IMAGE_WIDTH && image.height >= MIN_IMAGE_HEIGHT) {
             "Bitmap width and height should be at least 32!"
         }
         return try {
             val result = PerfTrace.asyncSection("PdfOcr.recognize") {
-                recognizer.process(InputImage.fromBitmap(image, /*rotationDegrees*/ 0)).await()
+                recognizer.process(InputImage.fromBitmap(image, /*rotationDegrees*/ 0))
+                    .also(onSubmitted).await()
             }
-            if (result.text.isNotBlank()) MlKitOcrResult(result) else null
+            result.takeIf { it.text.isNotBlank() }
         } catch (e: MlKitException) {
             when (e.errorCode) {
                 MlKitException.UNAVAILABLE,

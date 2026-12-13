@@ -2,7 +2,6 @@ package com.xmankevin.lightspot.data.article
 
 import com.xmankevin.lightspot.core.motion.ArticleTransitionTiming
 import android.os.SystemClock
-import android.util.Log
 import com.xmankevin.lightspot.data.llm.translate.canonicalTranslationOrNull
 import com.xmankevin.lightspot.data.llm.translate.translatedBodyToHtml
 import com.xmankevin.lightspot.data.insight.article.ArticleReadingSessionTracker
@@ -10,7 +9,6 @@ import com.xmankevin.lightspot.data.insight.article.ArticleReadingSessionSnapsho
 import com.xmankevin.lightspot.data.insight.article.articleBlocksPlainTextCharCount
 import com.xmankevin.lightspot.data.insight.profile.buildPeerMatchTextForReadingFact
 import com.xmankevin.lightspot.data.model.ArticleBlock
-import com.xmankevin.lightspot.data.model.ArticleBlockJson
 import com.xmankevin.lightspot.data.model.FeedItem
 import com.xmankevin.lightspot.data.parser.ArticleContentNormalizer
 import com.xmankevin.lightspot.data.prefs.ArticleOpenObservability
@@ -28,6 +26,8 @@ import com.xmankevin.lightspot.data.prefs.ShowOriginalTitleInListDataStore
 import com.xmankevin.lightspot.data.prefs.TranslationCacheEntry
 import com.xmankevin.lightspot.data.source.FeedRepository
 import com.xmankevin.lightspot.data.llm.OnDeviceTaskQueue
+import com.xmankevin.lightspot.data.article.pdf.ArticlePdfDocumentStore
+import com.xmankevin.lightspot.data.article.pdf.PdfArticleRepository
 import com.xmankevin.lightspot.data.article.pdf.launchArticleFileBody
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -38,33 +38,11 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 import com.xmankevin.lightspot.data.feed.FeedDisplayCopySidecarSync
-import com.xmankevin.lightspot.util.display.DisplayCopyGateway
 import kotlinx.coroutines.yield
 import com.xmankevin.lightspot.data.llm.aisearch.SearchState
-import com.xmankevin.lightspot.util.display.resolveArticleBlocksForUi
 
-private fun articleBlocksFromSnapshotOrNull(snap: ArticleDetailSnapshot, link: String): Pair<List<ArticleBlock>, Boolean>? {
-    if (!ArticleBlockCachePolicy.isReadable(snap.blockVersion, snap.blockJson)) return null
-    val parsed = ArticleBlockJson.fromJson(snap.blockJson)
-    val blocks = ArticleContentNormalizer.resolveBlockMediaUrls(parsed, link)
-    return if (blocks.isNotEmpty()) blocks to snap.isFullTextVersion else null
-}
-
-private suspend fun resolveDisplayBlocksForUi(
-    feedRepo: FeedRepository,
-    link: String,
-    rawBlocks: List<ArticleBlock>?,
-): List<ArticleBlock>? = DisplayCopyGateway.resolveArticleBlocksForUi(
-    rawBlocks = rawBlocks,
-    sidecarEntry = feedRepo.getArticleDisplayCopySidecarEntry(link),
-    persistSidecar = { displayJson, rawFingerprint ->
-        feedRepo.saveArticleDisplayCopyBlockJson(link, displayJson, rawFingerprint)
-    },
-)
 class ArticleSessionCoordinator(
     internal val host: ArticleSessionHost,
     private val translatedDisplayCopy: TranslatedDisplayCopyResolver,
@@ -91,7 +69,9 @@ class ArticleSessionCoordinator(
     private val appContext: android.content.Context,
     private val appendReadingFacts: suspend (ArticleReadingSessionSnapshot, Set<String>) -> Unit,
     private val setArticleOpenForPreVectorization: (Boolean) -> Unit,
+    private val pdfRepository: PdfArticleRepository,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val activePdfTranslation: (String) -> Job? = { null },
 ) {
     var translationJob: Job? = null
     var closeArticleJob: Job? = null
@@ -99,13 +79,16 @@ class ArticleSessionCoordinator(
     private val closeAnimation = ArticleCloseAnimationGate()
 
     /** 文件正文面的唯一入口：打开文章与补全文都走这里，同一篇不重复下载。 */
+    @Synchronized
     fun openArticleFileBody(link: String, kind: ArticleFileKind) {
         val current = _session.value.article
-        if (current.selectedArticle?.link != link) return
+        if (current.selectedArticle?.link != link || current.isArticleClosing) return
         val pdfInFlightOrReady = fileBodyJob?.isActive == true || current.fileBody is ArticleFileBody.PdfReady
         if (kind == ArticleFileKind.PDF && pdfInFlightOrReady) return
         fileBodyJob?.cancel()
-        fileBodyJob = launchArticleFileBody(appScope, ioDispatcher, appContext, _session, link, kind)
+        fileBodyJob = launchArticleFileBody(appScope, ioDispatcher, appContext, _session, link, kind, pdfRepository, activePdfTranslation) {
+            showOriginalDataStore.getShowOriginal(link) == true
+        }
     }
 
     fun onCloseAnimationFinished() {
@@ -146,21 +129,9 @@ class ArticleSessionCoordinator(
     }
 
     /** 转场 idle 前仅暂存正文块；由 [commitStagedArticleBlocks] 在转场 idle 后首帧提交。 */
-    private data class StagedArticleOpenPayload(
-        val link: String,
-        val displayBlocks: List<ArticleBlock>?,
-        val isFullTextVersion: Boolean,
-        val nativeEnabled: Boolean,
-        val autoSummary: FavoriteAutoSummaryEntry?,
-        val preloadedTranslatedBlocks: List<ArticleBlock>?,
-        val suppressSnapshotFastPath: Boolean,
-        val effectiveEarlyTranslation: TranslationCacheEntry?,
-        val earlyShowOriginal: Boolean?,
-        val feedItem: FeedItem,
-        val rawBlocksForFullText: List<ArticleBlock>,
-    )
-
     private var stagedArticleOpen: StagedArticleOpenPayload? = null
+    // 冷磁盘上转场可能先结束。记下同一篇的放行信号，不依赖正文块发生变化再触发一次。
+    private var postOpenRequestedFor: String? = null
 
     /**
      * Opens an article. Manages state updates, cached data loading, and HTML generation.
@@ -200,8 +171,6 @@ class ArticleSessionCoordinator(
         // 仅在进场转场窗内让后台预向量化（及其它后台重任务）让路；转场结束进入稳定阅读态后立即恢复，
         // 避免用户长时间停留文章页时后台预向量化无法推进。不使用整段「文章打开」状态作为暂停条件。
         host.setUiPerformanceProtected(true)
-        stagedArticleOpen = null
-        stagedArticleOpenPostWork = null
         lastOpenedArticleLink = item.link
         lastOpenedArticleTime = now
         val articleOpenUptimeMs = SystemClock.uptimeMillis()
@@ -240,6 +209,11 @@ class ArticleSessionCoordinator(
             com.xmankevin.lightspot.util.perf.PerfTrace.asyncEnd("Article.openArticle.total", totalCookie)
             return
         }
+        // 重复打开同一篇会在上面直接返回，不能清掉仍在读的这一篇的暂存或请求。
+        stagedArticleOpen = null
+        stagedArticleOpenPostWork = null
+        postOpenRequestedFor = null
+        openArticleHeavyIOJob?.cancel()
         val isFavorited = host.favoriteLinks.contains(item.link)
         // 零等待首帧：先让 MainActivity AnimatedVisibility 立刻进入横向滑入，再跑磁盘 IO。
         // 否则 earlyIO 结束才 set selectedArticle，用户只能看到转场后半段、卡片回弹与滑入叠在同一 busy 窗口易掉帧。
@@ -262,7 +236,7 @@ class ArticleSessionCoordinator(
                 "listTranslated=$listShowingTranslatedTitle",
         )
         // 勿在首次 navigate 前 await Default 上的 normalizeFromHtml：会推迟 selectedArticle 提交，点击→滑入体感迟滞。
-        // 有内存译文且当前要展示译文时，首帧用 translationHydratedFromDisk=false 走 ArticleScreen loading，待下方与 earlyIO 并行的解析完成后再并入。
+        // 正文语言还没确定时由进场占位等待，避免原文冒充译文，也不把本地解析当成网络加载。
         val pendingMemTranslatedBlocks =
             memTrans != null &&
                 memTrans.translatedBody.isNotBlank() &&
@@ -286,9 +260,15 @@ class ArticleSessionCoordinator(
                     isArticleClosing = false,
                     selectionBorderReleased = false,
                     inPlaceArticleSwitch = inPlaceArticleSwitch,
+                    isArticleReloading = false,
                     preloadedBlocks = null,
                     preloadedBlocksIsFullText = false,
+                    openingBodyCachePending = true,
                     preloadedBlocksSettled = false,
+                    bodyLoadFailed = false,
+                    wafUnlockInProgress = false,
+                    wafUnlockDeadlineUptimeMs = null,
+                    wafUnlockClientRender = false,
                     preloadedNativeArticleEnabled = null,
                     currentArticleAutoSummary = null,
                     preloadedTranslatedBlocks = null,
@@ -300,7 +280,7 @@ class ArticleSessionCoordinator(
                     translation = it.translation.copy(
                     forLink = item.link,
                     translatedTitle = memTrans?.translatedTitle.orEmpty().ifBlank {
-                        // 列表在显示译文标题：首帧标题与列表所见一致（正文仍走 loading 门）
+                        // 列表在显示译文标题：首帧标题与列表所见一致。
                         if (listShowingTranslatedTitle) listDisplayTitle.orEmpty() else ""
                     },
                     translatedBody = memTrans?.translatedBody.orEmpty(),
@@ -315,9 +295,9 @@ class ArticleSessionCoordinator(
                 )
             }
         com.xmankevin.lightspot.util.perf.PerfTrace.end()
-        if (ArticleWafUnlockPolicy.isPdfArticleUrl(item.link)) openArticleFileBody(item.link, ArticleFileKind.PDF)
-        // Fix 1: 并行化 IO — archive 与翻译/showOriginal/blocks/nativeEnabled/autoSummary 同批并行（coroutineScope 提供 launch/async 所需 scope）
-        var earlyTranslation: com.xmankevin.lightspot.data.prefs.TranslationCacheEntry? = null
+        val directPdf = ArticleWafUnlockPolicy.isPdfArticleUrl(item.link)
+        if (directPdf) openArticleFileBody(item.link, ArticleFileKind.PDF)
+        var earlyTranslation: TranslationCacheEntry? = null
         var earlyShowOriginal: Boolean? = null
         var earlyBlocks: Pair<List<ArticleBlock>, Boolean>? = null
         var earlyNativeEnabled = true
@@ -327,7 +307,14 @@ class ArticleSessionCoordinator(
         val earlyIoCookie = com.xmankevin.lightspot.util.perf.PerfTrace.asyncBegin("Article.openArticle.earlyIO")
         val memTransForEarlyBlocks = memTrans
         var memTranslatedEarly: List<ArticleBlock>? = null
-        coroutineScope {
+        // 早期读取失败按无缓存继续，后面照常清掉开篇等待，交给页面读取与全文请求，不能停在空白的进场等待。
+        com.xmankevin.lightspot.util.coroutines.runCatchingCancellable { coroutineScope {
+            // 无后缀链接也可能已缓存原件。与正文 IO 并行，在结束开篇静默期前同步占住文件正文面。
+            if (!directPdf) launch {
+                if (ArticlePdfDocumentStore.isCached(appContext, item.link, ioDispatcher)) {
+                    openArticleFileBody(item.link, ArticleFileKind.PDF)
+                }
+            }
             val memTranslatedEarlyDeferred = async(Dispatchers.Default) {
                 if (!pendingMemTranslatedBlocks) return@async null
                 ArticleContentNormalizer.normalizeFromHtml(
@@ -335,17 +322,14 @@ class ArticleSessionCoordinator(
                     item.link,
                 ).blocks.takeIf { it.isNotEmpty() }
             }
-            withContext(Dispatchers.IO) {
+            withContext(ioDispatcher) {
                 coroutineScope {
                     val t = async { feedRepo.getTranslationCache(item.link) }
                     val s = async { showOriginalDataStore.getShowOriginal(item.link) }
                     val b = async {
-                        val cached = feedRepo.getArticleBlockCache(item.link)
-                        if (cached != null && ArticleBlockCachePolicy.isReadable(cached.blockVersion, cached.blockJson)) {
-                            val parsed = ArticleBlockJson.fromJson(cached.blockJson)
-                            val blocks = ArticleContentNormalizer.resolveBlockMediaUrls(parsed, item.link)
-                            if (blocks.isNotEmpty()) blocks to cached.isFullTextVersion else null
-                        } else null
+                        feedRepo.getArticleBlockCache(item.link)?.let {
+                            item.readableCachedBody(it.blockVersion, it.blockJson, it.isFullTextVersion)
+                        }
                     }
                     val n = async { nativeArticleDataStore.isNativeArticleEnabled() }
                     val a = async { if (isFavorited) favoriteAutoSummaryDataStore.get(item.link) else null }
@@ -358,13 +342,13 @@ class ArticleSessionCoordinator(
                     earlyNativeEnabled = n.await()
                     earlyAutoSummary = a.await()
                     val snap = z.await()
-                    val snapBlocks = snap?.let { articleBlocksFromSnapshotOrNull(it, item.link) }
+                    val snapBlocks = snap?.let { item.readableCachedBody(it.blockVersion, it.blockJson, it.isFullTextVersion) }
                     when {
                         snapBlocks != null -> {
                             ArticleOpenObservability.recordSnapshotOutcome(
                                 ArticleOpenObservability.SnapshotOutcome.HIT_BLOCKS,
                             )
-                            earlyBlocks = snapBlocks
+                            if (snapBlocks.second || blockCacheBlocks?.second != true) earlyBlocks = snapBlocks
                             suppressHeavyContentOverlayHoldForSnapshot = true
                         }
                         snap != null -> {
@@ -401,7 +385,7 @@ class ArticleSessionCoordinator(
                 }
             }
             memTranslatedEarly = memTranslatedEarlyDeferred.await()
-        }
+        } }.onFailure { android.util.Log.w("LightSpot/ArticleOpen", "early body read failed: ${it.javaClass.simpleName}") }
         val earlyIoMs = SystemClock.uptimeMillis() - earlyIoStartUptimeMs
         com.xmankevin.lightspot.util.perf.PerfTrace.asyncEnd("Article.openArticle.earlyIO", earlyIoCookie)
         if (com.xmankevin.lightspot.BuildConfig.DEBUG) {
@@ -422,15 +406,19 @@ class ArticleSessionCoordinator(
         }
         // 磁盘无译文时不得用内存 map 回灌（清理译文缓存后 itemTranslations/快照会落后于分片库）。
         val effectiveEarly = earlyTranslation
-        val displayEarlyBlocks = withContext(Dispatchers.IO) {
-            resolveDisplayBlocksForUi(feedRepo, item.link, earlyBlocks?.first)
-        }
+        val displayEarlyBlocks = com.xmankevin.lightspot.util.coroutines.runCatchingCancellable {
+            withContext(ioDispatcher) {
+                resolveDisplayBlocksForUi(feedRepo, item.link, earlyBlocks?.first)
+                    ?.takeIf { ArticleBodyReadabilityPolicy.hasContent(it, item.title) }
+            }
+        }.onFailure { android.util.Log.w("LightSpot/ArticleOpen", "early display blocks failed: ${it.javaClass.simpleName}") }
+            .getOrNull()
         val resolvedShowOriginal = if (effectiveEarly != null) earlyShowOriginal ?: false else true
         val preloadedTranslatedBlocks: List<ArticleBlock>? = when {
             effectiveEarly != null &&
                 effectiveEarly.translatedBody.isNotBlank() &&
-                !resolvedShowOriginal -> {
-                withContext(Dispatchers.IO) {
+                !resolvedShowOriginal -> com.xmankevin.lightspot.util.coroutines.runCatchingCancellable {
+                withContext(ioDispatcher) {
                     val sidecar = feedRepo.getArticleDisplayCopySidecarEntry(item.link)
                     translatedDisplayCopy.resolveForUi(
                         link = item.link,
@@ -442,19 +430,22 @@ class ArticleSessionCoordinator(
                         },
                     ).takeIf { it.isNotEmpty() }
                 }
-            }
+            }.onFailure { android.util.Log.w("LightSpot/ArticleOpen", "early translated blocks failed: ${it.javaClass.simpleName}") }
+                .getOrNull()
             memTranslatedEarly != null -> memTranslatedEarly
             else -> null
         }
         if (effectiveEarly != null) {
-            withContext(Dispatchers.IO) {
-                showOriginalTitleInListDataStore.setShowOriginalTitleInList(item.link, resolvedShowOriginal)
-                FeedDisplayCopySidecarSync.persistFromFeedItem(
-                    feedRepo.feedDisplayCopySidecarStore(),
-                    item,
-                    translatedTitle = effectiveEarly.translatedTitle,
-                )
-            }
+            com.xmankevin.lightspot.util.coroutines.runCatchingCancellable {
+                withContext(ioDispatcher) {
+                    showOriginalTitleInListDataStore.setShowOriginalTitleInList(item.link, resolvedShowOriginal)
+                    FeedDisplayCopySidecarSync.persistFromFeedItem(
+                        feedRepo.feedDisplayCopySidecarStore(),
+                        item,
+                        translatedTitle = effectiveEarly.translatedTitle,
+                    )
+                }
+            }.onFailure { android.util.Log.w("LightSpot/ArticleOpen", "early title prefs write failed: ${it.javaClass.simpleName}") }
         }
         // 转场期间仅合并译文/顶栏所需轻量态；正文块暂存，转场 idle 后由 ArticleScreen 分阶段提交与挂载。
         com.xmankevin.lightspot.util.perf.PerfTrace.begin("Article.openArticle.postEarlyIoTranslationMerge")
@@ -504,6 +495,7 @@ class ArticleSessionCoordinator(
                         st.article.itemBodyShowOriginal
                     },
                     translationHydratedFromDisk = true,
+                    openingBodyCachePending = displayEarlyBlocks != null || !preloadedTranslatedBlocks.isNullOrEmpty(),
                     suppressHeavyContentOverlayHoldForSnapshot = suppressHeavyContentOverlayHoldForSnapshot,
                 ),
                 translation = translationMerge,
@@ -513,7 +505,7 @@ class ArticleSessionCoordinator(
         val staged = StagedArticleOpenPayload(
             link = item.link,
             displayBlocks = displayEarlyBlocks,
-            isFullTextVersion = earlyBlocks?.second == true,
+            isFullTextVersion = earlyBlocks?.second == true && displayEarlyBlocks != null,
             nativeEnabled = earlyNativeEnabled,
             autoSummary = earlyAutoSummary,
             preloadedTranslatedBlocks = preloadedTranslatedBlocks,
@@ -526,7 +518,7 @@ class ArticleSessionCoordinator(
         val stillOpenForItem = _session.value.article.selectedArticle?.link == item.link &&
             !_session.value.article.isArticleClosing
         if (stillOpenForItem) {
-            if (inPlaceArticleSwitch) {
+            if (inPlaceArticleSwitch || postOpenRequestedFor == item.link) {
                 applyStagedArticleOpenPayload(staged)
                 schedulePostOpenArticleWork(staged, launchDefault, articleOpenUptimeMs, isFavorited)
             } else {
@@ -570,6 +562,7 @@ class ArticleSessionCoordinator(
         link: String,
         launchDefault: (suspend () -> Unit) -> Job,
     ): Boolean {
+        if (_session.value.article.selectedArticle?.link == link) postOpenRequestedFor = link
         val staged = stagedArticleOpenPostWork?.takeIf { it.link == link } ?: return false
         stagedArticleOpenPostWork = null
         schedulePostOpenArticleWork(
@@ -579,14 +572,6 @@ class ArticleSessionCoordinator(
             isFavorited = host.favoriteLinks.contains(link),
         )
         return true
-    }
-    /** 兼容：同帧提交 blocks 并启动后台任务（换篇直挂载等快路径）。 */
-    fun commitStagedArticleOpenForHeavyMount(
-        link: String,
-        launchDefault: (suspend () -> Unit) -> Job,
-    ): Boolean {
-        if (!commitStagedArticleBlocks(link)) return false
-        return startStagedArticlePostOpenWork(link, launchDefault)
     }
     private fun startReadingSessionForItem(item: FeedItem, blocks: List<ArticleBlock>?) {
         val wordCount = if (blocks != null && blocks.isNotEmpty()) {
@@ -612,16 +597,18 @@ class ArticleSessionCoordinator(
             } else {
                 st.article.itemTranslations
             }
+            val keepFullBody = st.article.preloadedBlocksIsFullText && !st.article.preloadedBlocks.isNullOrEmpty()
             st.copy(
                 article = st.article.copy(
-                    preloadedBlocks = staged.displayBlocks,
-                    preloadedBlocksIsFullText = staged.isFullTextVersion,
+                    preloadedBlocks = if (keepFullBody) st.article.preloadedBlocks else staged.displayBlocks,
+                    preloadedBlocksIsFullText = keepFullBody || staged.isFullTextVersion,
                     preloadedNativeArticleEnabled = staged.nativeEnabled,
-                    currentArticleAutoSummary = staged.autoSummary,
+                    currentArticleAutoSummary = st.article.currentArticleAutoSummary ?: staged.autoSummary,
                     itemTranslations = mergedTranslations,
                     selectedArticleWasReadBeforeOpen = staged.link in host.readLinks,
                     preloadedTranslatedBlocks = staged.preloadedTranslatedBlocks,
-                    preloadedBlocksSettled = true,
+                    openingBodyCachePending = false,
+                    preloadedBlocksSettled = keepFullBody || staged.isFullTextVersion || st.article.fileBody != null,
                     suppressHeavyContentOverlayHoldForSnapshot = staged.suppressSnapshotFastPath,
                     translationHydratedFromDisk = true,
                 ),
@@ -658,64 +645,32 @@ class ArticleSessionCoordinator(
         openArticleHeavyIOJob?.cancel()
         openArticleHeavyIOJob = launchDefault {
             val item = staged.feedItem
-            if (!staged.isFullTextVersion &&
+            if (!staged.isFullTextVersion && !_session.value.article.preloadedBlocksIsFullText &&
+                _session.value.article.fileBody == null &&
                 ArticleEnterIdleCommitGate.shouldCommitMerge(
                     stateLink = _session.value.article.selectedArticle?.link,
                     targetLink = item.link,
                     isArticleClosing = _session.value.article.isArticleClosing,
                 )
             ) {
-                val fullTextAttempt = withContext(Dispatchers.IO) {
-                    articleContentEngine.fetchAndMergeFullTextIfNeeded(
-                        link = item.link,
-                        title = item.title,
-                        currentBlocks = staged.rawBlocksForFullText,
-                        isFullTextAlready = false,
-                    )
-                }
-                // 升级判定必须看用户已见正文：early 空时补齐与 Screen 同源的块缓存/RSS 摘要，禁止空块误升。
-                routeUserOpenFullTextAttempt(item.link, item.title, fullTextAttempt, visibleBlocks = {
-                    val opened = _session.value.article.preloadedBlocks?.takeIf { it.isNotEmpty() }
-                        ?: staged.displayBlocks?.takeIf { it.isNotEmpty() } ?: staged.rawBlocksForFullText
-                    withContext(ioDispatcher) { resolveBlocksForBrowserChannelEscalate(feedRepo, item, opened) }
-                }) { kind -> openArticleFileBody(item.link, kind) }
-                val fullTextOutcome = fullTextAttempt.outcome
-                if (fullTextOutcome != null &&
-                    ArticleEnterIdleCommitGate.shouldCommitMerge(
-                        stateLink = _session.value.article.selectedArticle?.link,
-                        targetLink = item.link,
-                        isArticleClosing = _session.value.article.isArticleClosing,
-                    )
-                ) {
-                    val displayFullTextBlocks = withContext(Dispatchers.IO) {
-                        resolveDisplayBlocksForUi(
-                            feedRepo,
-                            item.link,
-                            fullTextOutcome.blocks.takeIf { it.isNotEmpty() },
-                        )
-                    }
-                    _session.update { st ->
-                        if (!ArticleEnterIdleCommitGate.shouldCommitMerge(
-                                stateLink = st.article.selectedArticle?.link,
-                                targetLink = item.link,
-                                isArticleClosing = st.article.isArticleClosing,
-                            )
-                        ) {
-                            return@update st
-                        }
-                        st.copy(
-                            article = st.article.copy(
-                                preloadedBlocks = displayFullTextBlocks
-                                    ?: st.article.preloadedBlocks,
-                                preloadedBlocksIsFullText = fullTextOutcome.isFullTextVersion,
-                                preloadedBlocksSettled = true,
-                            ),
-                        )
-                    }
+                val result = com.xmankevin.lightspot.util.coroutines.runCatchingCancellable {
+                    resolveOpenBody(staged)
+                }.onFailure { android.util.Log.w("LightSpot/ArticleOpen", "open body failed", it) }
+                _session.update { st ->
+                    if (st.article.selectedArticle?.link != item.link || st.article.isArticleClosing ||
+                        st.article.isArticleReloading || st.article.fileBody != null
+                    ) return@update st
+                    st.copy(article = st.article.copy(
+                        preloadedBlocksSettled = true,
+                        bodyLoadFailed = st.article.bodyLoadFailed || result.getOrNull() != true,
+                    ))
                 }
             }
             val autoSummary = staged.autoSummary
-            if (isFavorited && (autoSummary == null || autoSummary.oneLineSummary.isBlank())) {
+            val file = _session.value.article.fileBody
+            val needsPdfSource = (file is ArticleFileBody.PdfReady || file is ArticleFileBody.PdfLoading) &&
+                autoSummary?.fromPdf != true
+            if (isFavorited && (autoSummary == null || autoSummary.oneLineSummary.isBlank() || needsPdfSource)) {
                 val isEmptyOutputFailure = autoSummary?.lastFailureType == FAV_AUTO_FAIL_EMPTY_OUTPUT
                 if (!isEmptyOutputFailure) {
                     val sinceOpenMs = SystemClock.uptimeMillis() - articleOpenUptimeMs
@@ -728,6 +683,43 @@ class ArticleSessionCoordinator(
                 }
             }
         }
+    }
+
+    /** 首次开篇与用户重新加载共用；没有可读预览时补齐同源缓存，再决定是否需要网页接手。 */
+    internal suspend fun routeOpenedBody(
+        item: FeedItem, attempt: ArticleContentEngine.FullTextFetchAttempt, opened: List<ArticleBlock>?,
+    ) = routeUserOpenFullTextAttempt(item.link, item.title, attempt, _session, visibleBlocks = {
+        withContext(ioDispatcher) { resolveBlocksForBrowserChannelEscalate(feedRepo, item, opened) }
+    }) { kind -> openArticleFileBody(item.link, kind) }
+
+    private suspend fun resolveOpenBody(staged: StagedArticleOpenPayload): Boolean {
+        val item = staged.feedItem
+        val fullTextAttempt = withContext(ioDispatcher) {
+            articleContentEngine.fetchAndMergeFullTextIfNeeded(
+                link = item.link, title = item.title,
+                currentBlocks = staged.rawBlocksForFullText,
+                isFullTextAlready = false,
+            )
+        }
+        routeOpenedBody(item, fullTextAttempt, _session.value.article.preloadedBlocks ?: staged.displayBlocks)
+        val outcome = fullTextAttempt.outcome ?: return !fullTextAttempt.fetchFailed
+        // 请求成功但没有可读正文是「暂无正文」，与重新加载同一终态；只有请求失败或抛异常才算失败。
+        val display = withContext(ioDispatcher) {
+            resolveDisplayBlocksForUi(feedRepo, item.link, outcome.blocks.takeIf { it.isNotEmpty() })
+                ?.takeIf { ArticleBodyReadabilityPolicy.hasContent(it, item.title) }
+        } ?: return true
+        _session.update { st ->
+            if (!ArticleEnterIdleCommitGate.shouldCommitMerge(
+                    stateLink = st.article.selectedArticle?.link, targetLink = item.link,
+                    isArticleClosing = st.article.isArticleClosing,
+                )
+            ) return@update st
+            st.copy(article = st.article.copy(
+                preloadedBlocks = display,
+                preloadedBlocksIsFullText = outcome.isFullTextVersion,
+            ))
+        }
+        return true
     }
 
     fun closeArticle(
@@ -747,16 +739,19 @@ class ArticleSessionCoordinator(
         // 退场转场窗内同样让后台预向量化让路，转场收尾（finalizeCloseArticle）即恢复。
         host.setUiPerformanceProtected(true)
         val link = _session.value.article.selectedArticle?.link
-        val showOriginal = _session.value.translation.showOriginal
+        val pdf = _session.value.article.fileBody as? ArticleFileBody.PdfReady
+        val showOriginal = pdf?.let { !it.showTranslation } ?: _session.value.translation.showOriginal
         // 不取消翻译 job：关闭文章后让端侧翻译在后台完成，结果会写入缓存，再次打开文章时从缓存展示
         translationJob = null
         if (link != null) {
             // 仅本次打开的显示态已水合稳定时才回写偏好：快速进出时 translation.showOriginal
             // 可能仍是水合前的原文瞬态，回写会把它固化成偏好，造成下次打开「先原文后译文」。
             val displayStateSettled = _session.value.article.translationHydratedFromDisk
-            if (displayStateSettled) {
+            if (pdf?.translation != null) {
+                launchClose { showOriginalDataStore.setShowOriginal(link, showOriginal) }
+            } else if (displayStateSettled && _session.value.article.fileBody == null) {
                 launchClose {
-                    withContext(Dispatchers.IO) {
+                    withContext(ioDispatcher) {
                         showOriginalDataStore.setShowOriginal(link, showOriginal)
                         showOriginalTitleInListDataStore.setShowOriginalTitleInList(link, showOriginal)
                     }
@@ -792,6 +787,7 @@ class ArticleSessionCoordinator(
                 _session.update { it.copy(article = it.article.copy(
                             preloadedBlocks = null,
                             preloadedBlocksIsFullText = false,
+                            openingBodyCachePending = false,
                             preloadedBlocksSettled = false,
                             preloadedNativeArticleEnabled = null,
                             currentArticleAutoSummary = null,
@@ -846,6 +842,7 @@ class ArticleSessionCoordinator(
                     currentArticleAutoSummary = null,
                     preloadedBlocks = null,
                     preloadedBlocksIsFullText = false,
+                    openingBodyCachePending = false,
                     preloadedBlocksSettled = false,
                     preloadedNativeArticleEnabled = null,
                     preloadedTranslatedBlocks = null,
@@ -867,7 +864,7 @@ class ArticleSessionCoordinator(
         pendingReadingFactsFlush = null
         if (pendingFlush != null) {
             val (snapshot, memReadLinks) = pendingFlush
-            appScope.launch(Dispatchers.IO) {
+            appScope.launch(ioDispatcher) {
                 val diskLinks = readLinksDataStore.getReadLinks()
                 appendReadingFacts(snapshot, memReadLinks union diskLinks)
             }

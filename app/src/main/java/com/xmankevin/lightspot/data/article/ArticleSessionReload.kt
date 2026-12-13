@@ -4,6 +4,7 @@ import android.util.Log
 import com.xmankevin.lightspot.data.insight.article.ArticleReadingSessionTracker
 import com.xmankevin.lightspot.data.insight.article.articleBlocksPlainTextCharCount
 import com.xmankevin.lightspot.data.model.FeedItem
+import com.xmankevin.lightspot.util.coroutines.runCatchingCancellable
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.update
 
@@ -36,9 +37,12 @@ fun ArticleSessionCoordinator.reloadCurrentArticle(
                 isArticleReloading = true,
                 preloadedBlocks = null,
                 preloadedBlocksIsFullText = false,
+                openingBodyCachePending = false,
                 preloadedBlocksSettled = false,
+                bodyLoadFailed = false,
+                wafUnlockClientRender = st.article.wafUnlockInProgress && st.article.wafUnlockClientRender,
                 preloadedTranslatedBlocks = null,
-                currentArticleAutoSummary = null,
+                currentArticleAutoSummary = st.article.currentArticleAutoSummary?.takeIf { it.fromPdf },
                 cachedArticleHtml = st.article.cachedArticleHtml - link,
                 itemTranslations = st.article.itemTranslations - link,
                 itemBodyShowOriginal = st.article.itemBodyShowOriginal - link,
@@ -49,42 +53,47 @@ fun ArticleSessionCoordinator.reloadCurrentArticle(
         )
     }
     launchIO {
-        runCatching {
-            reloadArticleFromNetwork(item)
+        runCatchingCancellable {
+            val outcome = reloadArticleFromNetwork(item)
+            val preview = outcome.blocks.takeIf { ArticleBodyReadabilityPolicy.hasContent(it, outcome.feedItem.title) }
+            // 页面不再把纯链接当成可读预览，重新加载也必须直接交接，不能靠预览触发第二次请求。
+            outcome.attempt?.let { routeOpenedBody(outcome.feedItem, it, preview) }
+            outcome to preview
         }.fold(
-            onSuccess = { outcome ->
+            onSuccess = { (outcome, preview) ->
                 _session.update { st ->
                     if (st.article.selectedArticle?.link != link) return@update st
                     st.copy(
                         article = st.article.copy(
                             selectedArticle = outcome.feedItem,
                             isArticleReloading = false,
-                            preloadedBlocks = outcome.blocks.takeIf { it.isNotEmpty() },
-                            preloadedBlocksIsFullText = outcome.isFullText,
+                            preloadedBlocks = st.article.preloadedBlocks ?: preview,
+                            preloadedBlocksIsFullText = st.article.preloadedBlocksIsFullText || (preview != null && outcome.isFullText),
                             preloadedBlocksSettled = true,
+                            bodyLoadFailed = st.article.bodyLoadFailed || outcome.attempt?.fetchFailed == true,
                             preloadedTranslatedBlocks = null,
-                            currentArticleAutoSummary = null,
+                            currentArticleAutoSummary = st.article.currentArticleAutoSummary?.takeIf { it.fromPdf },
                         ),
                         translation = TranslationState(showOriginal = true),
                     )
                 }
-                if (_session.value.article.selectedArticle?.link == link) {
+                val current = _session.value.article
+                if (current.selectedArticle?.link == link) {
                     host.replaceFeedItem(link, outcome.feedItem)
-                    host.showToast(
-                        when {
-                            outcome.blocks.isEmpty() ->
-                                ArticleReloadUiMessages.emptyBlocksToast(networkReachableAtStart)
-                            else -> ArticleReloadUiMessages.SUCCESS
-                        },
-                    )
+                    if (!current.wafUnlockInProgress && current.fileBody == null) {
+                        host.showToast(
+                            if (current.preloadedBlocks.isNullOrEmpty()) ArticleReloadUiMessages.emptyBlocksToast(networkReachableAtStart)
+                            else ArticleReloadUiMessages.SUCCESS,
+                        )
+                    }
                 }
-                if (outcome.blocks.isNotEmpty()) {
+                if (preview != null) {
                     ArticleReadingSessionTracker.updateWordCount(
-                        articleBlocksPlainTextCharCount(outcome.blocks),
+                        articleBlocksPlainTextCharCount(preview),
                     )
                 }
                 val isFavorited = host.favoriteLinks.contains(link)
-                if (isFavorited && outcome.blocks.isNotEmpty()) {
+                if (isFavorited && (preview != null || current.fileBody is ArticleFileBody.PdfReady)) {
                     runSilentAutoSummaryIfNeeded(link, true)
                 }
             },
@@ -96,6 +105,7 @@ fun ArticleSessionCoordinator.reloadCurrentArticle(
                         article = st.article.copy(
                             isArticleReloading = false,
                             preloadedBlocksSettled = true,
+                            bodyLoadFailed = true,
                         ),
                     )
                 }

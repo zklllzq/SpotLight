@@ -1,23 +1,62 @@
 package com.xmankevin.lightspot.ui.business
 
-/**
- * PDF 阅读位置，以「页」为单位：阅读线（顶部内边距处）落在第几页的哪个比例。
- * 页距取相邻两页顶边之差，不可得时用上次的页距；页高不一致时只影响比例的线性度，
- * 拖动每一帧按当前位置重新求差值，不会累积偏差。
- */
-internal data class ArticlePdfScrollGeometry(
-    val positionPages: Float,
-    val maxPositionPages: Float,
-    val stridePx: Float,
-) {
-    val fraction: Float get() = (positionPages / maxPositionPages).coerceIn(0f, 1f)
+/** 只在文档变化时建一次前缀和。间距在 PDF 坐标系内，和页面一起缩放，末页后没有间距。 */
+internal class ArticlePdfPageIndexStore(heights: List<Int>) {
+    private val sums = LongArray(heights.size + 1)
+    val count = heights.size
 
-    /** 阅读线所在页，从 1 起。 */
-    fun currentPage(pageCount: Int): Int = (positionPages.toInt() + 1).coerceIn(1, pageCount.coerceAtLeast(1))
+    init {
+        heights.forEachIndexed { i, height ->
+            require(height > 0)
+            sums[i + 1] = sums[i] + height
+        }
+    }
+
+    fun top(page: Int, gap: Float): Double = sums[page] + page * gap.toDouble()
+    fun height(page: Int): Long = sums[page + 1] - sums[page]
+    fun total(gap: Float): Double = sums.last() + (count - 1) * gap.toDouble()
+
+    /** 页缝仍属于上一页；只有阅读线跨过下一页顶才切换页码。 */
+    fun anchor(y: Double, gap: Float): ArticlePdfScrollAnchor {
+        var low = 0
+        var high = count
+        while (low + 1 < high) {
+            val mid = (low + high) ushr 1
+            if (top(mid, gap) <= y) low = mid else high = mid
+        }
+        return ArticlePdfScrollAnchor(low, ((y - top(low, gap)) / height(low)).toFloat().coerceIn(0f, 1f))
+    }
+}
+
+/** 页码和阅读记忆取自阅读线；滑块和拖动使用整个文档实际可滚动的像素长度。 */
+internal data class ArticlePdfScrollGeometry(
+    val anchor: ArticlePdfScrollAnchor,
+    val positionPx: Double,
+    val maxPositionPx: Double,
+    val stridePx: Float,
+    private val index: ArticlePdfPageIndexStore? = null,
+    private val gap: Float = 0f,
+    private val zoom: Float = 1f,
+) {
+    val fraction: Float get() = (positionPx / maxPositionPx).toFloat().coerceIn(0f, 1f)
+
+    /** 短末页无法滚到阅读线时，到底仍明确显示最后一页，不改变真实阅读锚点。 */
+    fun currentPage(pageCount: Int): Int =
+        if (maxPositionPx - positionPx < 1.0 && positionPx > 0.0) pageCount
+        else (anchor.page + 1).coerceIn(1, pageCount.coerceAtLeast(1))
 
     /** 从当前位置滚到 [targetFraction] 需要的纵向像素，正数向后翻。 */
     fun scrollDeltaPx(targetFraction: Float): Float =
-        (targetFraction.coerceIn(0f, 1f) * maxPositionPages - positionPages) * stridePx
+        (targetFraction.coerceIn(0f, 1f) * maxPositionPx - positionPx).toFloat()
+
+    fun deltaToAnchor(target: ArticlePdfScrollAnchor): Float {
+        val ratio = target.contentY.coerceIn(0f, 1f).toDouble()
+        val offset = if (index != null) {
+            val page = target.page.coerceIn(0, index.count - 1)
+            (index.top(page, gap) + ratio * index.height(page)) * zoom
+        } else (target.page + ratio) * stridePx
+        return (offset.coerceIn(0.0, maxPositionPx) - positionPx).toFloat()
+    }
 }
 
 /** 阅读线落在第 [page] 页（从 0 起）、页内比例 [contentY]（0 到 1），不随缩放与屏幕宽度变。 */
@@ -51,18 +90,33 @@ internal fun articlePdfScrollGeometry(
     viewportHeightPx: Int,
     topInsetPx: Int,
     bottomInsetPx: Int,
+    index: ArticlePdfPageIndexStore? = null,
+    zoom: Float = 1f,
+    gap: Float = 0f,
 ): ArticlePdfScrollGeometry? {
-    if (pageCount <= 0 || viewportHeightPx <= 0) return null
+    if (firstVisiblePage !in 0 until pageCount || viewportHeightPx <= 0 || !firstPageTopPx.isFinite()) return null
+    val readablePx = (viewportHeightPx - topInsetPx - bottomInsetPx).coerceAtLeast(1)
+    if (index != null && index.count == pageCount) {
+        if (zoom <= 0f || !zoom.isFinite()) return null
+        val max = index.total(gap) * zoom - readablePx
+        if (max <= 0) return null
+        val y = (index.top(firstVisiblePage, gap) * zoom + topInsetPx - firstPageTopPx).coerceIn(0.0, max)
+        return ArticlePdfScrollGeometry(
+            index.anchor(y / zoom, gap), y, max, index.height(firstVisiblePage) * zoom, index, gap, zoom,
+        )
+    }
+    // 原件的尺寸尚未返回时才使用可见页估计。生成的译本随页码映射携带精确页高。
     val stride = nextPageTopPx?.minus(firstPageTopPx)?.takeIf { it > 0f }
         ?: fallbackStridePx.takeIf { it > 0f }
         ?: return null
-    val readablePx = (viewportHeightPx - topInsetPx - bottomInsetPx).coerceAtLeast(1)
-    val maxPosition = pageCount - readablePx / stride
-    if (maxPosition <= 0f) return null
-    val position = firstVisiblePage + (topInsetPx - firstPageTopPx) / stride
+    val max = pageCount * stride.toDouble() - readablePx
+    if (max <= 0.0) return null
+    val y = (firstVisiblePage * stride.toDouble() + topInsetPx - firstPageTopPx).coerceIn(0.0, max)
+    val position = y / stride
     return ArticlePdfScrollGeometry(
-        positionPages = position.coerceIn(0f, maxPosition),
-        maxPositionPages = maxPosition,
+        anchor = ArticlePdfScrollAnchor(position.toInt(), (position % 1).toFloat()),
+        positionPx = y,
+        maxPositionPx = max,
         stridePx = stride,
     )
 }

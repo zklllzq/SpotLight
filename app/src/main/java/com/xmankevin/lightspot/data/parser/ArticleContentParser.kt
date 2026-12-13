@@ -277,9 +277,7 @@ object ArticleContentParser {
     /** 从页面中提取第一个作者区，解析为 AuthorCardBlock 并追加到 blocks 末尾，供资讯内容页在正文后以统一卡片展示。 */
     internal fun tryAppendAuthorBlock(body: Element, blocks: MutableList<ArticleBlock>) {
         val authorEl = body.select(authorContainerSelectors).firstOrNull() ?: return
-        val avatarUrl = authorEl.select("img").firstOrNull()?.let { img ->
-            img.attr("abs:src").ifBlank { resolveUrl(img, "data-src") }.ifBlank { resolveUrl(img, "src") }.takeIf { it.isNotBlank() }
-        }
+        val avatarUrl = resolveMediaUrl(authorEl.selectFirst("img")).ifBlank { null }
         val fullText = normalizeText(authorEl.text())
         val name = authorEl.select("h1, h2, h3, h4, .author-name, .name, [class*='author-name'], strong").firstOrNull()?.text()?.trim()
             ?: fullText.lines().firstOrNull()?.trim().orEmpty()
@@ -487,9 +485,7 @@ object ArticleContentParser {
 
     internal fun paragraphFromEmojiRasterIfAny(imgEl: Element, container: Element? = null): ArticleBlock.ParagraphBlock? {
         if (!isEmojiRasterImageElement(imgEl)) return null
-        var src = resolveMediaUrl(imgEl)
-        if (src.isBlank() && container != null) src = resolveMediaUrl(container)
-        if (src.isBlank()) src = resolveImageUrlFromParentAnchor(imgEl)
+        val src = resolveImageSource(imgEl, container)
         if (src.isBlank()) return null
         val t = emojiRasterReplacementText(imgEl, src)?.trim().orEmpty()
         if (t.isEmpty()) return null
@@ -536,7 +532,8 @@ object ArticleContentParser {
         val anchor = imgEl.parent()?.takeIf { it.tagName().equals("a", ignoreCase = true) }
             ?: imgEl.closest("a")
         val href = resolveUrl(anchor, "href")
-        val poster = resolveMediaUrl(imgEl).takeIf { ArticleMediaUrlUsability.isUsableRemotePoster(it) }
+        val source = resolveImageSource(imgEl, container)
+        val poster = source.takeIf { ArticleMediaUrlUsability.isUsableRemotePoster(it) }
         val hints = buildString {
             if (anchor != null) {
                 append(anchor.className())
@@ -566,6 +563,7 @@ object ArticleContentParser {
                     captionOverride = captionOverride,
                     captionSpans = captionSpans,
                     container = container,
+                    source = source,
                 )
         }
     }
@@ -575,11 +573,9 @@ object ArticleContentParser {
         captionOverride: String? = null,
         captionSpans: List<SpanSegment> = emptyList(),
         container: Element? = null,
+        source: String = resolveImageSource(el, container),
     ): ArticleBlock.ImageBlock? {
-        var src = resolveMediaUrl(el)
-        if (src.isBlank() && container != null) src = resolveMediaUrl(container)
-        if (src.isBlank()) src = resolveImageUrlFromParentAnchor(el)
-        src = preferRasterOverRemoteSvg(el, container, src)
+        val src = preferRasterOverRemoteSvg(el, container, source)
         if (src.isBlank() || !ArticleMediaUrlUsability.isUsableMediaCandidate(src)) return null
         if (isEmojiRasterImageElement(el)) return null
         val captionRaw = captionOverride
@@ -624,8 +620,7 @@ object ArticleContentParser {
     }
 
     internal fun parseVideoElement(el: Element): ArticleBlock.VideoBlock? {
-        val src = resolveMediaUrl(el)
-            .ifBlank { resolveMediaUrl(el.select("source").firstOrNull()) }
+        val src = resolvePlayableSource(el)
         if (src.isBlank()) return null
         val poster = resolveMediaUrl(el, "poster").takeIf { it.isNotBlank() }
         return ArticleBlock.VideoBlock(url = src, poster = poster, provider = null)

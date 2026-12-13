@@ -114,6 +114,7 @@ object LightSpotMigrationManifest {
         )
     } + listOf(
         LightSpotV15015Migration.declaration(),
+        LightSpotV15016Migration.declaration(),
     )
 
     fun registry(): MigrationRegistry = MigrationRegistry.fromDeclarations(declarations())

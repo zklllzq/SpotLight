@@ -58,15 +58,18 @@ object HtmlLinkParser {
     }
 
     internal fun bodyToParagraphPlain(body: Element): String {
-        val blocks = body.children()
-        val raw = if (blocks.isEmpty()) {
-            body.wholeText()
-        } else {
-            blocks.joinToString("\n\n") { el ->
-                el.wholeText().replace('\u00a0', ' ').trim()
+        // RSS 也会直接给出「文本 <a>链接</a> 文本」，只枚举 children() 会丢失两侧文本。
+        val raw = buildString {
+            for (node in body.childNodes()) {
+                when {
+                    node is TextNode -> append(node.wholeText)
+                    node is Element && node.isBlock -> append("\n\n").append(node.wholeText().trim()).append("\n\n")
+                    node is Element && node.tagName() == "br" -> append('\n')
+                    node is Element -> append(node.wholeText())
+                }
             }
         }
-        return raw.replace('\u00a0', ' ').trim()
+        return raw.replace('\u00a0', ' ').replace(Regex("""\n(?:[ \t]*\n)+"""), "\n\n").trim()
     }
 
     fun replacePlaceholdersWithLinks(

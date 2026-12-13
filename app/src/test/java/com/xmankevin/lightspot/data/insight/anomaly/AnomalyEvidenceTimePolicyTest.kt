@@ -1,11 +1,72 @@
 package com.xmankevin.lightspot.data.insight.anomaly
 
+import com.xmankevin.lightspot.data.json.LightSpotJsonEngine
+import com.xmankevin.lightspot.data.remote.websearch.decodeDeepSeekSearchResults
+import java.time.Instant
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AnomalyEvidenceTimePolicyTest {
+
+    @Test
+    fun searchTimeSurvivesSourceOnlySnapshotAndTimelineRefresh() {
+        val raw = """{"results":[{"url":"https://example.com/2026/11/28/story","title":"芯片行业新进展",
+            "summary":"回顾2022年3月5日的往事","date":"2026-11-28T18:21:30+00:00"}]}"""
+        val hits = decodeDeepSeekSearchResults(raw)
+        val stamp = "2026-11-28T18:21:30+00:00"
+        val fresh = collectAnomalyWebEvidence(hits)
+        assertEquals(stamp, fresh.timeline.single().dateOrRelTime)
+        assertEquals(stamp, fresh.sources.single().dateOrRelTime)
+        val alert = AnomalyAlert("芯片话题骤增", AnomalyAlert.Kind.SURGE, emptyList(), "sig", evidenceSources = fresh.sources)
+        val json = LightSpotJsonEngine.shared
+        val restored = json.decodeFromString(AnomalyAlert.serializer(), json.encodeToString(AnomalyAlert.serializer(), alert))
+        val refreshed = refreshAnomalyEvidenceTimes(restored)
+        val now = Instant.parse("2026-11-29T00:00:00Z").toEpochMilli()
+        for (snapshot in listOf(restored, refreshed)) {
+            val node = evidenceChainNodes(snapshot.evidenceSources.orEmpty(), snapshot.timeline.orEmpty(), now).single()
+            assertEquals(stamp, node.whenLabel)
+            assertEquals(Instant.parse("2026-11-28T18:21:30Z").toEpochMilli(), node.sortMillis)
+            assertTrue(formatEvidenceTimeLabel(node.whenLabel, now).isNotBlank())
+        }
+    }
+
+    @Test
+    fun missingMetadataUsesShortExcerptOrPathAndDoesNotInventTime() {
+        val hits = decodeDeepSeekSearchResults(
+            """{"results":[
+                {"url":"https://example.com/story","date":null,"snippet":"发布于2026年11月28日","summary":"长摘要不带时间"},
+                {"url":"https://example.com/20261128/story","date":"unknown"},
+                {"url":"https://example.com/story?redirect=/2026/11/28/","date":"2026-02-30T12:00:00Z"}
+            ]}""",
+        )
+        assertEquals("2026年11月28日", hits[0].evidenceDate())
+        assertEquals("2026-11-28", hits[1].evidenceDate())
+        assertNull(hits[2].evidenceDate())
+        assertEquals("2026-11-28", extractEvidenceUrlDate("https://example.com/2026/1128/story.html"))
+        assertEquals("2026-11-28", extractEvidenceUrlDate("https://example.com/story-2026-11-28.html"))
+        assertNull(extractEvidenceUrlDate("https://example.com/20260230/story"))
+        assertEquals("2026-11", extractEvidenceUrlDate("https://example.com/20261399/2026/11/story"))
+        assertEquals("2026-11-28", extractEvidenceUrlDate("https://example.com/20261399/2026-11-28.html"))
+    }
+
+    @Test
+    fun sameUrlCanGainPrecisionButOtherPagesOnThatHostKeepTheirOwnIdentity() {
+        val url = "https://a.com/old"
+        val stamp = "2026-11-28T08:00:00Z"
+        val source = AnomalyAlert.EvidenceSource("a.com", "旧报道的标题", url)
+        val point = AnomalyAlert.TimelinePoint("昨天", "旧报道的摘要", "a.com", url)
+        val merged = mergeAnomalyWebEvidence(
+            listOf(source), listOf(point), listOf(source.copy(dateOrRelTime = stamp)),
+            listOf(point.copy(dateOrRelTime = stamp)), emptyList(), Instant.parse(stamp).toEpochMilli(),
+        )
+        assertEquals(stamp, merged.sources.single().dateOrRelTime)
+        assertEquals(stamp, merged.timeline.single().dateOrRelTime)
+        val other = source.copy(url = "https://a.com/other", cachedArticleLink = "https://a.com/other")
+        val nodes = evidenceChainNodes(listOf(other), merged.timeline, Instant.parse(stamp).toEpochMilli())
+        assertTrue(nodes.single { it.link == url }.cachedArticleLink.isBlank())
+    }
 
     @Test
     fun urlDateWinsOverSnippetOldYear() {

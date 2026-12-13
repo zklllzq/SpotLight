@@ -150,9 +150,13 @@ object TranslationPostProcessor {
             """|[^。！？\n]*?不要译[成为]影视剧[^。！？\n]*[。．]?""",
     )
 
+    // 长英文引用可能完全没有中文句号。先筛必含词，避免逐字符回溯整行。
+    private fun mayContainInstructionEcho(text: String): Boolean =
+        text.contains("不要") || ('Q' in text && '季' in text)
+
     internal fun stripPromptInstructionEcho(text: String): String {
         var s = text
-        s = PROMPT_ECHO_SENTENCE.replace(s, "")
+        if (mayContainInstructionEcho(s)) s = PROMPT_ECHO_SENTENCE.replace(s, "")
         s = s.replace(Regex("""[ \t]{2,}"""), " ")
         s = s.replace(Regex("""\n{3,}"""), "\n\n")
         return s.trim()
@@ -231,7 +235,7 @@ object TranslationPostProcessor {
         val s = raw.trim()
         if (s.isEmpty()) return false
         if (CHAT_SPECIAL_TOKEN.containsMatchIn(s)) return true
-        if (PROMPT_ECHO_SENTENCE.containsMatchIn(s)) return true
+        if (mayContainInstructionEcho(s) && PROMPT_ECHO_SENTENCE.containsMatchIn(s)) return true
         if (META_PAREN.containsMatchIn(s)) return true
         if (META_INLINE_AFTER_SENTENCE.containsMatchIn(s)) return true
         if (META_BLOCK.containsMatchIn(s)) return true
@@ -293,6 +297,18 @@ object TranslationPostProcessor {
                 }
             }
         return s.replace(Regex("""\n{3,}"""), "\n\n").trim()
+    }
+
+    /**
+     * 云端逐项返回的是已对齐的可见文本。只做无损的段内规范化；不能按句数截尾、
+     * 去重相似段、删除引用中的小写词或把短标题换回原文。异常交给分批器重译。
+     */
+    internal fun polishCloudPiece(source: String, dest: String, chinese: Boolean): String {
+        val clean = sanitizePlain(dest)
+        if (!chinese || clean.none { it.code in 0x4E00..0x9FFF }) return clean
+        val simplified = preferSimplifiedChinese(clean)
+        val fiscal = repairFiscalQuarterTerms(source, simplified)
+        return TranslationInstitutionGlossary.repair(source, TranslationEnglishMonths.repair(source, fiscal))
     }
 
     fun polishAgainstSource(source: String, dest: String): String {

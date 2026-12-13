@@ -24,6 +24,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import kotlin.coroutines.coroutineContext
 import com.xmankevin.lightspot.data.article.ArticleSessionStateWriter
+import com.xmankevin.lightspot.data.article.pdf.PdfArticleRepository
 
 class TranslationCoordinator(
     private val _session: ArticleSessionStateWriter,
@@ -39,11 +40,23 @@ class TranslationCoordinator(
     private val showOriginalDataStore: ShowOriginalDataStore,
     private val showOriginalTitleInListDataStore: ShowOriginalTitleInListDataStore,
     private val onToast: (String) -> Unit,
+    pdfRepository: PdfArticleRepository,
     private val onTranslationSuccess: (() -> Unit)? = null,
     private val onTranslationFinishedForLink: ((String) -> Unit)? = null,
 ) {
     var translationJob: Job? = null
     private val sidecarLoader = TranslationSidecarBatchLoader(feedRepo, uiPerformanceProtected, isArticleOpenForPreVectorization)
+    internal val pdf = PdfTranslationCoordinator(
+        _session, llmTaskRouter, translation, onDeviceTaskQueue,
+        cloudReady = {
+            if (deepSeekDataStore.getEffectiveApiKey().isBlank()) {
+                onToast("API Key 未配置")
+                false
+            } else checkBalanceAndSync()
+        },
+        toast = onToast,
+        repository = pdfRepository,
+    )
 
     /**
      * 译文已改为按 link 分片读取（[loadItemTranslationsForItems] 走 [com.xmankevin.lightspot.data.source.FeedRepository.getTranslationsForLinks]），
@@ -201,9 +214,7 @@ class TranslationCoordinator(
          * 若仍把 [Result.success] 交回队列，协调器会 taskCompleted，出现「任务卡片成功、正文显示翻译失败」。
          */
         suspend fun finalizeTranslation(translateResult: Result<OnDeviceTranslateOutcome>) {
-            val destForAnchors = translateResult.getOrNull()?.let { outcome ->
-                TranslationPostProcessor.sanitizePlain(outcome.body)
-            }.orEmpty()
+            val destForAnchors = translateResult.getOrNull()?.body.orEmpty()
             // 端侧另译链上短语易串台/行数崩溃，且本轮几何回填已能套对出处句与数字专名；只在云侧摘录。
             val translatedAnchors = if (links.isNotEmpty() && translateResult.isSuccess && !useOnDevice) {
                 try {
@@ -215,7 +226,7 @@ class TranslationCoordinator(
                 } catch (e: CancellationException) {
                     throw e
                 } catch (t: Throwable) {
-                    Log.w("LightSpot/Translate", "translate link phrases skipped: ${t.message}")
+                    Log.w("LightSpot/Translate", "translate link phrases skipped: ${t::class.java.simpleName}")
                     null
                 }
             } else {
@@ -236,13 +247,10 @@ class TranslationCoordinator(
                     val tBodyRaw = outcome.body
                     val partial = outcome.partialSuccess || outcome.failedUnitCount > 0
                     if (!coroutineContext.isActive) return@onSuccess
-                    val titleSourceCtx = "$title\n$bodyPlainText"
-                    val tTitle = TranslationPostProcessor.polishAgainstSource(
-                        titleSourceCtx,
-                        TranslationPostProcessor.sanitizeTitle(tTitleRaw).ifBlank { tTitleRaw.trim() },
-                    ).ifBlank {
-                        TranslationPostProcessor.sanitizeTitle(tTitleRaw).ifBlank { tTitleRaw.trim() }
-                    }
+                    val cleanTitle = TranslationPostProcessor.sanitizeTitle(tTitleRaw).ifBlank { tTitleRaw.trim() }
+                    val tTitle = if (outcome.committedUnitCount > 0) {
+                        TranslationPostProcessor.polishAgainstSource("$title\n$bodyPlainText", cleanTitle).ifBlank { cleanTitle }
+                    } else cleanTitle
                     if (tTitle.isBlank() && tBodyRaw.isBlank()) {
                         TranslationFinalizeDiagnostics.logRejected(link, TranslationFinalizeRejectReason.BOTH_TITLE_AND_BODY_BLANK)
                         if (coroutineContext.isActive) {
@@ -267,26 +275,17 @@ class TranslationCoordinator(
                         }
                         return@onSuccess
                     }
-                    // 端侧段级稿已逐段过 [OnDeviceTranslateUnitGate]：整篇不再二次加工
-                    // （整篇 polish + Jsoup 重解析曾把假标签后的段落整批吞掉）。云侧维持原链路。
-                    // 注意：是否段级 HTML 稿以 [OnDeviceTranslateOutcome.isHtml] 为准——
-                    // 全文成功时草稿在 finalize 前已清，靠草稿判断会漏回旧链路（曾丢结尾标题块）。
+                    // 端侧和云端都已逐段处理；整篇 polish 会吞掉相似段、引用和末句。
                     val segmentDraft = OnDeviceTranslateDraftStore.matchingByLink(link)
-                    val onDeviceSegmented = useOnDevice && outcome.committedUnitCount > 0
-                    val sanitizedBody = if (onDeviceSegmented) {
-                        tBodyRaw
-                    } else {
-                        TranslationPostProcessor.polishAgainstSource(
-                            bodyPlainText,
-                            tBodyRaw,
+                    val sanitizedBody = tBodyRaw
+                    val healthMetric = if (outcome.bodyHealthChecked || outcome.committedUnitCount > 0 || partial) null else
+                        TranslationBodyHealth.evaluateCloudBody(
+                            source = if (outcome.isHtml) bodyHtml.orEmpty() else bodyToTranslate,
+                            dest = sanitizedBody,
+                            html = outcome.isHtml,
+                            linked = links.isNotEmpty(),
                         )
-                    }
-                    val healthMetric = TranslationBodyHealth.evaluateUnhealthyMetric(
-                        sanitizedBody,
-                        relaxLineRepeatForLinkPlaceholderArticle = links.isNotEmpty(),
-                    )
-                    val skipArticleHealth = outcome.committedUnitCount > 0 || partial
-                    if (healthMetric != null && !skipArticleHealth) {
+                    if (healthMetric != null) {
                         val reason = healthMetric.toFinalizeRejectReason()
                         TranslationFinalizeDiagnostics.logRejected(
                             link,
@@ -300,7 +299,7 @@ class TranslationCoordinator(
                     val alignSource = bodyHtml?.takeIf { it.isNotBlank() }
                     val alignedHtml = when {
                         // 段级稿 HTML：仅包展示壳，禁止再重解析/重切段
-                        onDeviceSegmented && outcome.isHtml ->
+                        outcome.isHtml ->
                             wrapAssembledTranslatedHtml(sanitizedBody)
                         // 先按原文块切段，再回填链接：比例切段会把半截 <a> 打成纯文本。
                         useHtmlTranslation && links.isEmpty() -> translatedBodyToHtml(
@@ -339,7 +338,7 @@ class TranslationCoordinator(
                         generatedAt = genTime,
                         partialSuccess = partial,
                         sourceFingerprint = draft?.sourceFingerprint,
-                        isHtml = draft?.isHtml == true,
+                        isHtml = draft?.isHtml ?: outcome.isHtml,
                         joinWith = draft?.joinWith,
                         sourceUnits = if (partial) draft?.sourceUnits else null,
                         destUnits = if (partial) draft?.destUnits else null,
@@ -360,7 +359,7 @@ class TranslationCoordinator(
                             generatedAt = genTime,
                             partialSuccess = partial,
                             sourceFingerprint = draft?.sourceFingerprint,
-                            isHtml = draft?.isHtml == true,
+                            isHtml = draft?.isHtml ?: outcome.isHtml,
                             joinWith = draft?.joinWith,
                             sourceUnits = if (partial) draft?.sourceUnits else null,
                             destUnits = if (partial) draft?.destUnits else null,
@@ -395,7 +394,7 @@ class TranslationCoordinator(
                     TranslationFinalizeDiagnostics.logRejected(
                         link,
                         TranslationFinalizeRejectReason.LLM_CHAIN_FAILURE,
-                        e.message ?: e::class.java.simpleName,
+                        e::class.java.simpleName,
                     )
                     if (coroutineContext.isActive && shouldApplyTranslationToOpenArticleUi()) {
                         _session.update {

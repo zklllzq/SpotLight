@@ -32,15 +32,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.layout.size
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
+import com.xmankevin.lightspot.ui.unified.readingContentSwap
+import com.xmankevin.lightspot.ui.unified.readingContentTransition
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -57,9 +52,11 @@ import com.xmankevin.lightspot.ui.unified.icon.AppIconStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import com.xmankevin.lightspot.ui.unified.FluxLampEmptyState
+import com.xmankevin.lightspot.ui.unified.UnifiedEmptyStateOverlay
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.IntState
 import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.MutableState
 import androidx.compose.ui.platform.LocalContext
@@ -110,92 +107,45 @@ internal fun ArticleScreenAnimatedBody(
     var articlePodcastCardSelected by articlePodcastCardSelectedState
     var cachedArticleMap by cachedArticleMapState
     val context = LocalContext.current
+    val fileBody = uiState.article.fileBody.takeIf { uiState.article.selectedArticle?.link == article.link }
+    val pdfReady = fileBody as? ArticleFileBody.PdfReady
+    var pdfOpenFailed by remember(article.link, pdfReady?.displayedUri) { mutableStateOf(false) }
+    val topInset = topBarHeightDp + 16.dp
+    val bottomInset = navBarBottom + 16.dp + pageBottomEdgeClearance()
+    if (pdfReady != null && !pdfOpenFailed) {
+        com.xmankevin.lightspot.ui.business.ArticlePdfEditionHost(
+            body = pdfReady,
+            scrollStore = pdfScrollStore,
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(top = topInset, bottom = bottomInset),
+            onFailure = { translated ->
+                if (translated) articleSession.onPdfTranslationOpenFailed(article.link, pdfReady.displayedUri)
+                else pdfOpenFailed = true
+            },
+            modifier = Modifier.fillMaxSize().testTag("article_pdf_body").unifiedHit("article.pdf.body"),
+        )
+    }
+    // 内容先按原尺寸挂载，PDF 不参与透明度或尺寸动画。正文与空页面在同一个过渡里交叉淡化：
+    // 切到加载、待翻译或网页渲染时，旧正文随空页面淡入而淡出，不当帧移除。进场等待（缓存命中）切到正文直接显示。
+    val reading = contentKey.startsWith("blocks_") || contentKey.startsWith("file_unsupported_")
+    val frame = if (reading) {
+        ArticleReadingFrame(contentKey, blocks, displayedTitleForBody, sourceTitleForBody, sourceBlocksForBody)
+    } else {
+        ArticleReadingFrame(contentKey, null, displayedTitleForBody, null, null)
+    }
     AnimatedContent(
-                                        targetState = contentKey,
-                                        transitionSpec = {
-                                            val toBlocks = targetState.startsWith("blocks_")
-                                            val fromBlocks = initialState.startsWith("blocks_")
-                                            when {
-                                                // 错峰占位 → 真实正文：避免与外层 slide+fade 叠一层 200ms 交叉淡化，体感「先出字再闪一下刷新」
-                                                initialState.startsWith("overlay_enter_hold") && toBlocks -> {
-                                                    EnterTransition.None togetherWith ExitTransition.None
-                                                }
-                                                isArticleBodyPlaceholderContentKey(initialState) && toBlocks -> {
-                                                    fadeIn(
-                                                        animationSpec = tween(
-                                                            ARTICLE_BODY_PLACEHOLDER_TO_BLOCKS_FADE_IN_MS,
-                                                            easing = FastOutSlowInEasing,
-                                                        ),
-                                                    ) togetherWith fadeOut(
-                                                        animationSpec = tween(
-                                                            ARTICLE_BODY_PLACEHOLDER_TO_BLOCKS_FADE_OUT_MS,
-                                                            easing = FastOutSlowInEasing,
-                                                        ),
-                                                    )
-                                                }
-                                                fromBlocks && targetState.startsWith("blocks_") -> {
-                                                    if (initialState == targetState) {
-                                                        EnterTransition.None togetherWith ExitTransition.None
-                                                    } else {
-                                                        fadeIn(
-                                                            animationSpec = tween(140, easing = FastOutSlowInEasing),
-                                                        ) togetherWith fadeOut(
-                                                            animationSpec = tween(110, easing = FastOutSlowInEasing),
-                                                        )
-                                                    }
-                                                }
-                                                else -> {
-                                                    fadeIn(
-                                                        animationSpec = tween(120, easing = FastOutSlowInEasing),
-                                                    ) togetherWith fadeOut(
-                                                        animationSpec = tween(100, easing = FastOutSlowInEasing),
-                                                    )
-                                                }
-                                            }
-                                        },
-                                        label = "articleContentAnimated",
-                                    ) { targetKey ->
+        targetState = frame,
+        contentKey = { it.key },
+        transitionSpec = {
+            if (initialState.key.startsWith("overlay_enter_hold_")) readingContentSwap() else readingContentTransition()
+        },
+        label = "articleContentAnimated",
+    ) { shown ->
+            val (targetKey, blocks, displayedTitleForBody, sourceTitleForBody, sourceBlocksForBody) = shown
+            // 出场的列表不再写入活动阅读位置。
+            val readingState = if (targetKey == contentKey) nativeListState else remember(nativeListState) {
+                LazyListState(nativeListState.firstVisibleItemIndex, nativeListState.firstVisibleItemScrollOffset)
+            }
                                         when {
-                                            targetKey.startsWith("translation_pending") -> {
-                                                ArticleLoadingPlaceholder(
-                                                    title = resolveArticleDisplayTitle(
-                                                        uiState.translation.showOriginal,
-                                                        uiState.translation.translatedTitle,
-                                                        article.title,
-                                                    ),
-                                                    modifier = Modifier
-                                                        .fillMaxSize()
-                                                        .padding(top = topBarHeightDp + 16.dp),
-                                                )
-                                            }
-                                            targetKey.startsWith("loading_") -> {
-                                                ArticleLoadingPlaceholder(
-                                                    title = resolveArticleDisplayTitle(
-                                                        uiState.translation.showOriginal,
-                                                        uiState.translation.translatedTitle,
-                                                        article.title,
-                                                    ),
-                                                    modifier = Modifier
-                                                        .fillMaxSize()
-                                                        .padding(top = topBarHeightDp + 16.dp),
-                                                )
-                                            }
-                                            targetKey.startsWith("file_pdf_loading_") -> {
-                                                val cachedKnown = when (val body = uiState.article.fileBody) {
-                                                    is ArticleFileBody.PdfLoading -> body.cached
-                                                    is ArticleFileBody.PdfReady -> true
-                                                    else -> null
-                                                }
-                                                FluxLampEmptyState(
-                                                    text = cachedKnown?.let { pdfLoadingText(cached = it) }.orEmpty(),
-                                                    modifier = Modifier
-                                                        .fillMaxSize()
-                                                        .padding(top = topBarHeightDp + 16.dp),
-                                                )
-                                            }
-                                            targetKey.startsWith("file_failed_") -> {
-                                                ArticlePdfFailedTip(topPadding = topBarHeightDp + 16.dp)
-                                            }
                                             targetKey.startsWith("file_unsupported_") -> {
                                                 ArticleFileBodyTip(
                                                     text = "暂不支持在应用内打开这类文件",
@@ -203,43 +153,6 @@ internal fun ArticleScreenAnimatedBody(
                                                     topPadding = topBarHeightDp + 16.dp,
                                                     onClick = { openUrlInBrowser(context, article.link) },
                                                     cliId = "article.file.browse",
-                                                )
-                                            }
-                                            targetKey.startsWith("file_pdf_") -> {
-                                                val pdfReady = uiState.article.fileBody as? ArticleFileBody.PdfReady
-                                                val placeholder: @Composable () -> Unit = {
-                                                    FluxLampEmptyState(
-                                                        text = pdfLoadingText(cached = true),
-                                                        modifier = Modifier
-                                                            .fillMaxSize()
-                                                            .padding(top = topBarHeightDp + 16.dp),
-                                                    )
-                                                }
-                                                if (pdfReady == null) {
-                                                    placeholder()
-                                                } else {
-                                                    com.xmankevin.lightspot.ui.business.ArticlePdfViewerHost(
-                                                        pdfUri = Uri.parse(pdfReady.uri),
-                                                        scrollStore = pdfScrollStore,
-                                                        contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                                                            top = topBarHeightDp + 16.dp,
-                                                            bottom = 16.dp + navBarBottom + pageBottomEdgeClearance(),
-                                                        ),
-                                                        placeholder = placeholder,
-                                                        failure = { ArticlePdfFailedTip(topPadding = topBarHeightDp + 16.dp) },
-                                                        modifier = Modifier
-                                                            .fillMaxSize()
-                                                            .testTag("article_pdf_body")
-                                                            .unifiedHit("article.pdf.body"),
-                                                    )
-                                                }
-                                            }
-                                            targetKey.startsWith("overlay_enter_hold") -> {
-                                                ArticleLoadingPlaceholder(
-                                                    title = displayedTitleForBody,
-                                                    modifier = Modifier
-                                                        .fillMaxSize()
-                                                        .padding(top = topBarHeightDp + 16.dp),
                                                 )
                                             }
                                             targetKey.startsWith("blocks_") -> {
@@ -272,7 +185,7 @@ internal fun ArticleScreenAnimatedBody(
                                                 }
                                                 ArticleBlockList(
                                                     blocks = bodyBlocks,
-                                                    listState = nativeListState,
+                                                    listState = readingState,
                                                     modifier = Modifier
                                                         .fillMaxSize()
                                                         .graphicsLayer { alpha = if (restoreVeiled()) 0f else 1f }
@@ -282,9 +195,6 @@ internal fun ArticleScreenAnimatedBody(
                                                         bottom = 16.dp + navBarBottom + pageBottomEdgeClearance(),
                                                     ),
                                                     displayTitle = displayedTitleForBody,
-                                                    fullTextLoading = wafUnlockInProgress,
-                                                    fullTextLoadingClientRender = uiState.article.wafUnlockClientRender,
-                                                    fullTextLoadingRemainingSeconds = { wafRemainingSeconds.intValue },
                                                     autoSummaryEntry = uiState.article.currentArticleAutoSummary,
                                                     podcastEntry = podcastEntry,
                                                     playbackState = playbackState,
@@ -430,12 +340,39 @@ internal fun ArticleScreenAnimatedBody(
                                                     }
                                                 )
                                             }
-                                            else -> {
-                                                ArticleNoBlocksPlaceholder(modifier = Modifier.fillMaxSize())
-                                            }
                                         }
-                                    }
+    }
+    ArticleEmptyPageOverlay(
+        contentKey = contentKey,
+        fileBody = fileBody,
+        firstPdfContentDrawn = { pdfScrollStore.activeEdition.firstContentDrawn },
+        pdfOpenFailed = pdfOpenFailed,
+        browserRemainingSeconds = wafRemainingSeconds.takeIf { wafUnlockInProgress },
+        clientRender = uiState.article.wafUnlockClientRender,
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(top = topInset, bottom = bottomInset),
+    )
+}
 
+/** 倒计时与 PDF 首帧在这里读取，每秒刷新只重组空页面浮层。 */
+@Composable
+private fun ArticleEmptyPageOverlay(
+    contentKey: String,
+    fileBody: ArticleFileBody?,
+    firstPdfContentDrawn: () -> Boolean,
+    pdfOpenFailed: Boolean,
+    browserRemainingSeconds: IntState?,
+    clientRender: Boolean,
+    contentPadding: androidx.compose.foundation.layout.PaddingValues,
+) {
+    UnifiedEmptyStateOverlay(
+        page = articleEmptyPage(
+            contentKey, fileBody, firstPdfContentDrawn(), pdfOpenFailed,
+            browserRemainingSeconds = browserRemainingSeconds?.intValue ?: 0,
+            clientRender = clientRender,
+        ),
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = contentPadding,
+    )
 }
 
 private fun openUrlInBrowser(context: android.content.Context, url: String) {
@@ -444,11 +381,6 @@ private fun openUrlInBrowser(context: android.content.Context, url: String) {
     } catch (_: Exception) {
         showDisplayToast(context, "无法打开链接", Toast.LENGTH_SHORT)
     }
-}
-
-@Composable
-private fun ArticlePdfFailedTip(topPadding: androidx.compose.ui.unit.Dp) {
-    ArticleFileBodyTip(text = "无法打开这份 PDF", icon = AppIconStore.Default.Error, topPadding = topPadding)
 }
 
 /** 文件正文面的提示条：普通高度，左右 16dp，贴在顶栏下方。 */
@@ -470,6 +402,3 @@ private fun ArticleFileBodyTip(
         )
     }
 }
-
-private fun pdfLoadingText(cached: Boolean): String =
-    if (cached) "正在打开已缓存的 PDF" else "正在下载并加载 PDF 文件"

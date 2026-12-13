@@ -1,20 +1,11 @@
 package com.xmankevin.lightspot.data.insight.favorite
 import android.util.Log
-import com.xmankevin.lightspot.data.insight.profile.AiProfileRefreshTrigger
-import com.xmankevin.lightspot.data.insight.favorite.FavoriteOneLineBatchInput
-import com.xmankevin.lightspot.data.insight.favorite.FavoriteTopicSync
-import com.xmankevin.lightspot.data.insight.follow.FollowAttentionRank
-import com.xmankevin.lightspot.data.insight.topic.TopicClassificationRunGuard
+import com.xmankevin.lightspot.data.article.pdf.PdfFavoriteContent
+import com.xmankevin.lightspot.data.insight.article.resolveArticlePagePlainBodyForInsightThreshold
 import com.xmankevin.lightspot.data.insight.topic.TopicTagSelectionRepository
-import org.jsoup.Jsoup
-import com.xmankevin.lightspot.data.insight.favorite.buildFavoriteInsightContextForPrompt
-import com.xmankevin.lightspot.data.insight.favorite.reusableOneLineSummaryForFavorite
 import com.xmankevin.lightspot.data.llm.FavoriteSummaryDuplicateException
-import com.xmankevin.lightspot.data.llm.policy.InferenceEnqueuePolicy
 import com.xmankevin.lightspot.data.llm.InferenceTaskCoordinator
-import com.xmankevin.lightspot.data.llm.orchestration.InterruptedTaskIdentity
-import com.xmankevin.lightspot.data.llm.prevec.NotInterestedVectorRepository
-import com.xmankevin.lightspot.data.model.FeedItem
+import com.xmankevin.lightspot.data.llm.policy.InferenceEnqueuePolicy
 import com.xmankevin.lightspot.data.prefs.AiCapability
 import com.xmankevin.lightspot.data.prefs.FAV_AUTO_FAIL_EMPTY_OUTPUT
 import com.xmankevin.lightspot.data.prefs.FAV_AUTO_FAIL_NONE
@@ -23,24 +14,25 @@ import com.xmankevin.lightspot.data.prefs.FAV_AUTO_FAIL_QUOTA
 import com.xmankevin.lightspot.data.prefs.FAV_AUTO_FAIL_TIMEOUT
 import com.xmankevin.lightspot.data.prefs.FavoriteAutoSummaryEntry
 import com.xmankevin.lightspot.data.prefs.ModelSlot
-import com.xmankevin.lightspot.data.prefs.NotInterestedEntry
-import com.xmankevin.lightspot.data.prefs.NotInterestedReasonType
-import com.xmankevin.lightspot.data.prefs.TOPIC_STATUS_RUNNING
-import com.xmankevin.lightspot.data.prefs.disabledActionToast
 import com.xmankevin.lightspot.data.remote.DeepSeekCallGuard
+import com.xmankevin.lightspot.util.coroutines.runCatchingCancellable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.yield
+import java.util.concurrent.ConcurrentHashMap
 
-class FavoriteSummaryCoordinator(
+internal class FavoriteSummaryCoordinator(
     private val host: FavoriteSummaryHost,
 ) {
     /** 每 link 一份收藏摘要任务 Job；由本协调器唯一持有，取消入口见 [cancelJobForLink]。 */
     private val favoriteSummaryJobs = mutableMapOf<String, Job>()
+
+    /** 旧 RSS 摘要改用 PDF 正文重写，每条每个进程只试一次；失败不反复下载和识别。 */
+    private val pdfMigrationTried: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
     fun cancelJobForLink(link: String) {
         favoriteSummaryJobs.remove(link)?.cancel()
@@ -68,16 +60,48 @@ class FavoriteSummaryCoordinator(
         }
     }
 
-    /**
-     * 存在可复用 AI 速览时：必须写入 [FavoriteAutoSummaryEntry.oneLineSummary]（与 [reusableOneLineSummaryForFavorite] 一致），
-     * 不得仅依赖模型返回的 summary 字符串，以便导入/导出 [ExportedFavoriteAutoSummary.summary]、语义检索与文章页展示同源。
-     */
-    internal fun oneLineSummaryForFavoriteStore(
-        reusableInsightSummary: String?,
-        modelSummary: String,
-    ): String {
-        val fromInsight = reusableInsightSummary?.trim()?.takeIf { it.isNotBlank() }
-        return fromInsight ?: modelSummary
+    private suspend fun readPdf(link: String, localOnly: Boolean = false): PdfFavoriteContent? =
+        runCatchingCancellable { host.pdfFavoriteContent(link, localOnly) }.getOrElse {
+            // 提取异常不等于非 PDF；尤其不能让同批其他文章改走 RSS 或一并中断。
+            Log.w(TAG, "PDF favorite content unavailable link=$link: ${it.javaClass.simpleName}")
+            PdfFavoriteContent.Unreadable
+        }
+
+    private suspend fun keepCached(link: String, entry: FavoriteAutoSummaryEntry) {
+        if (host.articleSessionState.value.article.selectedArticle?.link == link) {
+            host.articleSessionState.update { it.copy(article = it.article.copy(currentArticleAutoSummary = entry)) }
+        }
+        refreshAggregatedFavoriteTags()
+        notifyFavoriteKept(link)
+    }
+
+    private suspend fun recordFailure(link: String, type: String = FAV_AUTO_FAIL_OTHER) {
+        host.favoriteAutoSummaryDataStore.set(link, FavoriteAutoSummaryEntry("", emptyList(), 0L, type))
+    }
+
+    private suspend fun generateOne(input: FavoriteSummaryInput, apiKey: String?) =
+        host.aiRunners.favoriteSummary.generateFavoriteOneLineSummaryAndTags(
+            title = input.prompt.title,
+            descriptionOrContent = input.prompt.content,
+            apiKey = apiKey,
+            articleLink = input.link,
+            insightContext = input.prompt.insightContext,
+            prefilledOneLineSummary = input.prompt.prefilledSummary,
+            articleTitle = input.articleTitle,
+        )
+
+    private suspend fun storeMigrationResult(input: FavoriteSummaryInput, result: Pair<String, List<String>>?): Boolean {
+        val summary = result?.let { input.summaryForStore(it.first) }
+        if (result == null || summary == null) {
+            recordFailure(input.link)
+            return false
+        }
+        val tags = withContext(Dispatchers.IO) { normalizeFavoriteTagsForStore(result.second) }
+        host.favoriteAutoSummaryDataStore.set(
+            input.link,
+            FavoriteAutoSummaryEntry(summary, tags, System.currentTimeMillis(), fromPdf = input.fromPdf),
+        )
+        return true
     }
 
     /** 收藏 AI 标签落库前：按用户重命名 alias 将旧名归一为 canonical 新名。 */
@@ -117,17 +141,24 @@ class FavoriteSummaryCoordinator(
             existing.cancel()
         }
         val job = host.appScope.launch {
+            var migrating = false
+            var published = false
+            var kept: FavoriteAutoSummaryEntry? = null
             try {
             val existing = host.favoriteAutoSummaryDataStore.get(link)
-            if (existing?.oneLineSummary?.isNotBlank() == true) {
-                if (host.articleSessionState.value.article.selectedArticle?.link == link) {
-                    host.articleSessionState.update { it.copy(article = it.article.copy(currentArticleAutoSummary = existing)) }
-                }
-                refreshAggregatedFavoriteTags()
-                notifyFavoriteKept(link)
+            val cached = existing?.takeIf { it.oneLineSummary.isNotBlank() }
+            val disabled = host.llmTaskRouter.isCapabilityDisabled(AiCapability.FAVORITE_SUMMARY)
+            // 旧收藏可能早于 PDF 正文支持，不能仅因有一句话就把 RSS 速览当 PDF 摘要。迁移只在成功时覆盖；
+            // 读不到文件、没有可识别文字、生成失败或为空都保留已有摘要，不写失败记录，也不取消收藏。
+            migrating = !disabled && cached != null && !cached.fromPdf &&
+                link !in pdfMigrationTried && host.isPdfFavorite(link)
+            kept = cached
+            if (cached != null && !migrating) {
+                keepCached(link, cached)
                 return@launch
             }
-            if (host.llmTaskRouter.isCapabilityDisabled(AiCapability.FAVORITE_SUMMARY)) {
+            if (migrating) pdfMigrationTried += link
+            if (disabled) {
                 Log.i(TAG, "runSilentAutoSummaryIfNeeded: skip link=$link, FAVORITE_SUMMARY disabled")
                 notifyFavoriteKept(link)
                 return@launch
@@ -159,36 +190,46 @@ class FavoriteSummaryCoordinator(
                     host.feedRepo.recoverFeedItemsForLinks(setOf(link)).firstOrNull()
                 }
             }
-            if (item == null) {
+            val pdf = readPdf(link)
+            if (pdf?.readable == false || (migrating && pdf == null)) {
+                // 下载或打开失败不写失败记录，也不清已有摘要；下次打开或补跑时再读。
+                host.markFavoriteGenerating(link, false)
+                host.applyFavoriteGeneratingUi(skipReason = "PDF 暂时无法读取")
+                return@launch
+            }
+            val input = FavoriteSummaryInput.resolve(
+                link, item, pdf,
+                plainBody = { withContext(Dispatchers.IO) { resolveArticlePagePlainBodyForInsightThreshold(it, host.feedRepo) } },
+                insight = { withContext(Dispatchers.IO) { host.articleInsightDataStore.get(link) } },
+                insightContext = { insight ->
+                    val tagToTopic = withContext(Dispatchers.IO) { host.topicClassificationDataStore.getTagToTopic() }
+                    val customTopics = withContext(Dispatchers.IO) { host.topicClassificationDataStore.getCustomTopics() }
+                    buildFavoriteInsightContextForPrompt(insight, tagToTopic, customTopics)
+                },
+            )
+            if (input == null) {
                 host.markFavoriteGenerating(link, false)
                 host.applyFavoriteGeneratingUi(skipReason = "未找到文章")
                 return@launch
             }
-            val plainBody = withContext(Dispatchers.IO) {
-                com.xmankevin.lightspot.data.insight.article.resolveArticlePagePlainBodyForInsightThreshold(item, host.feedRepo)
-            }
-            val desc = item.description.ifBlank {
-                item.descriptionHtml?.let { org.jsoup.Jsoup.parse(it).text() } ?: ""
-            }
-            val body = plainBody.trim().ifBlank { desc.trim() }
-            val content = when {
-                body.isBlank() -> item.title.trim()
-                else -> "${item.title} $body".trim()
-            }
-            if (content.isBlank()) {
+            if (input.prompt.content.isBlank()) {
+                if (input.fromPdf && !migrating) {
+                    recordFailure(link)
+                    host.articleSessionState.update { s ->
+                        if (s.article.selectedArticle?.link != link) s
+                        else s.copy(article = s.article.copy(currentArticleAutoSummary = null))
+                    }
+                    onComplete?.invoke()
+                }
                 host.markFavoriteGenerating(link, false)
-                host.applyFavoriteGeneratingUi(skipReason = "内容为空")
+                host.applyFavoriteGeneratingUi(skipReason = if (input.fromPdf) "PDF 无可识别内容" else "内容为空")
                 return@launch
             }
             Log.i(
                 TAG,
-                "runSilentAutoSummaryIfNeeded: contentLen=${content.length} plainBodyLen=${plainBody.length} descLen=${desc.length} link=$link",
+                "runSilentAutoSummaryIfNeeded: contentLen=${input.prompt.content.length} pdf=${input.fromPdf} link=$link",
             )
-            val insight = withContext(Dispatchers.IO) { host.articleInsightDataStore.get(link) }
-            val prefilled = insight?.reusableOneLineSummaryForFavorite()
-            val tagToTopic = withContext(Dispatchers.IO) { host.topicClassificationDataStore.getTagToTopic() }
-            val customTopics = withContext(Dispatchers.IO) { host.topicClassificationDataStore.getCustomTopics() }
-            val insightContext = insight?.let { buildFavoriteInsightContextForPrompt(it, tagToTopic, customTopics) }
+            val prefilled = input.prompt.prefilledSummary
             // 已有 AI 速览时仍用 prefilled 走「仅抽标签」等推理路径，但不在任务完成前写入 currentArticleAutoSummary，
             // 避免一句话总结单独抢先于标签出现在文章页；与标签在同一轮 consumeFavoriteResult 中一并展示。
             // Fix 37 D3: 入队前队列去重（云/端一致），避免左滑收藏+进入文章页重复入队
@@ -214,20 +255,17 @@ class FavoriteSummaryCoordinator(
                 result
                     .onSuccess { (summary, tags) ->
                         val normalizedTags = withContext(Dispatchers.IO) { normalizeFavoriteTagsForStore(tags) }
-                        val summaryStored = oneLineSummaryForFavoriteStore(prefilled, summary)
-                        if (summaryStored.isBlank() && normalizedTags.isEmpty()) {
+                        val summaryStored = input.summaryForStore(summary)
+                        if (summaryStored == null || (summaryStored.isBlank() && normalizedTags.isEmpty())) {
+                            if (migrating) {
+                                host.markFavoriteGenerating(link, false)
+                                host.applyFavoriteGeneratingUi()
+                                return@onSuccess
+                            }
                             val count = (host.emptyOutputCounts[link] ?: 0) + 1
                             host.emptyOutputCounts[link] = count
                             val failType = if (count >= 3) FAV_AUTO_FAIL_EMPTY_OUTPUT else FAV_AUTO_FAIL_OTHER
-                            host.favoriteAutoSummaryDataStore.set(
-                                link,
-                                FavoriteAutoSummaryEntry(
-                                    oneLineSummary = "",
-                                    tags = emptyList(),
-                                    generatedAt = 0L,
-                                    lastFailureType = failType
-                                )
-                            )
+                            recordFailure(link, failType)
                             host.markFavoriteGenerating(link, false)
                             host.applyFavoriteGeneratingUi(
                                 toast = if (count >= 3) "收藏摘要连续 $count 次为空，已停止自动重试" else "收藏摘要未生成内容，请重试",
@@ -238,19 +276,22 @@ class FavoriteSummaryCoordinator(
                             return@onSuccess
                         }
                         host.emptyOutputCounts.remove(link)
+                        published = true
+                        val generatedAt = System.currentTimeMillis()
                         host.favoriteAutoSummaryDataStore.set(
                             link,
                             FavoriteAutoSummaryEntry(
                                 oneLineSummary = summaryStored,
                                 tags = normalizedTags,
-                                generatedAt = System.currentTimeMillis(),
-                                lastFailureType = FAV_AUTO_FAIL_NONE
+                                generatedAt = generatedAt,
+                                lastFailureType = FAV_AUTO_FAIL_NONE,
+                                fromPdf = input.fromPdf,
                             )
                         )
                         if (host.articleSessionState.value.article.selectedArticle?.link == link) {
                             host.articleSessionState.update {
                                 it.copy(article = it.article.copy(
-                                    currentArticleAutoSummary = FavoriteAutoSummaryEntry(summaryStored, normalizedTags, System.currentTimeMillis(), FAV_AUTO_FAIL_NONE)
+                                    currentArticleAutoSummary = FavoriteAutoSummaryEntry(summaryStored, normalizedTags, generatedAt, fromPdf = input.fromPdf)
                                 ))
                             }
                         }
@@ -276,7 +317,7 @@ class FavoriteSummaryCoordinator(
                         host.triggerPreVectorizationAfterFavoriteSummary(setOf(link))
                     }
                     .onFailure { e ->
-                        if (e is FavoriteSummaryDuplicateException) {
+                        if (e is FavoriteSummaryDuplicateException || migrating) {
                             host.markFavoriteGenerating(link, false)
                             host.applyFavoriteGeneratingUi()
                             return@onFailure
@@ -305,15 +346,7 @@ class FavoriteSummaryCoordinator(
                             DeepSeekCallGuard.isTimeoutFailure(e) -> FAV_AUTO_FAIL_TIMEOUT
                             else -> FAV_AUTO_FAIL_OTHER
                         }
-                        host.favoriteAutoSummaryDataStore.set(
-                            link,
-                            FavoriteAutoSummaryEntry(
-                                oneLineSummary = "",
-                                tags = emptyList(),
-                                generatedAt = 0L,
-                                lastFailureType = failType
-                            )
-                        )
+                        recordFailure(link, failType)
                         host.markFavoriteGenerating(link, false)
                         host.applyFavoriteGeneratingUi(
                             toast = DeepSeekCallGuard.failureToUserMessage(e) ?: e.message ?: "收藏一句话生成失败",
@@ -326,18 +359,11 @@ class FavoriteSummaryCoordinator(
                     val r = host.onDeviceTaskQueue.runWithTaskId(
                         ModelSlot.SUMMARY,
                         favTaskType,
-                        articleTitle = item.title,
+                        articleTitle = input.articleTitle,
                         articleLink = link,
                         insertAtFront = InferenceEnqueuePolicy.insertAtFront(explicitHoldBack = true),
                     ) { _ ->
-                        host.aiRunners.favoriteSummary.generateFavoriteOneLineSummaryAndTags(
-                            item.title,
-                            content,
-                            apiKey,
-                            articleLink = link,
-                            insightContext = insightContext,
-                            prefilledOneLineSummary = prefilled
-                        )
+                        generateOne(input, apiKey)
                     }
                     consumeFavoriteResult(r)
                 } catch (e: FavoriteSummaryDuplicateException) {
@@ -346,19 +372,13 @@ class FavoriteSummaryCoordinator(
                     return@launch
                 }
             } else {
-                host.aiRunners.favoriteSummary.generateFavoriteOneLineSummaryAndTags(
-                    item.title,
-                    content,
-                    apiKey,
-                    articleLink = link,
-                    insightContext = insightContext,
-                    prefilledOneLineSummary = prefilled
-                ).also { consumeFavoriteResult(it) }
+                consumeFavoriteResult(generateOne(input, apiKey))
             }
             } finally {
                 favoriteSummaryJobs.remove(link)
                 host.markFavoriteGenerating(link, false)
                 host.applyFavoriteGeneratingUi()
+                kept?.takeIf { migrating && !published && isActive }?.let { keepCached(link, it) }
             }
         }
         favoriteSummaryJobs[link] = job
@@ -387,46 +407,46 @@ class FavoriteSummaryCoordinator(
             val links = withContext(Dispatchers.IO) { host.favoritesDataStore.getFavoriteLinks() }
             val existing = withContext(Dispatchers.IO) { host.favoriteAutoSummaryDataStore.getAll() }
             val toFill = links.filter { it != justAddedLink && (existing[it]?.oneLineSummary?.isNotBlank() != true) }
+            if (toFill.isEmpty()) return@launch
             val apiKey = withContext(Dispatchers.IO) { host.deepSeekDataStore.getEffectiveApiKey() }
-                .takeIf { it.isNotBlank() } ?: return@launch
+                .takeIf { it.isNotBlank() }
             val useOnDeviceFav = host.llmTaskRouter.willUseOnDeviceForFavoriteSummary()
+            if (!useOnDeviceFav && apiKey == null) return@launch
             if (!useOnDeviceFav && !DeepSeekCallGuard.checkBalanceAndSync(host.deepSeekDataStore).let { it is DeepSeekCallGuard.BalanceCheckResult.CanProceed }) return@launch
             val feedItems = host.feedItems().associateBy { it.link }
             val insightsByLink = withContext(Dispatchers.IO) { host.articleInsightDataStore.getAll() }
             val tagToTopic = withContext(Dispatchers.IO) { host.topicClassificationDataStore.getTagToTopic() }
             val customTopics = withContext(Dispatchers.IO) { host.topicClassificationDataStore.getCustomTopics() }
             val toProcess = toFill.mapNotNull { link ->
-                val item = feedItems[link] ?: return@mapNotNull null
-                val plainBody = withContext(Dispatchers.IO) {
-                    com.xmankevin.lightspot.data.insight.article.resolveArticlePagePlainBodyForInsightThreshold(item, host.feedRepo)
+                // 入队前不逐条下载：只用已缓存的原件，没缓存的跳过且不写失败，留给单篇打开时补。
+                val pdf = readPdf(link, localOnly = true)
+                if (pdf?.readable == false) return@mapNotNull null
+                val item = feedItems[link] ?: if (pdf != null) {
+                    withContext(Dispatchers.IO) { host.feedRepo.getCachedItemByLink(link) }
+                } else null
+                val input = FavoriteSummaryInput.resolve(
+                    link, item, pdf,
+                    plainBody = { withContext(Dispatchers.IO) { resolveArticlePagePlainBodyForInsightThreshold(it, host.feedRepo) } },
+                    insight = { insightsByLink[link] },
+                    insightContext = { buildFavoriteInsightContextForPrompt(it, tagToTopic, customTopics) },
+                ) ?: return@mapNotNull null
+                if (input.prompt.content.isBlank()) {
+                    if (input.fromPdf) recordFailure(link)
+                    return@mapNotNull null
                 }
-                val desc = item.description.ifBlank { item.descriptionHtml?.let { org.jsoup.Jsoup.parse(it).text() } ?: "" }
-                val body = plainBody.trim().ifBlank { desc.trim() }
-                val content = when {
-                    body.isBlank() -> item.title.trim()
-                    else -> "${item.title} $body".trim()
-                }
-                if (content.isBlank()) null else Triple(link, item.title, content)
+                input
             }
             if (toProcess.isEmpty()) return@launch
             if (useOnDeviceFav && toProcess.size > 1) {
                 val result = host.onDeviceTaskQueue.runWithTaskId(
                     ModelSlot.SUMMARY,
                     "收藏一句话+标签",
-                    articleTitle = toProcess.first().second,
-                    articleLink = toProcess.first().first,
+                    articleTitle = toProcess.first().articleTitle,
+                    articleLink = toProcess.first().link,
                     insertAtFront = InferenceEnqueuePolicy.insertAtFront(explicitHoldBack = true),
                 ) { _ ->
                     host.aiRunners.favoriteSummary.generateFavoriteOneLineSummaryAndTagsBatch(
-                        toProcess.map { (link, t, c) ->
-                            val ins = insightsByLink[link]
-                            FavoriteOneLineBatchInput(
-                                title = t,
-                                content = c,
-                                insightContext = ins?.let { buildFavoriteInsightContextForPrompt(it, tagToTopic, customTopics) },
-                                prefilledSummary = ins?.reusableOneLineSummaryForFavorite()
-                            )
-                        },
+                        toProcess.map { it.prompt },
                         apiKey
                     )
                 }
@@ -434,56 +454,32 @@ class FavoriteSummaryCoordinator(
                     host.scope.launch(host.exceptionHandler) {
                         // S7: 批量条数不足时对已返回的写入成功、不足部分写入失败占位便于重试
                         val succeededLinks = mutableSetOf<String>()
-                        toProcess.forEachIndexed { index, triple ->
+                        toProcess.forEachIndexed { index, input ->
                             yield()
-                            val (link, _, _) = triple
-                            if (index < results.size) {
-                                val (summary, tags) = results[index]
-                                val prefilledLink = insightsByLink[link]?.reusableOneLineSummaryForFavorite()
-                                val summaryStored = oneLineSummaryForFavoriteStore(prefilledLink, summary)
-                                val normalizedTags = withContext(Dispatchers.IO) { normalizeFavoriteTagsForStore(tags) }
-                                host.favoriteAutoSummaryDataStore.set(link, FavoriteAutoSummaryEntry(summaryStored, normalizedTags, System.currentTimeMillis(), FAV_AUTO_FAIL_NONE))
-                                succeededLinks.add(link)
-                            } else {
-                                host.favoriteAutoSummaryDataStore.set(link, FavoriteAutoSummaryEntry("", emptyList(), 0L, FAV_AUTO_FAIL_OTHER))
+                            if (storeMigrationResult(input, results.getOrNull(index))) {
+                                succeededLinks.add(input.link)
                             }
                         }
-                        host.triggerPreVectorizationAfterFavoriteSummary(succeededLinks)
+                        if (succeededLinks.isNotEmpty()) host.triggerPreVectorizationAfterFavoriteSummary(succeededLinks)
                     }
                 }
             } else {
-                for ((link, title, content) in toProcess) {
+                for (input in toProcess) {
                     yield()
-                    val ins = insightsByLink[link]
-                    val insightCtx = ins?.let { buildFavoriteInsightContextForPrompt(it, tagToTopic, customTopics) }
-                    val prefilled = ins?.reusableOneLineSummaryForFavorite()
                     val result = if (useOnDeviceFav) host.onDeviceTaskQueue.runWithTaskId(
                         ModelSlot.SUMMARY,
                         "收藏一句话+标签",
-                        articleTitle = title,
-                        articleLink = link,
+                        articleTitle = input.articleTitle,
+                        articleLink = input.link,
                         insertAtFront = InferenceEnqueuePolicy.insertAtFront(explicitHoldBack = true),
                     ) { _ ->
-                        host.aiRunners.favoriteSummary.generateFavoriteOneLineSummaryAndTags(
-                            title,
-                            content,
-                            apiKey,
-                            insightContext = insightCtx,
-                            prefilledOneLineSummary = prefilled
-                        )
-                    } else host.aiRunners.favoriteSummary.generateFavoriteOneLineSummaryAndTags(
-                        title,
-                        content,
-                        apiKey,
-                        insightContext = insightCtx,
-                        prefilledOneLineSummary = prefilled
-                    )
-                    result.onSuccess { (summary, tags) ->
+                        generateOne(input, apiKey)
+                    } else generateOne(input, apiKey)
+                    result.onSuccess { pair ->
                         host.scope.launch(host.exceptionHandler) {
-                            val summaryStored = oneLineSummaryForFavoriteStore(prefilled, summary)
-                            val normalizedTags = withContext(Dispatchers.IO) { normalizeFavoriteTagsForStore(tags) }
-                            host.favoriteAutoSummaryDataStore.set(link, FavoriteAutoSummaryEntry(summaryStored, normalizedTags, System.currentTimeMillis(), FAV_AUTO_FAIL_NONE))
-                            host.triggerPreVectorizationAfterFavoriteSummary(setOf(link))
+                            if (storeMigrationResult(input, pair)) {
+                                host.triggerPreVectorizationAfterFavoriteSummary(setOf(input.link))
+                            }
                         }
                     }
                 }

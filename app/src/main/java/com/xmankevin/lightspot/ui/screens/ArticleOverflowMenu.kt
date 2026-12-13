@@ -46,6 +46,8 @@ import com.xmankevin.lightspot.R
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import com.xmankevin.lightspot.data.article.ArticleFileBody
+import com.xmankevin.lightspot.data.article.ArticleWafUnlockPolicy
 
 
 
@@ -65,6 +67,14 @@ internal fun ArticleOverflowMenuItems(
 ) {
     val articleSession = com.xmankevin.lightspot.ui.article.rememberArticleSessionViewModel()
     val context = LocalContext.current
+    val file = state.article.takeIf { it.selectedArticle?.link == article.link }?.fileBody
+    val pdf = file as? ArticleFileBody.PdfReady
+    val isPdf = pdf != null || file is ArticleFileBody.PdfLoading || file == ArticleFileBody.PdfFailed ||
+        ArticleWafUnlockPolicy.isPdfArticleUrl(article.link)
+    val translating = if (isPdf) pdf?.translating == true else state.translation.isTranslating
+    val failed = if (isPdf) pdf?.translationFailed == true else state.translation.translationFailed
+    val showingTranslation = if (isPdf) pdf?.showTranslation == true
+        else state.translation.translatedTitle.isNotBlank() && !state.translation.showOriginal
     UnifiedMenuItem(
         modifier = Modifier.cliHit("article.menu.favorite"),
         text = {
@@ -88,7 +98,7 @@ internal fun ArticleOverflowMenuItems(
         modifier = Modifier.cliHit("article.menu.translate"),
         text = {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                if (state.translation.isTranslating) {
+                if (translating) {
                     CircularProgressIndicator(
                         modifier = Modifier.size(18.dp),
                         strokeWidth = 2.dp
@@ -96,18 +106,24 @@ internal fun ArticleOverflowMenuItems(
                 } else {
                     UnifiedIcon(
                         when {
-                            state.translation.translationFailed -> Icons.Default.Refresh
-                            state.translation.translatedTitle.isNotBlank() && !state.translation.showOriginal -> Icons.Default.Source
+                            failed -> Icons.Default.Refresh
+                            showingTranslation -> Icons.Default.Source
                             else -> Icons.Default.Translate
                         },
                         contentDescription = null,
-                        tint = if (state.translation.translationFailed) MaterialTheme.colorScheme.error else LocalContentColor.current,
+                        tint = if (failed) MaterialTheme.colorScheme.error else LocalContentColor.current,
                         size = UnifiedIconSize.Dp18,
                     )
                 }
                 Spacer(Modifier.size(8.dp))
                 DisplayText(
-                    text = articleOverflowTranslateMenuLabel(
+                    text = if (isPdf) when {
+                        translating -> "取消翻译"
+                        failed -> "翻译失败，点击重试"
+                        showingTranslation -> "查看原文"
+                        pdf?.translation != null -> if (pdf.translation.skippedPages.isEmpty()) "查看译文" else "查看部分译文"
+                        else -> "翻译"
+                    } else articleOverflowTranslateMenuLabel(
                         isTranslating = state.translation.isTranslating,
                         translationFailed = state.translation.translationFailed,
                         translatedTitle = state.translation.translatedTitle,
@@ -116,12 +132,16 @@ internal fun ArticleOverflowMenuItems(
                         translationPartial = state.translation.translationPartial,
                     ),
                     kind = DisplayTextKind.Button,
-                    color = if (state.translation.translationFailed) MaterialTheme.colorScheme.error else LocalContentColor.current
+                    color = if (failed) MaterialTheme.colorScheme.error else LocalContentColor.current
                 )
             }
         },
         onClick = {
             when {
+                isPdf -> {
+                    articleSession.translatePdf(article)
+                    onDismissMenu()
+                }
                 state.translation.isTranslating -> {
                     articleSession.cancelTranslate()
                     onDismissMenu()

@@ -1,6 +1,5 @@
 package com.xmankevin.lightspot.ui.screens
 
-import androidx.compose.animation.AnimatedContent
 import com.xmankevin.lightspot.cli.cliHit
 import com.xmankevin.lightspot.cli.cliHitIf
 import com.xmankevin.lightspot.ui.unified.DisplayText
@@ -12,13 +11,10 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.animateScrollBy
@@ -180,12 +176,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-
-internal fun isTranslationOrLanguageToast(msg: String): Boolean =
-    msg == "正在翻译，请稍后" || msg == "已完成翻译" ||
-        msg == "当前内容语言与系统语言一致" || msg == "翻译失败" ||
-        msg == "请先在设置中部署翻译模型" ||
-        msg.startsWith("翻译模型已部署但加载失败")
 
 internal fun computeSections(
     searchState: SearchState,

@@ -238,6 +238,7 @@ object LightSpotMigrationFactory {
                     watermarkKey = LightSpotV15015Migration.DCS_WATERMARK_KEY,
                 ),
             )
+            .plus(LightSpotV15016Migration.steps(ctx))
             .associateBy { it.id }
     }
 

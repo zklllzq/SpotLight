@@ -2,6 +2,7 @@ package com.xmankevin.lightspot.data.llm.orchestration
 
 import android.util.Log
 import com.xmankevin.lightspot.data.llm.InferenceBackendLabels
+import com.xmankevin.lightspot.data.llm.InferenceTaskQueueState
 import com.xmankevin.lightspot.data.llm.aisearch.AI_SEARCH_TASK_TYPE
 import com.xmankevin.lightspot.data.llm.aisearch.allowsConcurrentOnDeviceRunning
 
@@ -21,7 +22,7 @@ internal class InferenceForegroundLeaseGate(
 
     fun tryGrant(taskId: String): Boolean {
         synchronized(leaseRegistry.lock) {
-            if (!canGrantUnlocked(taskId)) return false
+            if (!canGrantUnlocked(taskId, clearStale = true)) return false
             val state = stateManager.currentQueueState()
             val backend = (state.runningTasks + state.queuedTasks)
                 .firstOrNull { it.taskId == taskId }
@@ -45,6 +46,18 @@ internal class InferenceForegroundLeaseGate(
         }
         if (leaseRegistry.clearLeaseHolderIfMatch(taskId, cloudLane = false)) {
             trace(taskId, Log.INFO, "lease_released: taskId=$taskId lane=on_device")
+        }
+    }
+
+    /**
+     * 只读：排队中的任务此刻拿不到租约。界面的等待态以此为准，不另算一套规则；残留租约按可清除处理，不在这里清。
+     */
+    fun isBlocked(taskId: String): Boolean {
+        synchronized(leaseRegistry.lock) {
+            val state = stateManager.currentQueueState()
+            if (state.runningTasks.any { it.taskId == taskId }) return false
+            if (state.queuedTasks.none { it.taskId == taskId }) return false
+            return !canGrantUnlocked(taskId, clearStale = false)
         }
     }
 
@@ -90,7 +103,7 @@ internal class InferenceForegroundLeaseGate(
         }
     }
 
-    private fun canGrantUnlocked(taskId: String): Boolean {
+    private fun canGrantUnlocked(taskId: String, clearStale: Boolean): Boolean {
         val state = stateManager.currentQueueState()
         val task = (state.runningTasks + state.queuedTasks).firstOrNull { it.taskId == taskId } ?: return false
         val cloudLane = laneIsCloud(task.backend)
@@ -103,7 +116,7 @@ internal class InferenceForegroundLeaseGate(
                     it.taskId == aiSearchHolder && it.taskId in stateManager.activeTaskIds
                 }
                 if (holderStillRunning) return false
-                leaseRegistry.clearLeaseHolderIfMatch(aiSearchHolder, cloudLane = false)
+                if (clearStale) leaseRegistry.clearLeaseHolderIfMatch(aiSearchHolder, cloudLane = false)
             }
         } else if (laneHolder != null && laneHolder != taskId) {
             // lease 持有者已不在运行组（完成/取消未释放 lease）→ 残留，清除后继续授予
@@ -111,12 +124,14 @@ internal class InferenceForegroundLeaseGate(
                 it.taskId == laneHolder && it.taskId in stateManager.activeTaskIds
             }
             if (holderStillRunning) return false
-            leaseRegistry.clearLeaseHolderIfMatch(laneHolder, cloudLane)
-            trace(
-                taskId,
-                Log.WARN,
-                "canGrantForegroundLease: stale lease cleared lane=${if (cloudLane) "cloud" else "on_device"} holder=$laneHolder",
-            )
+            if (clearStale) {
+                leaseRegistry.clearLeaseHolderIfMatch(laneHolder, cloudLane)
+                trace(
+                    taskId,
+                    Log.WARN,
+                    "canGrantForegroundLease: stale lease cleared lane=${if (cloudLane) "cloud" else "on_device"} holder=$laneHolder",
+                )
+            }
         }
         if (task.isBackgroundBatch) return true
         if (task.dependencyPhase != null) return false
@@ -141,3 +156,8 @@ internal class InferenceForegroundLeaseGate(
         return false
     }
 }
+
+/** [InferenceForegroundLeaseGate] 判定读到的队列字段：任务进出、后端、依赖阶段；不含进度，进度变化不触发重判。 */
+internal fun InferenceTaskQueueState.toForegroundLeaseInputs(): List<String> =
+    runningTasks.map { "run|${it.taskId}|${it.backend}" } +
+        queuedTasks.map { "queue|${it.taskId}|${it.backend}|${it.dependencyPhase}|${it.dependencyPredecessorTaskId}" }

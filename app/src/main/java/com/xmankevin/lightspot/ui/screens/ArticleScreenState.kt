@@ -1,19 +1,21 @@
 package com.xmankevin.lightspot.ui.screens
 
+import com.xmankevin.lightspot.ui.article.isRepeatableArticleToast
+import com.xmankevin.lightspot.ui.article.isTranslationOrLanguageToast
 import android.content.Context
 import android.util.Log
 import com.xmankevin.lightspot.data.model.ArticleBlock
 import com.xmankevin.lightspot.data.model.ArticleBlockJson
 import com.xmankevin.lightspot.data.model.FeedItem
 import com.xmankevin.lightspot.data.model.SpanSegment
-import com.xmankevin.lightspot.data.parser.ArticleContentNormalizer
-import com.xmankevin.lightspot.data.parser.NormalizeStatus
 import com.xmankevin.lightspot.data.parser.ArticleContentQualityGate
 import com.xmankevin.lightspot.data.prefs.ArticleBlockCacheEntry
 import com.xmankevin.lightspot.data.prefs.FeedCacheItemsPersistence
 import com.xmankevin.lightspot.util.display.DisplayCopyGateway
 import com.xmankevin.lightspot.data.article.ARTICLE_BLOCK_CACHE_VERSION
-import com.xmankevin.lightspot.data.article.ArticleBlockCachePolicy
+import com.xmankevin.lightspot.data.article.ArticleBodyReadabilityPolicy
+import com.xmankevin.lightspot.data.article.readableSummaryBody
+import com.xmankevin.lightspot.data.article.readableCachedBody
 import com.xmankevin.lightspot.data.article.SummaryOnlyArticlePolicy
 import com.xmankevin.lightspot.ui.article.ArticleTitleView
 import android.view.View
@@ -24,6 +26,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.AnimatedContent
+import com.xmankevin.lightspot.ui.unified.readingContentTransition
 import com.xmankevin.lightspot.ui.unified.DisplayText
 import com.xmankevin.lightspot.ui.unified.display.displayCopyForUi
 import com.xmankevin.lightspot.util.display.DisplayTextKind
@@ -55,36 +59,38 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.yield
 import androidx.compose.runtime.setValue
 import com.xmankevin.lightspot.util.display.resolveArticleBlocksForUi
+import com.xmankevin.lightspot.util.coroutines.runCatchingCancellable
 
 
 
 internal data class ArticleBlocksStateHolder(
-    val articleBlocks: MutableState<List<ArticleBlock>?>,
+    val articleBlocks: List<ArticleBlock>?,
     val translatedArticleBlocks: MutableState<List<ArticleBlock>?>,
     val nativeArticleEnabled: MutableState<Boolean>,
     /** 当前正文块是否为全文版本（与 [FeedItem.preloadedBlocksIsFullText] / 磁盘缓存对齐）。 */
-    val isFullTextVersion: MutableState<Boolean>,
+    val isFullTextVersion: Boolean,
+    val cachePending: Boolean,
+    val pending: Boolean,
+    val failed: Boolean,
 )
 
 internal fun buildQuickPreviewBlocks(description: String?): List<ArticleBlock> {
-    val normalized = description
+    val plain = description
         ?.replace(Regex("<[^>]+>"), " ")
-        ?.replace("&nbsp;", " ")
-        ?.replace('\u3000', ' ')
-        ?.trim()
         .orEmpty()
+    val normalized = if ('&' in plain) org.jsoup.parser.Parser.unescapeEntities(plain, false) else plain
     if (normalized.isBlank()) return emptyList()
     val lines = normalized
         .lineSequence()
         .map { it.trim() }
         .filter { it.isNotEmpty() }
-        .toList()
-    val paragraphs = if (lines.isNotEmpty()) lines.take(3) else listOf(normalized)
-    return paragraphs.map { line ->
+        .filterNot(ArticleBodyReadabilityPolicy::isFeedLinkField)
+        .take(3)
+    return lines.map { line ->
         ArticleBlock.ParagraphBlock(
             spans = listOf(SpanSegment.TextSpan(line.take(280)))
         )
-    }
+    }.toList()
 }
 
 /**
@@ -99,10 +105,15 @@ internal fun shouldRetryFullTextWithWafToken(
 internal fun shouldAttemptBackgroundFullFetch(
     baseBlocksResolved: Boolean,
     isFullTextVersion: Boolean,
-    currentBlocks: List<ArticleBlock>
+    currentBlocks: List<ArticleBlock>,
+    session: ArticleState? = null,
 ): Boolean {
     if (!baseBlocksResolved) return false
     if (isFullTextVersion) return false
+    // RSS 预览与文件缓存并行读取。预览先就绪不能抢在 PDF 分流前发起网页请求。
+    if (session != null && (session.openingBodyCachePending || session.fileBody != null ||
+            session.preloadedBlocksSettled || session.wafUnlockInProgress)
+    ) return false
     return true
 }
 
@@ -121,18 +132,17 @@ internal fun rememberArticleBlocksState(
 ): ArticleBlocksStateHolder {
     val articleMedia = com.xmankevin.lightspot.ui.business.media.LocalArticleMedia.current
     val reloadGen = state.article.contentReloadGeneration
-    val quickPreviewBlocks = remember(article.link, article.description, reloadGen) {
-        buildQuickPreviewBlocks(article.description)
+    val quickPreviewBlocks = remember(article.link, article.description, article.title, reloadGen) {
+        buildQuickPreviewBlocks(article.description).takeIf { ArticleBodyReadabilityPolicy.hasContent(it, article.title) }
     }
     val blocksBelongToThisArticle = state.article.selectedArticle?.link == article.link
+    val preloaded = remember(article.link, article.title, blocksBelongToThisArticle, state.article.preloadedBlocks) {
+        state.article.preloadedBlocks?.takeIf {
+            blocksBelongToThisArticle && ArticleBodyReadabilityPolicy.hasContent(it, article.title)
+        }
+    }
     val articleBlocks = remember(article.link, reloadGen) {
-        mutableStateOf<List<ArticleBlock>?>(
-            if (blocksBelongToThisArticle) {
-                state.article.preloadedBlocks ?: quickPreviewBlocks.takeIf { it.isNotEmpty() }
-            } else {
-                quickPreviewBlocks.takeIf { it.isNotEmpty() }
-            }
-        )
+        mutableStateOf(preloaded ?: quickPreviewBlocks)
     }
     val translatedArticleBlocks = remember(article.link, reloadGen) { mutableStateOf<List<ArticleBlock>?>(null) }
     LaunchedEffect(article.link, reloadGen, state.article.preloadedTranslatedBlocks, state.article.selectedArticle?.link) {
@@ -140,19 +150,20 @@ internal fun rememberArticleBlocksState(
         val pre = state.article.preloadedTranslatedBlocks
         translatedArticleBlocks.value = if (pre != null) pre else null
     }
-    val nativeArticleEnabled = remember(reloadGen) {
+    val nativeArticleEnabled = remember(article.link, reloadGen) {
         mutableStateOf(state.article.preloadedNativeArticleEnabled ?: true)
     }
     var baseBlocksResolved by remember(article.link, reloadGen) {
-        mutableStateOf(state.article.preloadedBlocks != null)
+        mutableStateOf(preloaded != null)
     }
     val isFullTextVersion = remember(article.link, reloadGen) {
-        mutableStateOf(state.article.preloadedBlocksIsFullText)
+        mutableStateOf(preloaded != null && state.article.preloadedBlocksIsFullText)
     }
-    LaunchedEffect(article.link, reloadGen, state.article.preloadedBlocks, state.article.selectedArticle?.link) {
-        if (state.article.selectedArticle?.link != article.link) return@LaunchedEffect
-        if (state.article.preloadedBlocks != null) {
-            articleBlocks.value = state.article.preloadedBlocks
+    var fetchComplete by remember(article.link, reloadGen) { mutableStateOf(false) }
+    var fetchFailed by remember(article.link, reloadGen) { mutableStateOf(false) }
+    LaunchedEffect(article.link, reloadGen, preloaded, state.article.preloadedBlocksIsFullText) {
+        if (preloaded != null && (!isFullTextVersion.value || state.article.preloadedBlocksIsFullText)) {
+            articleBlocks.value = preloaded
             baseBlocksResolved = true
             if (state.article.preloadedBlocksIsFullText) isFullTextVersion.value = true
         }
@@ -163,110 +174,64 @@ internal fun rememberArticleBlocksState(
         if (baseBlocksResolved) return@LaunchedEffect
         yield()
         if (baseBlocksResolved) return@LaunchedEffect
-        if (state.article.selectedArticle?.link == article.link && state.article.preloadedBlocks != null) {
-            articleBlocks.value = state.article.preloadedBlocks
-            baseBlocksResolved = true
-            if (state.article.preloadedBlocksIsFullText) isFullTextVersion.value = true
-            return@LaunchedEffect
+        val result = com.xmankevin.lightspot.util.perf.PerfTrace.ioSection("Article.blocks.diskResolve") {
+            runCatchingCancellable {
+                resolveDiskBlocks(articleSession, article, articleMedia)
+            }
+        }.getOrElse {
+            Log.w(ARTICLE_DEBUG_TAG, "disk body resolution failed", it)
+            emptyList<ArticleBlock>() to false
         }
-        val result = withContext(Dispatchers.IO) {
-            com.xmankevin.lightspot.util.perf.PerfTrace.begin("Article.blocks.diskResolve")
-            val cachedEntry = articleSession.getArticleBlockCacheEntry(article.link)
-            val cachedBlocks = if (cachedEntry != null && ArticleBlockCachePolicy.isReadable(cachedEntry.blockVersion, cachedEntry.blockJson)) {
-                ArticleBlockJson.fromJson(cachedEntry.blockJson)
-            } else {
-                null
-            }
-            val cachedIsOriginError = !cachedBlocks.isNullOrEmpty() &&
-                com.xmankevin.lightspot.data.article.ArticleWafUnlockPolicy.isOriginErrorDocument(
-                    com.xmankevin.lightspot.data.insight.article.articleBlocksPlainTextForLlm(cachedBlocks, 2_000),
-                )
-            when {
-                !cachedBlocks.isNullOrEmpty() && !cachedIsOriginError -> {
-                    val resolved = ArticleContentNormalizer.resolveBlockMediaUrls(cachedBlocks, article.link)
-                    resolved to (cachedEntry?.isFullTextVersion == true)
-                }
-                else -> {
-                    val html = articleSession.getFeedDescriptionHtml(article)
-                        ?: cachedEntry?.rawContentBackup?.takeIf {
-                            it.isNotBlank() &&
-                                !com.xmankevin.lightspot.data.article.ArticleWafUnlockPolicy.isOriginErrorDocument(it)
-                        }
-                    val normalized = ArticleContentNormalizer.normalizeFromHtml(html, article.link)
-                    val resolved = ArticleContentNormalizer.resolveBlockMediaUrls(normalized.blocks, article.link)
-                    // 旧解析器存下的全文只是读不了，不能拿摘要盖掉：重抓成功会按质量覆盖，重抓失败（离线 / 要人工验证）还留着它。
-                    if (resolved.isNotEmpty() && cachedEntry?.isFullTextVersion != true) {
-                        val statusStr = when (normalized.status) {
-                            NormalizeStatus.SUCCESS -> "SUCCESS"
-                            NormalizeStatus.PARTIAL -> "PARTIAL"
-                            NormalizeStatus.FAILED -> "FAILED"
-                        }
-                        articleSession.saveArticleBlockCacheEntry(
-                            article.link,
-                            ArticleBlockCacheEntry(
-                                blockJson = ArticleBlockJson.toJson(resolved),
-                                blockVersion = ARTICLE_BLOCK_CACHE_VERSION,
-                                normalizeStatus = statusStr,
-                                normalizeErrorCode = normalized.errorCode,
-                                migratedAt = System.currentTimeMillis(),
-                                rawContentBackup = (html ?: cachedEntry?.rawContentBackup)
-                                    ?.take(FeedCacheItemsPersistence.MAX_FEED_DESCRIPTION_HTML_CHARS),
-                                isFullTextVersion = false,
-                                contentSource = "rss_summary",
-                                qualityScore = ArticleContentQualityGate.evaluate(resolved, article.title).score
-                            )
-                        )
-                    }
-                    resolved to false
-                }
-            }
-            .also { com.xmankevin.lightspot.util.perf.PerfTrace.end() }
-            .let { (rawBlocks, isFullText) ->
-                val display = resolveArticleDisplayBlocksForUi(article.link, rawBlocks, articleMedia) ?: rawBlocks
-                display to isFullText
-            }
-        }
+        if (baseBlocksResolved) return@LaunchedEffect
         baseBlocksResolved = true
         com.xmankevin.lightspot.util.perf.PerfLog.mark("openArticle", "blocksResolved n=${result.first.size}")
-        if (result.first.isNotEmpty()) {
+        if (ArticleBodyReadabilityPolicy.hasContent(result.first, article.title)) {
             articleBlocks.value = result.first
-        } else if (articleBlocks.value == null && quickPreviewBlocks.isNotEmpty()) {
-            articleBlocks.value = quickPreviewBlocks
+            if (result.second) isFullTextVersion.value = true
         }
-        if (result.second) isFullTextVersion.value = true
     }
-    // 全文抓取轻量错峰后尽快启动：80ms 兼顾首帧流畅与正文到达速度。
+    // 页面只为已解析的预览补全文；会话已完成或进入网页/文件通道时不再发起第二次请求。
+    val current = articleBlocks.value
+    val needsFetch = current != null && shouldAttemptBackgroundFullFetch(
+        baseBlocksResolved, isFullTextVersion.value, current,
+        session = state.article.takeIf { blocksBelongToThisArticle },
+    )
     LaunchedEffect(
         article.link,
         reloadGen,
-        articleBlocks.value,
-        baseBlocksResolved,
+        current,
+        needsFetch,
         enableHeavyArticleContent,
         state.article.isArticleReloading,
     ) {
-        if (state.article.isArticleReloading) return@LaunchedEffect
-        if (!enableHeavyArticleContent) return@LaunchedEffect
-        val current = articleBlocks.value ?: return@LaunchedEffect
-        if (!shouldAttemptBackgroundFullFetch(baseBlocksResolved, isFullTextVersion.value, current)) return@LaunchedEffect
+        if (state.article.isArticleReloading || !enableHeavyArticleContent ||
+            !needsFetch || fetchComplete
+        ) return@LaunchedEffect
         delay(80)
-        val mergeAttempt = withContext(Dispatchers.IO) {
-            com.xmankevin.lightspot.util.perf.PerfTrace.section("Article.blocks.fullFetch") {
+        val result = runCatchingCancellable {
+            val mergeAttempt = com.xmankevin.lightspot.util.perf.PerfTrace.ioSection("Article.blocks.fullFetch") {
                 articleSession.mergeAndPersistArticleFullTextIfBetter(
                     link = article.link,
                     title = article.title,
                     currentBlocks = current,
                 )
             }
-        }
-        val mergeOutcome = mergeAttempt.outcome
-        if (mergeOutcome == null) return@LaunchedEffect
-        if (mergeOutcome.isFullTextVersion) {
-            isFullTextVersion.value = true
-            SummaryOnlyArticlePolicy.markFullTextResolved(article.link)
-        }
-        articleBlocks.value = withContext(Dispatchers.IO) {
-            resolveArticleDisplayBlocksForUi(article.link, mergeOutcome.blocks, articleMedia)
-        } ?: mergeOutcome.blocks
+            mergeAttempt.outcome?.let { outcome ->
+                val display = withContext(Dispatchers.IO) {
+                    resolveArticleDisplayBlocksForUi(article.link, outcome.blocks, articleMedia)
+                } ?: outcome.blocks
+                if (!isFullTextVersion.value && ArticleBodyReadabilityPolicy.hasContent(display, article.title)) {
+                    articleBlocks.value = display
+                    if (outcome.isFullTextVersion) {
+                        isFullTextVersion.value = true
+                        SummaryOnlyArticlePolicy.markFullTextResolved(article.link)
+                    }
+                }
+            }
+            mergeAttempt.fetchFailed
+        }.onFailure { Log.w(ARTICLE_DEBUG_TAG, "background body resolution failed", it) }
+        fetchFailed = result.getOrDefault(true)
+        fetchComplete = true
     }
     LaunchedEffect(
         article.link,
@@ -277,35 +242,94 @@ internal fun rememberArticleBlocksState(
         state.article.preloadedBlocks,
     ) {
         if (!enableHeavyArticleContent) return@LaunchedEffect
-        if (state.translation.showOriginal || state.translation.translatedBody.isBlank()) {
+        if (state.translation.translatedBody.isBlank() || state.translation.forLink != article.link) {
             translatedArticleBlocks.value = null
             return@LaunchedEffect
         }
+        if (state.translation.showOriginal) return@LaunchedEffect
         val blocksForAlign = state.article.preloadedBlocks ?: articleBlocks.value
-        translatedArticleBlocks.value = withContext(Dispatchers.IO) {
-            val sidecar = articleSession.getArticleDisplayCopySidecarEntry(article.link)
-            ArticleTranslatedDisplayCopy.resolveForUi(
-                link = article.link,
-                translatedBody = state.translation.translatedBody,
-                originalBlocks = blocksForAlign,
-                sidecarEntry = sidecar,
-                persist = { json, fp ->
-                    articleSession.saveArticleTranslatedDisplayCopy(article.link, json, fp)
-                },
-            )
+        translatedArticleBlocks.value = runCatchingCancellable {
+            resolveTranslationBlocks(articleSession, article, state.translation.translatedBody, blocksForAlign)
+        }.getOrElse {
+            Log.w(ARTICLE_DEBUG_TAG, "translated body resolution failed", it)
+            emptyList()
         }
     }
     LaunchedEffect(Unit) {
-        // 若早期 IO 已预读到值，直接跳过 DataStore 异步读；否则补读（极少情况：首次打开前 IO 未完成）
         if (state.article.preloadedNativeArticleEnabled == null) {
             nativeArticleEnabled.value = articleSession.isNativeArticleEnabled()
         }
     }
+    // 浏览器正文与停止加载在同一帧生效，不等 LaunchedEffect 再用全文替换旧预览。
+    val usePreloaded = preloaded != null && (!isFullTextVersion.value || state.article.preloadedBlocksIsFullText)
     return ArticleBlocksStateHolder(
-        articleBlocks = articleBlocks,
+        articleBlocks = if (usePreloaded) preloaded else articleBlocks.value,
         translatedArticleBlocks = translatedArticleBlocks,
         nativeArticleEnabled = nativeArticleEnabled,
-        isFullTextVersion = isFullTextVersion,
+        isFullTextVersion = if (usePreloaded) state.article.preloadedBlocksIsFullText else isFullTextVersion.value,
+        cachePending = !state.article.isArticleReloading && !baseBlocksResolved && preloaded == null,
+        pending = !baseBlocksResolved || (needsFetch && !fetchComplete),
+        failed = fetchFailed,
+    )
+}
+
+private suspend fun resolveDiskBlocks(
+    articleSession: com.xmankevin.lightspot.ui.article.ArticleSessionViewModel,
+    article: FeedItem,
+    articleMedia: com.xmankevin.lightspot.ui.business.media.ArticleMediaFacade,
+): Pair<List<ArticleBlock>, Boolean> {
+    val cachedEntry = articleSession.getArticleBlockCacheEntry(article.link)
+    val cached = cachedEntry?.let {
+        article.readableCachedBody(it.blockVersion, it.blockJson, it.isFullTextVersion)
+    }?.takeUnless { (blocks, _) ->
+        com.xmankevin.lightspot.data.article.ArticleWafUnlockPolicy.isOriginErrorDocument(
+            com.xmankevin.lightspot.data.insight.article.articleBlocksPlainTextForLlm(blocks, 2_000),
+        )
+    }
+    if (cached != null) {
+        val (resolved, fullText) = cached
+        val display = resolveArticleDisplayBlocksForUi(article.link, resolved, articleMedia) ?: resolved
+        return display to fullText
+    }
+    val html = articleSession.getFeedDescriptionHtml(article)
+        ?: cachedEntry?.rawContentBackup?.takeIf {
+            it.isNotBlank() && !com.xmankevin.lightspot.data.article.ArticleWafUnlockPolicy.isOriginErrorDocument(it)
+        }
+    val (normalized, resolved) = article.readableSummaryBody(html) ?: return emptyList<ArticleBlock>() to false
+    // 旧解析器的全文即使暂时读不了也不能被摘要覆盖。
+    if (cachedEntry?.isFullTextVersion != true) {
+        articleSession.saveArticleBlockCacheEntry(
+            article.link,
+            ArticleBlockCacheEntry(
+                blockJson = ArticleBlockJson.toJson(resolved),
+                blockVersion = ARTICLE_BLOCK_CACHE_VERSION,
+                normalizeStatus = normalized.status.name,
+                normalizeErrorCode = normalized.errorCode,
+                migratedAt = System.currentTimeMillis(),
+                rawContentBackup = (html ?: cachedEntry?.rawContentBackup)
+                    ?.take(FeedCacheItemsPersistence.MAX_FEED_DESCRIPTION_HTML_CHARS),
+                isFullTextVersion = false,
+                contentSource = "rss_summary",
+                qualityScore = ArticleContentQualityGate.evaluate(resolved, article.title).score,
+            ),
+        )
+    }
+    val display = resolveArticleDisplayBlocksForUi(article.link, resolved, articleMedia) ?: resolved
+    return display to false
+}
+
+private suspend fun resolveTranslationBlocks(
+    articleSession: com.xmankevin.lightspot.ui.article.ArticleSessionViewModel,
+    article: FeedItem,
+    translatedBody: String,
+    blocksForAlign: List<ArticleBlock>?,
+) = withContext(Dispatchers.IO) {
+    ArticleTranslatedDisplayCopy.resolveForUi(
+        link = article.link,
+        translatedBody = translatedBody,
+        originalBlocks = blocksForAlign,
+        sidecarEntry = articleSession.getArticleDisplayCopySidecarEntry(article.link),
+        persist = { json, fp -> articleSession.saveArticleTranslatedDisplayCopy(article.link, json, fp) },
     )
 }
 
@@ -314,16 +338,13 @@ internal suspend fun resolveArticleDisplayBlocksForUi(
     link: String,
     rawBlocks: List<ArticleBlock>?,
     media: com.xmankevin.lightspot.ui.business.media.ArticleMediaFacade,
-): List<ArticleBlock>? {
-    if (rawBlocks.isNullOrEmpty()) return rawBlocks
-    return DisplayCopyGateway.resolveArticleBlocksForUi(
-        rawBlocks = rawBlocks,
-        sidecarEntry = media.articleDisplayCopySidecar(link),
-        persistSidecar = { displayJson, rawFingerprint ->
-            media.saveArticleDisplayCopy(link, displayJson, rawFingerprint)
-        },
-    )
-}
+): List<ArticleBlock>? = DisplayCopyGateway.resolveArticleBlocksForUi(
+    rawBlocks = rawBlocks,
+    sidecarEntry = media.articleDisplayCopySidecar(link),
+    persistSidecar = { displayJson, rawFingerprint ->
+        media.saveArticleDisplayCopy(link, displayJson, rawFingerprint)
+    },
+)
 
 @Composable
 internal fun ArticleToastEffects(state: ArticleScreenState, article: FeedItem?, viewModel: HomeViewModel) {
@@ -346,7 +367,7 @@ internal fun ArticleToastEffects(state: ArticleScreenState, article: FeedItem?, 
     LaunchedEffect(state.toastMessage) {
         state.toastMessage?.let { msg ->
             if (!isTranslationOrLanguageToast(msg)) return@let
-            if (msg != lastShownToastForMessage) {
+            if (msg != lastShownToastForMessage || isRepeatableArticleToast(msg)) {
                 showDisplayToast(context, msg, Toast.LENGTH_SHORT)
                 lastShownToastForMessage = msg
             }
@@ -378,8 +399,8 @@ internal fun ArticleTopBarTitle(article: FeedItem, state: ArticleScreenState, sh
         },
         label = "titleAlpha"
     )
-    val translationIsThisArticle = state.translation.forLink == article.link
-    val displayTitle = displayCopyForUi(
+    val translationIsThisArticle = state.article.fileBody == null && state.translation.forLink == article.link
+    val currentTitle = displayCopyForUi(
         resolveArticleDisplayTitle(
             state.translation.showOriginal || !translationIsThisArticle,
             if (translationIsThisArticle) state.translation.translatedTitle else "",
@@ -387,26 +408,28 @@ internal fun ArticleTopBarTitle(article: FeedItem, state: ArticleScreenState, sh
         ),
         DisplayTextKind.Title,
     )
-    SelectableCopyText {
-    DisplayText(
-        text = displayTitle,
-        kind = DisplayTextKind.Title,
-        precomputed = true,
-        // 与 [ArticleTitleView]（NativeArticleRenderer）同源：titleLarge + 统一标题字重，避免顶栏↔正文标题字号/字重漂移。
-        style = MaterialTheme.typography.titleLarge.copy(
-            fontWeight = com.xmankevin.lightspot.ui.article.ArticleTitleFontWeight,
-            shadow = null,
-            lineHeight = androidx.compose.ui.unit.TextUnit.Unspecified,
-        ),
-        color = MaterialTheme.colorScheme.onSurface,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 4.dp)
-            .graphicsLayer { alpha = titleAlpha },
-        textAlign = TextAlign.Start
-    )
+    AnimatedContent(
+        targetState = currentTitle,
+        transitionSpec = { readingContentTransition() },
+        label = "articleTitleTranslation",
+    ) { displayTitle ->
+        SelectableCopyText {
+            DisplayText(
+                text = displayTitle,
+                kind = DisplayTextKind.Title,
+                precomputed = true,
+                style = MaterialTheme.typography.titleLarge.copy(
+                    fontWeight = com.xmankevin.lightspot.ui.article.ArticleTitleFontWeight,
+                    shadow = null,
+                    lineHeight = androidx.compose.ui.unit.TextUnit.Unspecified,
+                ),
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp).graphicsLayer { alpha = titleAlpha },
+                textAlign = TextAlign.Start,
+            )
+        }
     }
 }
 

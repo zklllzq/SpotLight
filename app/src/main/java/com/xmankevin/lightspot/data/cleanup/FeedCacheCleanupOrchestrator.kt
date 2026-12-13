@@ -3,6 +3,7 @@ package com.xmankevin.lightspot.data.cleanup
 import android.content.Context
 import android.util.Log
 import coil3.SingletonImageLoader
+import com.xmankevin.lightspot.data.article.pdf.ArticlePdfDocumentStore
 import com.xmankevin.lightspot.data.llm.prevec.NotInterestedVectorRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -43,6 +44,7 @@ object FeedCacheCleanupOrchestrator {
             rt.stores.feedRepository.purgeArticleSideCaches(links)
             rt.stores.feedRepository.clearAllFeedDisplayCopySidecars()
             rt.stores.feedRepository.clearAllTranslationCache()
+            ArticlePdfDocumentStore.deleteAll(appContext)
         }
         step("清空资讯列表", 0.30f) {
             rt.stores.feedRepository.saveItemsEmptyForCleanup()

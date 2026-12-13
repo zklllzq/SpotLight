@@ -1,5 +1,6 @@
 package com.xmankevin.lightspot.ui.screens
 
+import com.xmankevin.lightspot.data.article.pdf.PdfArticleRepository
 import com.xmankevin.lightspot.data.prefs.sql.ListSqlStore
 import kotlinx.coroutines.flow.update
 import com.xmankevin.lightspot.data.article.ArticleSessionHost
@@ -19,6 +20,10 @@ import com.xmankevin.lightspot.data.prefs.FavoriteAutoSummaryEntry
 import com.xmankevin.lightspot.data.prefs.PodcastEntry
 import com.xmankevin.lightspot.data.prefs.TranslationCacheEntry
 import com.xmankevin.lightspot.data.article.ArticleContentEngine
+import com.xmankevin.lightspot.data.article.ArticleFileBody
+import com.xmankevin.lightspot.data.article.ArticleFileKind
+import com.xmankevin.lightspot.data.article.ClientRenderFailureCache
+import com.xmankevin.lightspot.data.article.pdf.ArticlePdfDocumentStore
 import com.xmankevin.lightspot.data.prefs.DeepSeekDataStore
 import com.xmankevin.lightspot.data.prefs.NativeArticleDataStore
 import com.xmankevin.lightspot.data.prefs.ReadLaterDataStore
@@ -33,6 +38,7 @@ import com.xmankevin.lightspot.data.prefs.ShowOriginalTitleInListDataStore
 import com.xmankevin.lightspot.data.article.ArticleDetailSnapshotRebuildDeps
 import com.xmankevin.lightspot.data.article.ArticleDetailSnapshotRepository
 import com.xmankevin.lightspot.data.source.FeedRepository
+import io.mockk.coVerify
 import io.mockk.mockk
 import java.net.UnknownHostException
 import java.util.concurrent.atomic.AtomicBoolean
@@ -43,12 +49,18 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.job
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -136,6 +148,8 @@ class ArticleHelperReloadTest {
         reloadFromNetwork: suspend (FeedItem) -> FeedRepository.ArticleReloadOutcome,
         isNetworkAvailable: () -> Boolean = { true },
         summaryCapture: AtomicReference<Pair<String, Boolean>?> = AtomicReference(null),
+        engine: ArticleContentEngine = mockk(relaxed = true),
+        fileScope: CoroutineScope = helperScope,
     ): ArticleSessionCoordinator {
         val ctx = ApplicationProvider.getApplicationContext<Context>()
         return ArticleSessionCoordinator(
@@ -166,11 +180,12 @@ class ArticleHelperReloadTest {
                 helperScope,
             ),
             readLaterDataStore = ReadLaterDataStore(ctx, ListSqlStore(ctx)),
-            articleContentEngine = mockk<ArticleContentEngine>(relaxed = true),
-            appScope = helperScope,
+            articleContentEngine = engine,
+            appScope = fileScope,
             appContext = ctx,
             appendReadingFacts = { _, _ -> },
             setArticleOpenForPreVectorization = {},
+            pdfRepository = PdfArticleRepository(ctx),
         )
     }
 
@@ -188,6 +203,79 @@ class ArticleHelperReloadTest {
         }
         override fun setUiPerformanceProtected(protected: Boolean) = Unit
         override fun resetHeavyContentGateMemory() = Unit
+    }
+
+    @Test
+    fun extensionlessCachedPdfClaimsBodyBeforeSilentPeriodEndsAndSkipsWebFetch() = runTest {
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        val item = sampleItem.copy(link = "https://example.org/download?id=42")
+        val file = ArticlePdfDocumentStore.fileFor(ctx, item.link)
+        val session = MutableStateFlow(ArticleSessionUiState())
+        val engine = mockk<ArticleContentEngine>(relaxed = true)
+        // 暂停文件打开任务，验证早期 IO 自身已接管正文，不靠阅读器抢先完成。
+        val scheduler = TestCoroutineScheduler()
+        val fileScope = CoroutineScope(StandardTestDispatcher(scheduler))
+        val helper = createHelper(
+            state = MutableStateFlow(HomeUiState()),
+            session = session,
+            reloadFromNetwork = { error("不应重新加载") },
+            engine = engine,
+            fileScope = fileScope,
+        )
+        val ordinaryLoading = AtomicBoolean(false)
+        val observer = helperScope.launch {
+            session.collect { state ->
+                val article = state.article
+                if (article.selectedArticle?.link == item.link && !article.openingBodyCachePending && article.fileBody == null) {
+                    ordinaryLoading.set(true)
+                }
+            }
+        }
+        try {
+            file.writeBytes("%PDF-1.7\n".toByteArray())
+            helper.openArticle(
+                item, isDark = false,
+                launchIO = { block -> launch { block() } },
+                launchDefault = { block -> launch { block() } },
+            )
+            assertFalse(session.value.article.openingBodyCachePending)
+            assertTrue(session.value.article.fileBody is ArticleFileBody.PdfLoading)
+            val job = fileScope.coroutineContext.job.children.single()
+            helper.openArticleFileBody(item.link, ArticleFileKind.PDF)
+            assertSame(job, fileScope.coroutineContext.job.children.single())
+            assertTrue(helper.commitStagedArticleBlocks(item.link))
+            assertTrue(helper.startStagedArticlePostOpenWork(item.link) { block -> launch { block() } })
+            helper.openArticleHeavyIOJob?.join()
+            assertFalse("不应先进入普通正文加载", ordinaryLoading.get())
+            coVerify(exactly = 0) { engine.fetchAndMergeFullTextIfNeeded(any(), any(), any(), any()) }
+        } finally {
+            observer.cancel()
+            fileScope.cancel()
+            scheduler.runCurrent()
+            file.delete()
+            helper.finalizeCloseArticle()
+        }
+    }
+
+    @Test
+    fun extensionlessCacheNeedsPublishedPdfHeader() = runTest {
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        val file = ArticlePdfDocumentStore.fileFor(ctx, link)
+        try {
+            for (invalid in listOf("", "%PD", "<html>登录</html>")) {
+                file.writeBytes(invalid.toByteArray())
+                assertFalse(ArticlePdfDocumentStore.isCached(ctx, link, Dispatchers.IO))
+            }
+            file.writeBytes("%PDF-1.7\n".toByteArray())
+            assertTrue(ArticlePdfDocumentStore.isCached(ctx, link, Dispatchers.IO))
+            assertFalse(ArticlePdfDocumentStore.isCached(ctx, "$link-other", Dispatchers.IO))
+            val checks = mutableListOf<Boolean>()
+            val uri = ArticlePdfDocumentStore.ensureContentUri(ctx, link, Dispatchers.IO) { checks.add(it) }
+            assertEquals(listOf(true), checks)
+            assertEquals(ArticlePdfDocumentStore.uriFor(ctx, file), uri)
+        } finally {
+            file.delete()
+        }
     }
 
     @Test
@@ -308,6 +396,60 @@ class ArticleHelperReloadTest {
         assertNull(fixture.session.value.article.preloadedBlocks)
         assertTrue(fixture.session.value.article.preloadedBlocksSettled)
         assertTrue(fixture.state.value.toastMessage!!.contains(ArticleReloadUiMessages.RETRY_HINT))
+    }
+
+    @Test
+    fun reloadCurrentArticle_metadataOnlyAndFailedFetch_settlesAsFailureWithoutPreview() = runTest {
+        val fixture = stateWithArticle()
+        val helper = createHelper(
+            state = fixture.state,
+            session = fixture.session,
+            reloadFromNetwork = { item ->
+                assertTrue(fixture.session.value.article.isArticleReloading)
+                assertFalse(fixture.session.value.article.preloadedBlocksSettled)
+                FeedRepository.ArticleReloadOutcome(
+                    feedItem = item,
+                    blocks = listOf(ArticleBlock.ParagraphBlock(listOf(
+                        SpanSegment.TextSpan("Article URL: "),
+                        SpanSegment.TextSpan("查看原文", link = "https://example.org/a"),
+                    ))),
+                    isFullText = false,
+                    attempt = ArticleContentEngine.FullTextFetchAttempt(outcome = null, fetchFailed = true),
+                )
+            },
+        )
+        assertTrue(helper.reloadCurrentArticle { block -> runBlocking { block() } })
+        val article = fixture.session.value.article
+        assertNull(article.preloadedBlocks)
+        assertTrue(article.bodyLoadFailed)
+        assertTrue(articleBodySettled(article, pagePending = false, translationPending = false))
+        assertNotEquals(ArticleReloadUiMessages.SUCCESS, fixture.state.value.toastMessage)
+    }
+
+    @Test
+    fun browserFailureCooldownIsTerminalWithoutAnotherLoadingOrPreview() = runTest {
+        val fixture = stateWithArticle()
+        fixture.session.update { it.copy(article = it.article.copy(preloadedBlocks = null)) }
+        val helper = createHelper(
+            state = fixture.state,
+            session = fixture.session,
+            reloadFromNetwork = { error("冷却期间不重新加载") },
+        )
+        ClientRenderFailureCache.record(link)
+        try {
+            helper.routeOpenedBody(
+                sampleItem,
+                ArticleContentEngine.FullTextFetchAttempt(outcome = null, openOriginalPage = true),
+                opened = null,
+            )
+            val result = fixture.session.value.article
+            assertFalse(result.wafUnlockInProgress)
+            assertTrue(result.bodyLoadFailed)
+            assertNull(result.preloadedBlocks)
+            assertTrue(articleBodySettled(result, pagePending = false, translationPending = false))
+        } finally {
+            ClientRenderFailureCache.clear(link)
+        }
     }
 
     @Test

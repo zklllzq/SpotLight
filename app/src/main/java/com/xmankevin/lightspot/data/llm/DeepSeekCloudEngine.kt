@@ -49,6 +49,9 @@ internal const val DEEPSEEK_CLOUD_CALL_TIMEOUT_MS = 60_000L
  * DeepSeek 云端 HTTP 引擎：只暴露 [chatText] / [chatJson] / [getBalance]。
  * 能力 prompt、解析、健康门一律在对应 `*Runner`。
  */
+/** 云端返回成功但正文为空；调用方据此区分空包与网络、鉴权等真失败。 */
+class CloudEmptyResponseException : RuntimeException("Empty response")
+
 object DeepSeekCloudEngine {
     private const val TAG_JSON_TASK = "LightSpot/DeepSeekJsonTask"
     private const val DEEPSEEK_API_ROOT = "https://api.deepseek.com/"
@@ -220,10 +223,10 @@ object DeepSeekCloudEngine {
                 timeout = timeout,
             )
             val content = response.choices.firstOrNull()?.message?.content
-                ?: return@ioSection Result.failure(RuntimeException("Empty response"))
+                ?: return@ioSection Result.failure(CloudEmptyResponseException())
             val text = content.trim()
             if (text.isEmpty()) {
-                return@ioSection Result.failure(RuntimeException("Empty response"))
+                return@ioSection Result.failure(CloudEmptyResponseException())
             }
             Result.success(text)
         } catch (e: CancellationException) {
@@ -269,7 +272,7 @@ object DeepSeekCloudEngine {
                     timeout = timeout,
                 )
                 val choice = response.choices.firstOrNull()
-                    ?: return@ioSection Result.failure(RuntimeException("Empty response"))
+                    ?: return@ioSection Result.failure(CloudEmptyResponseException())
                 val finishReason = choice.finish_reason
                 val content = choice.message.content.trim()
                 if (content.isBlank()) {
@@ -300,7 +303,7 @@ object DeepSeekCloudEngine {
                         )
                         continue
                     }
-                    return@ioSection Result.failure(RuntimeException("Empty response"))
+                    return@ioSection Result.failure(CloudEmptyResponseException())
                 }
                 val jsonObj = parseCloudJsonObject(content)
                 if (jsonObj != null) {

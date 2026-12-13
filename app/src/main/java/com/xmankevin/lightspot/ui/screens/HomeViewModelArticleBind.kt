@@ -66,5 +66,7 @@ internal fun HomeFeedViewModel.createArticleHelper(): ArticleSessionCoordinator 
         deps.insight.aiProfileReadingFactsWriter.appendOrAccumulateSession(snapshot, links)
     },
     setArticleOpenForPreVectorization = deps.process.setArticleOpenForPreVectorization,
+    pdfRepository = deps.library.pdfArticleRepository,
     ioDispatcher = ioDispatcher,
+    activePdfTranslation = translationHelper.pdf::activeJob,
 )

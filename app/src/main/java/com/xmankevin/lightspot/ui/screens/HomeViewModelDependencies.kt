@@ -144,6 +144,7 @@ data class HomeViewModelDependencies(
                 readLinksDataStore = AppContainer.readLinksDataStore,
                 imageCacheDataStore = AppContainer.imageCacheDataStore,
                 podcastDataStore = AppContainer.podcastDataStore,
+                pdfArticleRepository = AppContainer.pdfArticleRepository,
             ),
             process = HomeProcessSupport(
                 nativeArticleDataStore = AppContainer.nativeArticleDataStore,

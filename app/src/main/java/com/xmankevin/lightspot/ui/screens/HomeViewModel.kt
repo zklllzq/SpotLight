@@ -240,7 +240,7 @@ class HomeFeedViewModel(
      */
     internal val silentAutoSummaryLastTriggerMs = mutableMapOf<String, Long>()
     internal val SILENT_AUTO_SUMMARY_RETRY_COOLDOWN_MS = 30_000L
-    /** 本次进程是否已触发过昨日简报检查（仅由 autoRefreshOnLaunch 触发一次） */
+    /** 启动与恢复共用一次检查；临时准入失败时释放，允许下次恢复再查。 */
     internal var yesterdayCheckTriggered: Boolean = false
 
     /** 转场保护窗内挂起的已读集合；转场结束后 flush 到列表 state（Phase D decouple）。 */
@@ -381,7 +381,6 @@ class HomeFeedViewModel(
         inboxTriageDataStore = deps.process.inboxTriageDataStore,
         vectorStore = deps.llm.vectorStore,
         onDeviceEmbedding = deps.llm.onDeviceEmbedding,
-        checkBalanceAndSync = ::checkBalanceAndSync,
         cancelOnDeviceTasksByType = { taskType ->
             val q = deps.llm.inferenceTaskCoordinator.queueState.value
             (q.runningTasks + q.queuedTasks).filter { it.taskType == taskType }.forEach {
@@ -404,6 +403,7 @@ class HomeFeedViewModel(
         deps.process.uiPerformanceProtected, { PreVecKeepAliveGraph.require().isArticleOpenForPreVectorization() },
         inferenceTaskCoordinator, showOriginalDataStore, showOriginalTitleInListDataStore,
         onToast = { msg -> _state.update { it.copy(toastMessage = msg) } },
+        pdfRepository = deps.library.pdfArticleRepository,
         onTranslationSuccess = {
             triggerIncrementalPreVectorization()
             deps.process.notifyTranslationCompletedForListRefresh()

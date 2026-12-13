@@ -1,13 +1,17 @@
 package com.xmankevin.lightspot.data.insight.anomaly
 
+import com.xmankevin.lightspot.data.remote.websearch.WebSearchResult
+import com.xmankevin.lightspot.util.time.parsePubDateForLabel
+import java.time.LocalDate
+
 /**
  * 异常组证据卡发布时间口径（抽日期 / 升级刷新）。
  *
- * URL 路径带日时优先于搜索 snippet，避免正文里的历史年份盖住链接上的真实发稿日。
+ * 搜索服务的结构化发布时间优先；缺失时 URL 路径带日优先于搜索 snippet。
  * URL 只有年月时只给 `yyyy-MM`，不补日；snippet 里同年月（或未写年月）的精确日期优先。
  * 升级后 [refreshAnomalyEvidenceTimes] 把落盘旧标签按本口径重写一遍（不联网）。
  */
-internal const val EVIDENCE_TIME_PARSE_REV = 2
+internal const val EVIDENCE_TIME_PARSE_REV = 3
 
 /** 升 rev 时递增，[AnomalyWebEnricher] 见变化后清 LRU。 */
 @Volatile
@@ -17,11 +21,12 @@ internal fun bumpEvidenceTimeParseLruEpoch() {
     evidenceTimeParseLruEpoch++
 }
 
-private val URL_DATE = Regex("""/(20\d{2})[-/](\d{1,2})(?:[-/](\d{1,2}))?(?:/|\?|$)""")
+private val URL_DAY = Regex("""(?:^|[/_-])(20\d{2})[-/]?(\d{2})[-/]?(\d{2})(?=[/_.-]|$)""")
+private val URL_DATE = Regex("""(?:^|/)(20\d{2})[-/](\d{1,2})(?:[-/](\d{1,2}))?(?=[/_.-]|$)""")
 private val DATE_REGEXES: List<Regex> = listOf(
-    Regex("""\b\d{4}[-/.]\d{1,2}[-/.]\d{1,2}\b"""),
-    Regex("""\b\d{4}\s*年\s*\d{1,2}\s*月(?:\s*\d{1,2}\s*日)?"""),
-    Regex("""\b\d{1,2}\s*月\s*\d{1,2}\s*日"""),
+    Regex("""(?<!\d)\d{4}[-/.]\d{1,2}[-/.]\d{1,2}(?!\d)"""),
+    Regex("""(?<!\d)\d{4}\s*年\s*\d{1,2}\s*月(?:\s*\d{1,2}\s*日)?"""),
+    Regex("""(?<!\d)\d{1,2}\s*月\s*\d{1,2}\s*日"""),
     Regex("""(?:昨日|今日|今天|昨天|前天|刚刚|[0-9]{1,2}\s*小时前|[0-9]{1,2}\s*分钟前)"""),
 )
 
@@ -31,19 +36,35 @@ private val LABEL_MONTH = Regex("""^(\d{1,2})\s*月""")
 
 /** 从网页 URL 路径抽日期：带日为 `yyyy-MM-dd`，只有年月为 `yyyy-MM`。 */
 internal fun extractEvidenceUrlDate(url: String): String? {
-    val match = URL_DATE.find(url.trim()) ?: return null
-    val year = match.groupValues[1]
-    val month = match.groupValues[2].padStart(2, '0')
-    val dayRaw = match.groupValues[3]
-    return if (dayRaw.isNotEmpty()) "$year-$month-${dayRaw.padStart(2, '0')}" else "$year-$month"
+    val path = url.trim().substringBefore('?').substringBefore('#').let {
+        if ("://" in it) it.substringAfter("://").substringAfter('/', "") else it
+    }
+    // 八位数字串可能是文章编号而非日期：不合法就继续试后面的写法。
+    return (URL_DAY.findAll(path) + URL_DATE.findAll(path)).firstNotNullOfOrNull(::urlDate)
+}
+
+private fun urlDate(match: MatchResult): String? {
+    val (year, month, day) = match.destructured
+    if (month.toInt() !in 1..12) return null
+    if (day.isEmpty()) return "$year-${month.padStart(2, '0')}"
+    return runCatching { LocalDate.of(year.toInt(), month.toInt(), day.toInt()).toString() }.getOrNull()
 }
 
 /** 只精确到月的标签（`yyyy-MM` / `yyyy年M月`）→ (年, 月)；否则 null。 */
 internal fun evidenceMonthOnly(label: String): Pair<Int, Int>? {
     val match = MONTH_ONLY_LABEL.matchEntire(label.trim()) ?: return null
     val month = match.groupValues[2].ifEmpty { match.groupValues[3] }.toIntOrNull() ?: return null
+    if (month !in 1..12) return null
     return match.groupValues[1].toInt() to month
 }
+
+/** API 返回带时区的 RFC 3339。旧快照重新合并时也不能被 URL 上的日降为零点。 */
+internal fun String.isEvidenceTimestamp(): Boolean =
+    getOrNull(10) == 'T' && parsePubDateForLabel(this) > 0L
+
+internal fun WebSearchResult.evidenceDate(): String? =
+    publishedAt?.takeIf { it.isEvidenceTimestamp() }
+        ?: extractEvidenceTimelineDate(shortSnippet, url, snippet)
 
 /**
  * 合并 URL 日期与 snippet 日期：URL 带日取 URL；URL 只有年月时，
@@ -51,6 +72,7 @@ internal fun evidenceMonthOnly(label: String): Pair<Int, Int>? {
  */
 internal fun mergeEvidenceDate(urlDate: String?, snippetDate: String?): String? {
     val snippet = snippetDate?.trim()?.takeIf { it.isNotEmpty() }
+    if (snippet != null && snippet.isEvidenceTimestamp()) return snippet
     val urlMonth = urlDate?.let(::evidenceMonthOnly) ?: return urlDate ?: snippet
     if (snippet == null || evidenceMonthOnly(snippet) != null) return urlDate
     val sameMonth = LABEL_YEAR_MONTH.find(snippet)?.let { ym ->
@@ -60,10 +82,10 @@ internal fun mergeEvidenceDate(urlDate: String?, snippetDate: String?): String? 
 }
 
 /** 抽证据时间标签：URL 日期与 snippet 正则结果按 [mergeEvidenceDate] 合并。 */
-internal fun extractEvidenceTimelineDate(snippet: String, url: String): String? {
-    val text = snippet.trim()
-    val fromSnippet = if (text.isEmpty()) null else DATE_REGEXES.firstNotNullOfOrNull { regex -> regex.find(text)?.value }
-    return mergeEvidenceDate(extractEvidenceUrlDate(url), fromSnippet)
+internal fun extractEvidenceTimelineDate(snippet: String, url: String, summary: String = ""): String? {
+    fun extract(text: String): String? = if (text.isBlank()) null else
+        DATE_REGEXES.firstNotNullOfOrNull { regex -> regex.find(text)?.value }
+    return mergeEvidenceDate(extractEvidenceUrlDate(url), extract(snippet) ?: extract(summary))
 }
 
 /**
@@ -93,7 +115,8 @@ internal fun refreshAnomalyEvidenceTimes(alert: AnomalyAlert): AnomalyAlert {
         if (key.isNotEmpty() && key in timelineUrls) continue
         val title = source.title.trim()
         if (title.isEmpty() || title in timelineTitles) continue
-        val date = extractEvidenceUrlDate(url) ?: continue
+        if (refreshedTimeline.size + extras.size >= AnomalyEvidenceTimelineCap) break
+        val date = mergeEvidenceDate(extractEvidenceUrlDate(url), source.dateOrRelTime) ?: continue
         if (key.isNotEmpty()) timelineUrls.add(key)
         timelineTitles.add(title)
         extras += AnomalyAlert.TimelinePoint(

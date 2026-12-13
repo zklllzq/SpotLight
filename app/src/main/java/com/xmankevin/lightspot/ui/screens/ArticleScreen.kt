@@ -1,5 +1,6 @@
 package com.xmankevin.lightspot.ui.screens
 
+import com.xmankevin.lightspot.data.article.readableTranslatedBlocks
 import android.content.Intent
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -85,6 +86,7 @@ import com.xmankevin.lightspot.ui.unified.ProvideUnifiedListScroll
 import com.xmankevin.lightspot.ui.business.VideoPlayerView
 import com.xmankevin.lightspot.ui.business.ArticlePdfBackToTop
 import com.xmankevin.lightspot.ui.business.ArticlePdfFastScroller
+import com.xmankevin.lightspot.ui.business.rememberArticlePdfChrome
 import com.xmankevin.lightspot.ui.business.rememberArticlePdfScrollStore
 import com.xmankevin.lightspot.data.prefs.PodcastEntry
 import com.xmankevin.lightspot.data.podcast.PlaybackState
@@ -115,7 +117,7 @@ fun ArticleScreen(
     onBack: () -> Unit,
     backEnabled: Boolean = true,
     /**
-     * 为 false 时正文 [ArticleBlockList] 暂不挂载（[ArticleLoadingPlaceholder]），并与 [rememberArticleBlocksState] 内磁盘/全文/译文协程错峰；
+     * 为 false 时正文 [ArticleBlockList] 暂不挂载，并与 [rememberArticleBlocksState] 内磁盘/全文/译文协程错峰；
      * MainActivity 在 [com.xmankevin.lightspot.ui.navigation.NavTransitions.DETAIL_TRANSITION_DURATION_MS] 结束后再置 true。顶栏不受影响。
      */
     enableHeavyArticleContent: Boolean = true,
@@ -144,6 +146,7 @@ fun ArticleScreen(
     val articleSession = com.xmankevin.lightspot.ui.article.rememberArticleSessionViewModel()
     val articleMeta by articleSession.article.collectAsStateWithLifecycle()
     val translationSub by articleSession.translation.collectAsStateWithLifecycle()
+    val pdfFavoriteSummary by articleSession.pdfFavoriteSummary.collectAsStateWithLifecycle()
     val feedSub by viewModel.feedState.collectAsStateWithLifecycle()
     val toastSub by viewModel.toastState.collectAsStateWithLifecycle()
     val state = remember(articleMeta, translationSub, feedSub, toastSub) {
@@ -346,7 +349,9 @@ fun ArticleScreen(
     val articleLinkKey = article?.link
     val nativeListState = articleListState
     val restoreVeiled = rememberArticleReadingRestore(nativeListState, articleLinkKey, articleOrientation)
-    val pdfScrollStore = rememberArticlePdfScrollStore(articleLinkKey.orEmpty())
+    val pdfSession = rememberArticlePdfScrollStore(articleLinkKey.orEmpty())
+    val pdfScrollStore = pdfSession.activeEdition
+    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     var backToTopScrollInProgress by remember(articleLinkKey) { mutableStateOf(false) }
     var backToTopMotionSuppress by remember(articleLinkKey) { mutableStateOf(false) }
     var backToTopMotionSuppressJob by remember(articleLinkKey) { mutableStateOf<kotlinx.coroutines.Job?>(null) }
@@ -380,13 +385,12 @@ fun ArticleScreen(
                         enableHeavyArticleContent = transitionReady,
                         articleSession = articleSession,
                     )
-                    val holderFullText by blocksHolder.isFullTextVersion
-                    val articleBlocks = blocksHolder.articleBlocks.value
+                    val holderFullText = blocksHolder.isFullTextVersion
+                    val articleBlocks = blocksHolder.articleBlocks
+                    val currentSession = state.article.takeIf { it.selectedArticle?.link == article.link }
                     // 协调器 Running 只表示 WebView 槽还在；正文已是全文就不再倒计时。
-                    val wafUnlockInProgress = state.article.wafUnlockInProgress &&
-                        !holderFullText &&
-                        !state.article.preloadedBlocksIsFullText
-                    // tip A：会话 VM 订协调器；页内只把 deadline 画成倒计时。
+                    val wafUnlockInProgress = currentSession?.wafUnlockInProgress == true && !holderFullText
+                    // 会话 VM 订协调器；统一空页按同一份 deadline 显示进度。
                     val wafRemainingSeconds = remember(article.link) { mutableIntStateOf(0) }
                     LaunchedEffect(
                         article.link,
@@ -426,7 +430,7 @@ fun ArticleScreen(
                     val nativeArticleEnabled = blocksHolder.nativeArticleEnabled.value
                     val backToTopInProgressState = rememberUpdatedState(backToTopScrollInProgress)
                     val pdfBodyReady = state.article.fileBody is ArticleFileBody.PdfReady
-                    LaunchedEffect(nativeListState, articleBlocks, effectiveHeavy, pdfBodyReady) {
+                    LaunchedEffect(nativeListState, articleBlocks, effectiveHeavy, pdfBodyReady, pdfScrollStore) {
                         if (pdfBodyReady) {
                             snapshotFlow { resolveArticlePdfTopBarTitleVisible(pdfScrollStore.scrolledPx) }
                                 .collect { showTitleInBar = it }
@@ -568,7 +572,6 @@ fun ArticleScreen(
                         articleInsights = articleInsightsRef.value + delta
                     }
                     val contentBg = com.xmankevin.lightspot.ui.theme.contentAreaBackground()
-                    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
@@ -622,30 +625,51 @@ fun ArticleScreen(
                             ) {
                                 // 直接使用单一 source-of-truth，避免本地过渡态导致进入文章页出现「先显示再闪一下」。
                                 val displayedShowOriginal = state.translation.showOriginal
-                                val effectiveBlocks = articleBlocks?.takeIf { it.isNotEmpty() }
-                                    ?: state.article.preloadedBlocks?.takeIf {
-                                        state.article.selectedArticle?.link == article.link
-                                    }
-                                val displayedBlocks = if (!displayedShowOriginal && state.translation.translatedBody.isNotBlank()) {
-                                    translatedArticleBlocks?.takeIf { it.isNotEmpty() }
-                                        ?: state.article.preloadedTranslatedBlocks?.takeIf { it.isNotEmpty() }
-                                } else {
-                                    effectiveBlocks
-                                }
+                                val effectiveBlocks = articleBlocks
+                                val wantsTranslation = !displayedShowOriginal && state.translation.translatedBody.isNotBlank() &&
+                                    state.translation.forLink == article.link
+                                // 译文解析期间保留已可读的原文，等标题和正文可以一同切换时再换帧。
+                                val usingTranslation = wantsTranslation && (effectiveBlocks.isNullOrEmpty() ||
+                                    !translatedArticleBlocks.isNullOrEmpty() || !currentSession?.preloadedTranslatedBlocks.isNullOrEmpty())
                                 val translationIsThisArticle =
                                     state.translation.forLink == article.link
                                 val displayedTitleForBody = resolveArticleDisplayTitle(
-                                    displayedShowOriginal || !translationIsThisArticle,
+                                    displayedShowOriginal || !translationIsThisArticle || (wantsTranslation && !usingTranslation),
                                     if (translationIsThisArticle) state.translation.translatedTitle else "",
                                     article.title,
                                 )
+                                val displayedBlocks = if (usingTranslation) {
+                                    remember(translatedArticleBlocks, currentSession?.preloadedTranslatedBlocks, displayedTitleForBody) {
+                                        readableTranslatedBlocks(translatedArticleBlocks, currentSession?.preloadedTranslatedBlocks, displayedTitleForBody)
+                                    }
+                                } else {
+                                    effectiveBlocks
+                                }
+                                val translationPending = translationIsThisArticle && !displayedShowOriginal &&
+                                    state.translation.isTranslating && state.translation.translatedBody.isEmpty() && displayedBlocks.isNullOrEmpty()
+                                val baseContentKey = buildArticleContentKey(
+                                    articleLink = article.link,
+                                    nativeArticleEnabled = nativeArticleEnabled,
+                                    translationPending = translationPending,
+                                    blocks = displayedBlocks,
+                                    usingTranslatedBody = usingTranslation,
+                                    translationDiskHydrationPending = currentSession?.translationHydratedFromDisk == false,
+                                    settled = articleBodySettled(currentSession, blocksHolder.pending, usingTranslation && translatedArticleBlocks == null),
+                                    failed = currentSession?.bodyLoadFailed == true || blocksHolder.failed ||
+                                        (usingTranslation && translatedArticleBlocks != null && displayedBlocks == null),
+                                    cachePending = currentSession?.openingBodyCachePending == true ||
+                                        (blocksHolder.cachePending && displayedBlocks == null),
+                                    browserPending = wafUnlockInProgress,
+                                    clientRenderFailed = currentSession?.wafUnlockClientRender == true && currentSession.bodyLoadFailed,
+                                    heavyReady = effectiveHeavy,
+                                )
                                 var firstFrameReported by remember(article.link) { mutableStateOf(false) }
-                                LaunchedEffect(article.link, displayedShowOriginal, displayedBlocks, state.translation.translatedBody, state.article.preloadedBlocksIsFullText) {
+                                LaunchedEffect(article.link, baseContentKey, currentSession?.fileBody) {
                                     if (firstFrameReported) return@LaunchedEffect
-                                    if (displayedBlocks.isNullOrEmpty()) return@LaunchedEffect
+                                    if (!baseContentKey.startsWith("blocks_") || currentSession?.fileBody != null) return@LaunchedEffect
                                     val firstFrameSource = when {
-                                        !displayedShowOriginal && state.translation.translatedBody.isNotBlank() -> "translated"
-                                        state.article.preloadedBlocksIsFullText -> "original"
+                                        usingTranslation -> "translated"
+                                        holderFullText -> "original"
                                         else -> "fallback"
                                     }
                                     ArticleDetailWindowDebugTracker.markFirstFrameSource(
@@ -656,7 +680,7 @@ fun ArticleScreen(
                                         article.link,
                                         uptimeMs = SystemClock.uptimeMillis()
                                     )
-                                    val firstFrameCompleteness = if (state.article.preloadedBlocksIsFullText) "full" else "partial"
+                                    val firstFrameCompleteness = if (holderFullText) "full" else "partial"
                                     Log.i(
                                         ARTICLE_DEBUG_TAG,
                                         "firstFrameSource=$firstFrameSource firstFrameCompleteness=$firstFrameCompleteness " +
@@ -672,32 +696,9 @@ fun ArticleScreen(
                                         .background(contentBg),
                                 ) {
                                     val blocks = displayedBlocks
-                                    val translationPending = !displayedShowOriginal &&
-                                        state.translation.isTranslating &&
-                                        state.translation.translatedBody.isEmpty()
                                     val uiState = state
-                                    val usingTranslatedBody =
-                                        !displayedShowOriginal && uiState.translation.translatedBody.isNotBlank()
-                                    // key 与 link/块数/译文态绑定，避免同文再入时因 List 实例 identity 变化触发无意义 Crossfade
-                                    val baseContentKey = buildArticleContentKey(
-                                        articleLink = article.link,
-                                        nativeArticleEnabled = nativeArticleEnabled,
-                                        translationPending = translationPending,
-                                        blocks = blocks,
-                                        usingTranslatedBody = usingTranslatedBody,
-                                        translationDiskHydrationPending = !uiState.article.translationHydratedFromDisk &&
-                                            uiState.article.selectedArticle != null,
-                                        settled = uiState.article.preloadedBlocksSettled,
-                                        isFullTextBody = holderFullText ||
-                                            uiState.article.preloadedBlocksIsFullText,
-                                    )
-                                    // 与 MainActivity `articleHeavyContentReadyShared` 对齐：凡将展示 blocks_* 正文的帧，
-                                    // 在 effectiveHeavy=false 期间一律占位，避免「块数少但含图/视频/嵌入」
-                                    // 在横向滑入 340ms 内挂载 LazyColumn 与外层转场叠载（此前仅 ≥HEAVY_ARTICLE_BLOCK_ENTER_THRESHOLD 才占位）。
-                                    // snapshot fastPath 也走 overlay 占位，等 effectiveHeavy 后再挂载正文（Phase D）。
-                                    val useOverlayEnterHold = !effectiveHeavy &&
-                                        baseContentKey.startsWith("blocks_")
-                                    val fileBodyKey = when (uiState.article.fileBody) {
+                                    val usingTranslatedBody = usingTranslation
+                                    val fileBodyKey = when (currentSession?.fileBody) {
                                         is ArticleFileBody.PdfReady -> "file_pdf_"
                                         is ArticleFileBody.PdfLoading -> "file_pdf_loading_"
                                         ArticleFileBody.PdfFailed -> "file_failed_"
@@ -706,8 +707,6 @@ fun ArticleScreen(
                                     }
                                     val contentKey = when {
                                         fileBodyKey != null -> fileBodyKey + article.link.hashCode()
-                                        useOverlayEnterHold ->
-                                            "overlay_enter_hold_${article.link.hashCode()}"
                                         else -> baseContentKey
                                     }
                                     ProvideListScrollFlags(programmaticScrolling = { articleBackToTopBusy }) {
@@ -721,7 +720,7 @@ fun ArticleScreen(
                                         uiState = uiState,
                                         blocks = blocks,
                                         nativeListState = nativeListState,
-                                        pdfScrollStore = pdfScrollStore,
+                                        pdfScrollStore = pdfSession,
                                         navBarBottom = navBarBottom,
                                         topBarHeightDp = topBarHeightDp,
                                         displayedTitleForBody = displayedTitleForBody,
@@ -813,8 +812,20 @@ fun ArticleScreen(
             } else null,
         )
         if (article != null && state.article.fileBody is ArticleFileBody.PdfReady) {
+            val pdfChrome = rememberArticlePdfChrome(pdfSession)
+            if (state.article.selectedArticle?.link == article.link && pdfScrollStore.firstContentDrawn) {
+                com.xmankevin.lightspot.ui.business.ArticlePdfFavoriteOverlay(
+                    entry = pdfFavoriteSummary,
+                    scrollStore = pdfSession,
+                    chrome = pdfChrome,
+                    modifier = Modifier.align(Alignment.TopCenter)
+                        .then(if (maxContentWidth != Dp.Unspecified) Modifier.widthIn(max = maxContentWidth) else Modifier)
+                        .padding(top = topBarHeightDp, bottom = navBarBottom),
+                )
+            }
             ArticlePdfFastScroller(
                 scrollStore = pdfScrollStore,
+                chrome = pdfChrome,
                 cliId = "article.pdf.scrub",
                 trackCliId = "article.pdf.scrub.track",
             )

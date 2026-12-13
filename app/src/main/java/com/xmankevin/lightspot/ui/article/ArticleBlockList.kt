@@ -38,7 +38,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.dp
 import com.xmankevin.lightspot.data.prefs.AiCapability
-import com.xmankevin.lightspot.ui.unified.UnifiedTipBanner
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import com.xmankevin.lightspot.data.model.ArticleBlock
@@ -52,7 +51,6 @@ import com.xmankevin.lightspot.data.prefs.FavoriteAutoSummaryEntry
 import com.xmankevin.lightspot.data.prefs.PodcastEntry
 import com.xmankevin.lightspot.ui.business.UnifiedPodcastCard
 import com.xmankevin.lightspot.ui.business.ArticleTableBlockView
-import com.xmankevin.lightspot.ui.unified.ContentAreaHorizontalPadding
 import com.xmankevin.lightspot.ui.business.UnifiedAiInsightCard
 import com.xmankevin.lightspot.ui.unified.LocalProgrammaticScrollInProgress
 import com.xmankevin.lightspot.ui.unified.LocalListScrollInProgress
@@ -166,14 +164,6 @@ fun ArticleBlockList(
     listState: LazyListState = rememberLazyListState(),
     contentPadding: PaddingValues = PaddingValues(bottom = 16.dp),
     displayTitle: String? = null,
-    /** WAF 浏览器 challenge 执行期间，在标题下方展示非阻塞进度提示。 */
-    fullTextLoading: Boolean = false,
-    fullTextLoadingClientRender: Boolean = false,
-    /**
-     * 解锁预算剩余秒数（≤0 表示未知/已耗尽）。以 lambda 形式延迟读取：
-     * 1Hz 倒计时只重组提示条所在 item，正文块不受影响。
-     */
-    fullTextLoadingRemainingSeconds: () -> Int = { 0 },
     autoSummaryEntry: FavoriteAutoSummaryEntry? = null,
     podcastEntry: PodcastEntry? = null,
     playbackState: PlaybackState = PlaybackState(),
@@ -237,8 +227,7 @@ fun ArticleBlockList(
     val metaEnter = if (skipMetaItemMotion) EnterTransition.None else articleMetaVerticalEnter
     val metaExit = if (skipMetaItemMotion) ExitTransition.None else articleMetaVerticalExit
     val totalBlocks = blocks.size
-    // 标题槽同时承载全文加载提示；无标题但正在解锁时仍需该槽，故与 headerSlotCount 共用同一判定。
-    val hasTitleSlot = !displayTitle.isNullOrBlank() || fullTextLoading
+    val hasTitleSlot = !displayTitle.isNullOrBlank()
     // 元信息固定槽：标题（可选）+ 收藏/播客/AI 速览/分割线 四槽；正文为 1 个跨段落选区文档项。
     val headerSlotCount = (if (hasTitleSlot) 1 else 0) + 4
     val bodyItemIndex = headerSlotCount
@@ -398,7 +387,9 @@ fun ArticleBlockList(
     // 含行内图时两图之间的文字各合成一项、共用一份（[groupArticleBodyRows]）。
     // 图/视频等走 DisableSelection；AI 速览/收藏在文档外各自 SelectableCopyText。
     val articleTextToolbar = rememberClampedArticleTextToolbar()
+    val imageFailures = rememberArticleImageFailures(currentArticle?.link)
     CompositionLocalProvider(
+        LocalArticleImageFailures provides imageFailures,
         LocalBringIntoViewSpec provides ArticleBodyBringIntoViewSpec,
         LocalTextToolbar provides articleTextToolbar,
     ) {
@@ -428,18 +419,7 @@ fun ArticleBlockList(
                             base = Modifier.fillMaxWidth(),
                         ),
                     ) {
-                        displayTitle?.takeIf { it.isNotBlank() }?.let { ArticleTitleView(title = it) }
-                        // 水平内边距与标题/正文内容区对齐；上下留白对称到 [ArticleMetaSpacingBelowTitle]：
-                        // 上 = 标题自带 8dp + 本条 top，下 = 下一槽 top 12dp。
-                        // 显隐由 UnifiedTipBanner 统一 280ms 淡入+顶展开 / 淡出+顶收起驱动，收起时正文随之上移。
-                        UnifiedTipBanner(
-                            visible = fullTextLoading,
-                            text = articleFullTextUnlockTipText(fullTextLoadingRemainingSeconds(), fullTextLoadingClientRender),
-                            icon = Icons.Default.Refresh,
-                            modifier = Modifier
-                                .padding(top = ArticleMetaSpacingBelowTitle - ArticleTitleVerticalPadding)
-                                .padding(horizontal = ContentAreaHorizontalPadding),
-                        )
+                        ArticleTitleView(title = displayTitle)
                     }
                 }
             }

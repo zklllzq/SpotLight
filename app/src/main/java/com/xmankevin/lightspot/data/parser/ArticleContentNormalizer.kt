@@ -1,6 +1,8 @@
 package com.xmankevin.lightspot.data.parser
 
+import com.xmankevin.lightspot.data.media.ArticleLinkedVideoPromotion
 import com.xmankevin.lightspot.data.media.ArticleMediaUrlPolicy
+import com.xmankevin.lightspot.data.media.ArticleMediaUrlUsability
 import com.xmankevin.lightspot.data.model.ArticleBlock
 import com.xmankevin.lightspot.data.model.DefinitionItem
 import com.xmankevin.lightspot.data.model.ListItem
@@ -103,26 +105,27 @@ object ArticleContentNormalizer {
     fun resolveBlockMediaUrls(blocks: List<ArticleBlock>, baseUrl: String?): List<ArticleBlock> {
         if (baseUrl.isNullOrBlank()) return blocks
         val base = runCatching { URI(baseUrl) }.getOrNull() ?: return blocks
-        return blocks.map { resolveBlockMediaUrls(it, base) }
+        return blocks.mapNotNull { resolveBlockMediaUrls(it, base) }
     }
 
-    private fun resolveBlockMediaUrls(block: ArticleBlock, base: URI): ArticleBlock {
+    private fun resolveBlockMediaUrls(block: ArticleBlock, base: URI): ArticleBlock? {
         val host = base.host
         return when (block) {
-            is ArticleBlock.ImageBlock -> block.copy(url = rewriteMediaUrl(block.url, base, host))
-            is ArticleBlock.VideoBlock -> block.copy(
-                url = rewriteMediaUrl(block.url, base, host),
-                poster = block.poster?.takeIf { it.isNotBlank() }?.let { rewriteMediaUrl(it, base, host) },
-            )
-            is ArticleBlock.AudioBlock -> block.copy(url = rewriteMediaUrl(block.url, base, host))
+            is ArticleBlock.ImageBlock -> rewriteMediaUrl(block.url, base, host)?.let { url ->
+                block.copy(url = url, captionSpans = block.captionSpans?.let { resolveSpans(it, base, host) })
+            }
+            is ArticleBlock.VideoBlock -> rewriteMediaUrl(block.url, base, host, videoLink = true)?.let { url ->
+                block.copy(url = url, poster = block.poster?.let { rewriteMediaUrl(it, base, host) })
+            }
+            is ArticleBlock.AudioBlock -> rewriteMediaUrl(block.url, base, host)?.let { block.copy(url = it) }
             is ArticleBlock.AuthorCardBlock -> block.copy(
-                avatarUrl = block.avatarUrl?.takeIf { it.isNotBlank() }?.let { rewriteMediaUrl(it, base, host) },
+                avatarUrl = block.avatarUrl?.let { rewriteMediaUrl(it, base, host) },
             )
             is ArticleBlock.HeadingBlock -> block.copy(spans = resolveSpans(block.spans, base, host))
             is ArticleBlock.ParagraphBlock -> block.copy(spans = resolveSpans(block.spans, base, host))
             is ArticleBlock.QuoteBlock -> block.copy(
                 spans = resolveSpans(block.spans, base, host),
-                children = block.children.map { resolveBlockMediaUrls(it, base) },
+                children = block.children.mapNotNull { resolveBlockMediaUrls(it, base) },
             )
             is ArticleBlock.ListBlock -> block.copy(items = resolveListItems(block.items, base, host))
             is ArticleBlock.DefinitionListBlock -> block.copy(
@@ -133,7 +136,7 @@ object ArticleContentNormalizer {
                 caption = block.caption?.let { resolveSpans(it, base, host) },
             )
             is ArticleBlock.CollapsibleBlock -> block.copy(
-                children = block.children.map { resolveBlockMediaUrls(it, base) },
+                children = block.children.mapNotNull { resolveBlockMediaUrls(it, base) },
             )
             else -> block
         }
@@ -160,16 +163,21 @@ object ArticleContentNormalizer {
         cell.copy(spans = resolveSpans(cell.spans, base, host))
 
     private fun resolveSpans(spans: List<SpanSegment>, base: URI, host: String?): List<SpanSegment> =
-        spans.map { span ->
+        spans.mapNotNull { span ->
             when (span) {
-                is SpanSegment.InlineImageSpan -> span.copy(url = rewriteMediaUrl(span.url, base, host))
+                is SpanSegment.InlineImageSpan -> rewriteMediaUrl(span.url, base, host)?.let { span.copy(url = it) }
                 else -> span
             }
         }
 
-    private fun rewriteMediaUrl(url: String, base: URI, host: String?): String {
-        if (url.isBlank()) return url
-        val absolute = resolveUrl(url, base)
+    /** 旧正文块和详情快照也走这里；仅剔除无效媒体，不丢弃整篇离线正文。 */
+    private fun rewriteMediaUrl(url: String, base: URI, host: String?, videoLink: Boolean = false): String? {
+        if (!ArticleMediaUrlUsability.isUsableMediaCandidate(url)) return null
+        val absolute = resolveUrl(url.trim(), base)
+        // 链接提升成的视频块可以有意指向原播放页，但图片和海报不能请求页面本身。
+        if (ArticleMediaUrlUsability.isDocumentReference(absolute, base.toString()) &&
+            !(videoLink && ArticleLinkedVideoPromotion.isKnownVideoPage(absolute))
+        ) return null
         return ArticleMediaUrlPolicy.rewrite(absolute, host)
     }
 

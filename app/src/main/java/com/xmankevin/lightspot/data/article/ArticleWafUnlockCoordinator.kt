@@ -121,13 +121,14 @@ object ArticleWafUnlockCoordinator {
      * 用户打开的文章是客户端渲染空壳：交同窗隐形 WebView 渲染出正文再落盘。
      * 同一篇近期渲染失败过则不再拉起（用户点「重新加载」会解除冷却）。
      */
-    fun enqueueClientRender(link: String, title: String) {
+    fun enqueueClientRender(link: String, title: String, onAccepted: () -> Unit) {
         val normalized = link.trim()
         if (normalized.isEmpty()) return
         if (ClientRenderFailureCache.isCoolingDown(normalized)) {
             Log.d(TAG, "enqueueClientRender skip cooldown host=${hostOf(normalized)}")
             return
         }
+        onAccepted()
         enqueueUserJob(normalized, title, Reason.ClientRender, visibleCaptcha = false, interstitialHtml = null)
     }
 

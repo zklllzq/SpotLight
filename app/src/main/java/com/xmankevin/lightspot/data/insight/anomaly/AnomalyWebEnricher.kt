@@ -114,14 +114,13 @@ class AnomalyWebEnricher(
             Log.w(TAG, "enrich_no_hit query=${query.take(40)} raw=${result.size}")
             return keepPriorOrFail(alert)
         }
-        val freshSources = pickEvidenceSources(related, max = EvidenceSourceCap)
-        val freshTimeline = extractTimeline(related, max = EvidenceTimelineCap)
+        val fresh = collectAnomalyWebEvidence(related)
         val local = localEvidenceSources(alert, localItems)
         val merged = mergeAnomalyWebEvidence(
             previousSources = alert.evidenceSources.orEmpty(),
             previousTimeline = alert.timeline.orEmpty(),
-            freshSources = freshSources,
-            freshTimeline = freshTimeline,
+            freshSources = fresh.sources,
+            freshTimeline = fresh.timeline,
             localSources = local,
             nowMillis = System.currentTimeMillis(),
         )
@@ -144,51 +143,6 @@ class AnomalyWebEnricher(
         } else {
             alert.copy(enrichState = AnomalyAlert.EnrichState.FAILED)
         }
-    }
-
-    private fun pickEvidenceSources(
-        raw: List<WebSearchResult>,
-        max: Int,
-    ): List<AnomalyAlert.EvidenceSource> {
-        val seen = LinkedHashMap<String, AnomalyAlert.EvidenceSource>()
-        raw.forEach { r ->
-            val host = extractHost(r.url) ?: return@forEach
-            if (host in seen) return@forEach
-            val trust = AnomalyAuthoritativeHosts.resolveTrustScore(host)
-            val title = AnomalyEvidenceTextPolicy.displayTitle(r.title) ?: return@forEach
-            seen[host] = AnomalyAlert.EvidenceSource(
-                host = host,
-                title = title,
-                url = r.url,
-                trustScore = trust,
-            )
-        }
-        return seen.values
-            .sortedWith(compareByDescending<AnomalyAlert.EvidenceSource> { it.trustScore })
-            .take(max)
-    }
-
-    private fun extractTimeline(
-        raw: List<WebSearchResult>,
-        max: Int,
-    ): List<AnomalyAlert.TimelinePoint> {
-        val out = ArrayList<AnomalyAlert.TimelinePoint>()
-        val seenKeys = HashSet<String>()
-        for (r in raw) {
-            if (out.size >= max) break
-            val host = extractHost(r.url) ?: continue
-            val hit = extractEvidenceTimelineDate(r.snippet, r.url) ?: continue
-            val key = "$host|$hit"
-            if (!seenKeys.add(key)) continue
-            val summary = AnomalyEvidenceTextPolicy.displaySummary(r.snippet, r.title) ?: continue
-            out += AnomalyAlert.TimelinePoint(
-                dateOrRelTime = hit,
-                summary = summary,
-                sourceHost = host,
-                url = r.url.trim(),
-            )
-        }
-        return out
     }
 
     private fun localEvidenceSources(
@@ -219,17 +173,46 @@ class AnomalyWebEnricher(
         return out
     }
 
-    private fun extractHost(url: String): String? = runCatching {
-        URI(url.trim()).host?.removePrefix("www.")?.lowercase()?.takeIf { it.isNotEmpty() }
-    }.getOrNull()
-
     companion object {
         private const val TAG = "AnomalyEnricher"
         private const val MAX_PARALLEL = 2
         private const val CACHE_SIZE = 64
         private const val QUERY_TIMEOUT_MS = 10_000L
         private const val EvidenceSearchCount = 20
-        private const val EvidenceSourceCap = 10
-        private const val EvidenceTimelineCap = 20
     }
+}
+
+private fun extractHost(url: String): String? = runCatching {
+    URI(url.trim()).host?.removePrefix("www.")?.lowercase()?.takeIf { it.isNotEmpty() }
+}.getOrNull()
+
+/** 每条结果解析一次时间；来源按站点选，时间点按文章选，两者不以对方入选为前提。 */
+internal fun collectAnomalyWebEvidence(raw: List<WebSearchResult>): AnomalyWebEvidenceMerge {
+    val sources = LinkedHashMap<String, AnomalyAlert.EvidenceSource>()
+    val timeline = ArrayList<AnomalyAlert.TimelinePoint>()
+    val seen = HashSet<String>()
+    for (result in raw) {
+        val url = result.url.trim()
+        val host = extractHost(url) ?: continue
+        val date = result.evidenceDate()
+        if (host !in sources) {
+            AnomalyEvidenceTextPolicy.displayTitle(result.title)?.let { title ->
+                sources[host] = AnomalyAlert.EvidenceSource(
+                    host = host,
+                    title = title,
+                    url = url,
+                    trustScore = AnomalyAuthoritativeHosts.resolveTrustScore(host),
+                    dateOrRelTime = date.orEmpty(),
+                )
+            }
+        }
+        if (date == null || timeline.size >= AnomalyEvidenceTimelineCap) continue
+        val summary = AnomalyEvidenceTextPolicy.displaySummary(result.snippet, result.title) ?: continue
+        if (!seen.add(evidenceLinkKey(url))) continue
+        timeline += AnomalyAlert.TimelinePoint(date, summary, host, url)
+    }
+    return AnomalyWebEvidenceMerge(
+        sources.values.sortedByDescending { it.trustScore }.take(AnomalyEvidenceSourceCap),
+        timeline,
+    )
 }

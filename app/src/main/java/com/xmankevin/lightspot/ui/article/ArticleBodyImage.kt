@@ -166,9 +166,12 @@ internal fun ArticleImageBlockContent(
                 (loadPhase == ArticleImageLoadPhase.Cached && !LongImageTileCache.isLong(url)),
         )
     }
-    var loadFailed by remember(url) { mutableStateOf(ArticleImageDecodeFailureCache.isFailed(url)) }
+    val imageFailures = LocalArticleImageFailures.current
+    var loadFailed by remember(url, imageFailures) {
+        mutableStateOf(imageFailures?.isFailed(url) == true)
+    }
     val markLoadFailed = {
-        ArticleImageDecodeFailureCache.mark(url)
+        imageFailures?.mark(url)
         loadFailed = true
     }
     var sharpLongPass by remember(url) {
@@ -186,6 +189,7 @@ internal fun ArticleImageBlockContent(
                 if (regionTiles == null) mediaLoaded = false
             } else if (regionTiles == null) {
                 mediaLoaded = true
+                imageFailures?.clear(url)
                 loadFailed = false
                 com.xmankevin.lightspot.data.article.ArticleOpaqueCropCache.adopt(fetchUrl, url)
                 onImageSizeResolved(width, height)
@@ -224,6 +228,7 @@ internal fun ArticleImageBlockContent(
             regionTiles = tiles
             sharpLongPass = true
             mediaLoaded = true
+            imageFailures?.clear(url)
             loadFailed = false
             onImageSizeResolved(tiles.maxOf { it.width }, tiles.sumOf { it.height })
         },

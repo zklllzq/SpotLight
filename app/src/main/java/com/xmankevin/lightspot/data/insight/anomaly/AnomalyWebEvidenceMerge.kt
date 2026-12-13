@@ -11,7 +11,7 @@ internal data class AnomalyWebEvidenceMerge(
 )
 
 /**
- * 旧时间点原样保留。新结果里信息基本一致的，先用本地缓存，再用大陆更好访问的权威来源。
+ * 保留旧报道，只允许同一网址补足时间。新结果里信息基本一致的，先用本地缓存，再用大陆更好访问的权威来源。
  * 时间点超过 [AnomalyEvidenceTimelineCap] 时删最旧的。来源最多 [AnomalyEvidenceSourceCap] 条。
  */
 internal fun mergeAnomalyWebEvidence(
@@ -58,7 +58,11 @@ private fun pickEvidenceSources(
         val localHit = localSources.firstOrNull { candidate ->
             group.any { sameEvidence(it, candidate) }
         }
-        localHit ?: group.maxBy { anomalySourceRank(it.host, it.url, localKeys) }
+        val winner = localHit ?: group.maxBy { anomalySourceRank(it.host, it.url, localKeys) }
+        val dated = group.firstOrNull { it.url == winner.url && it.dateOrRelTime.isEvidenceTimestamp() }
+            ?: group.firstOrNull { it.url == winner.url && it.dateOrRelTime.isNotBlank() }
+        if (dated == null || winner.cachedArticleLink.isNotBlank()) winner
+        else winner.copy(dateOrRelTime = dated.dateOrRelTime)
     }
     return winners
         .sortedByDescending { anomalySourceRank(it.host, it.url, localKeys) }
@@ -73,7 +77,16 @@ private fun appendFreshTimeline(
     val kept = ArrayList(previous)
     for (point in fresh) {
         if (point.summary.isBlank()) continue
-        if (kept.any { sameTimeline(it, point) }) continue
+        val duplicate = kept.indexOfFirst { sameTimeline(it, point) }
+        if (duplicate >= 0) {
+            val old = kept[duplicate]
+            if (old.url.isNotBlank() && old.url == point.url && old.cachedArticleLink.isBlank() &&
+                !old.dateOrRelTime.isEvidenceTimestamp() && point.dateOrRelTime.isEvidenceTimestamp()
+            ) {
+                kept[duplicate] = old.copy(dateOrRelTime = point.dateOrRelTime)
+            }
+            continue
+        }
         val localHit = localSources.firstOrNull { candidate ->
             anomalyEvidenceSameStory(candidate.title, point.summary) || sameUrl(candidate.url, point.url)
         }

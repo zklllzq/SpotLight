@@ -35,7 +35,7 @@ class TranslationChunkQualityTest {
             尽管现在已经盈利，也不能指望下一季度同样成功。这段同样需要足够长度。
         """.trimIndent()
         assertEquals(
-            TranslationBodyHealth.UnhealthyMetric.CHAR_REPEAT,
+            TranslationBodyHealth.UnhealthyMetric.SINGLE_CHAR,
             TranslationBodyHealth.evaluateUnhealthyMetric(body),
         )
     }

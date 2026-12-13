@@ -583,7 +583,7 @@ object CliUserPath {
                     tap(image, needle = "article.gallery.open.", wait = true),
                 )
             }
-            "article.gallery.close" -> return none(tap("article.gallery.close"))
+            "article.gallery.close", "article.pdf.favorite.toggle" -> return none(tap(name))
             "article.pdf.scrub" -> {
                 val fraction = fractionArg(args) ?: return missingJourney()
                 return none(trackSlider("article.pdf.scrub", fraction, "article.pdf.scrub.track", "article.pdf.body"))

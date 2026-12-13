@@ -33,6 +33,19 @@ class ArticleImageRenderPathGuardTest {
     }
 
     @Test
+    fun failedRequestsBelongToTheArticleCompositionNotTheProcess() {
+        val list = KotlinAst.functionTail(SourceGuard.read("ui/article/ArticleBlockList.kt"), "ArticleBlockList")
+        assertTrue(list.hasCode("val imageFailures = rememberArticleImageFailures(currentArticle?.link)"))
+        assertTrue(list.hasCode("LocalArticleImageFailures provides imageFailures"))
+        val block = KotlinAst.functionTail(SourceGuard.read("ui/article/NativeArticleImageBlock.kt"), "ImageBlockView")
+        val body = KotlinAst.functionTail(SourceGuard.read("ui/article/ArticleBodyImage.kt"), "ArticleImageBlockContent")
+        assertTrue(block.hasCode("val imageFailures = LocalArticleImageFailures.current"))
+        assertTrue(block.hasCode("imageFailures?.isFailed(block.url)"))
+        assertTrue(body.hasCode("val imageFailures = LocalArticleImageFailures.current"))
+        assertTrue(body.hasCode("imageFailures?.mark(url)"))
+    }
+
+    @Test
     fun cachedParallelCoilPath_mustNotExist() {
         val body = SourceGuard.readFamily("ui/article/ArticleBodyImage.kt")
         assertFalse(

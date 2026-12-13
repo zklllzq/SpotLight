@@ -17,6 +17,8 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import java.io.IOException
+import java.time.OffsetDateTime
+import java.time.format.DateTimeParseException
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
@@ -50,16 +52,7 @@ object DeepSeekWebSearchEngine {
         )
         val outcome = post(SEARCH_URL, key, body)
         refreshBalance(key, balanceStore)
-        outcome.mapCatching { raw ->
-            val parsed = LightSpotJsonEngine.shared.decodeFromString(SearchResponse.serializer(), raw)
-            parsed.results.orEmpty().map { item ->
-                WebSearchResult(
-                    title = item.title.orEmpty(),
-                    url = item.url.orEmpty(),
-                    snippet = item.summary?.takeIf { it.isNotBlank() } ?: item.snippet.orEmpty(),
-                )
-            }
-        }
+        outcome.mapCatching(::decodeDeepSeekSearchResults)
     }
 
     suspend fun fetch(
@@ -139,19 +132,6 @@ object DeepSeekWebSearchEngine {
     )
 
     @Serializable
-    private data class SearchResponse(
-        val results: List<SearchHit>? = null,
-    )
-
-    @Serializable
-    private data class SearchHit(
-        val title: String? = null,
-        val url: String? = null,
-        val snippet: String? = null,
-        val summary: String? = null,
-    )
-
-    @Serializable
     private data class FetchRequest(
         val url: String,
     )
@@ -167,3 +147,34 @@ data class DeepSeekFetchedPage(
     val title: String,
     val content: String,
 )
+
+@Serializable
+private data class SearchResponse(val results: List<SearchHit>? = null)
+
+@Serializable
+private data class SearchHit(
+    val title: String? = null,
+    val url: String? = null,
+    val snippet: String? = null,
+    val summary: String? = null,
+    val date: String? = null,
+)
+
+internal fun decodeDeepSeekSearchResults(raw: String): List<WebSearchResult> {
+    val parsed = LightSpotJsonEngine.shared.decodeFromString(SearchResponse.serializer(), raw)
+    return parsed.results.orEmpty().map { item ->
+        // 畸形日期只让该条回退到证据解析策略，不能让整批搜索失败。
+        val publishedAt = try {
+            item.date?.trim()?.also { OffsetDateTime.parse(it) }
+        } catch (_: DateTimeParseException) {
+            null
+        }
+        WebSearchResult(
+            title = item.title.orEmpty(),
+            url = item.url.orEmpty(),
+            snippet = item.summary?.takeIf { it.isNotBlank() } ?: item.snippet.orEmpty(),
+            publishedAt = publishedAt,
+            shortSnippet = item.snippet.orEmpty(),
+        )
+    }
+}

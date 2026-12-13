@@ -22,6 +22,10 @@ import androidx.compose.material3.MaterialTheme
 import com.xmankevin.lightspot.ui.unified.UnifiedMenuItem
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberUpdatedState
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.flow.first
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -71,6 +75,9 @@ private val SummaryCardPadding = 16.dp
 internal val SummaryContentCollapsedHeight = 100.dp
 /** 对齐资讯 TAB 顶栏搜索框 [TopBarHomeSearchRowHeight]。 */
 internal val SummaryKeywordFieldHeight = TopBarHomeSearchRowHeight
+/** 出队后等新正文发布的上限；不是动效时长。 */
+private const val SummaryLateResultWaitMs = 1_500L
+
 
 @Composable
 private fun SummaryCardHeader(
@@ -271,6 +278,7 @@ fun SummaryCard(
     isLoading: Boolean,
     isWaiting: Boolean = false,
     generatedAtSuffix: String?,
+    generatedAt: Long?,
     onGenerateClick: () -> Unit,
     expanded: Boolean,
     onExpandedChange: (Boolean) -> Unit,
@@ -314,20 +322,39 @@ fun SummaryCard(
     var justFailed by remember { mutableStateOf(false) }
     var cancelledState by remember { mutableStateOf(false) }
     var prevLoading by remember { mutableStateOf(isLoading) }
+    var previousGeneratedAt by remember { mutableStateOf(generatedAt) }
+    val latestRunFailed by rememberUpdatedState(lastRunFailed)
+    val latestGeneratedAt by rememberUpdatedState(generatedAt)
+    val latestSummaryText by rememberUpdatedState(summaryText)
+    // 出队、取消或没有素材都不等于生成成功；只有本轮发布了新正文才显示完成。
+    fun completedNow() = !latestRunFailed && latestGeneratedAt != null &&
+        latestGeneratedAt != previousGeneratedAt && latestSummaryText.isNotBlank()
+    // 加载刚结束、效果还没跑的这一帧直接按结果显示，不先闪回「生成」。
+    val settling = prevLoading && !isLoading && !cancelledState
     LaunchedEffect(isLoading) {
-        if (prevLoading && !isLoading && !cancelledState) {
-            if (lastRunFailed) {
-                justFailed = true
-                delay(3000)
-                justFailed = false
-            } else {
-                justCompleted = true
-                delay(3000)
-                justCompleted = false
-            }
+        val stopped = prevLoading && !isLoading && !cancelledState
+        if (isLoading) {
+            previousGeneratedAt = latestGeneratedAt
+            cancelledState = false
+            justFailed = false
+            justCompleted = false
+        }
+        if (stopped) {
+            justFailed = latestRunFailed
+            // 生成时间可能比出队晚一帧发布：短等新正文，不把迟到的完成漏成「生成」。
+            justCompleted = completedNow() || (!justFailed && withTimeoutOrNull(SummaryLateResultWaitMs) {
+                snapshotFlow { completedNow() }.first { it }
+            } == true)
         }
         prevLoading = isLoading
+        if (justFailed || justCompleted) {
+            delay(3000)
+            justFailed = false
+            justCompleted = false
+        }
     }
+    val showFailed = !isLoading && (justFailed || (settling && lastRunFailed))
+    val showCompleted = !isLoading && !showFailed && (justCompleted || (settling && completedNow()))
     LaunchedEffect(cancelledState) {
         if (cancelledState) {
             delay(3000)
@@ -367,8 +394,8 @@ fun SummaryCard(
                     isLoading = isLoading,
                     isWaiting = isWaiting,
                     cancelledState = cancelledState,
-                    justFailed = justFailed,
-                    justCompleted = justCompleted,
+                    justFailed = showFailed,
+                    justCompleted = showCompleted,
                     onClearFocusAndKeyboard = { clearFocusAndKeyboard() },
                     generateEnabled = generateEnabled,
                     generateCliId = generateCliId,

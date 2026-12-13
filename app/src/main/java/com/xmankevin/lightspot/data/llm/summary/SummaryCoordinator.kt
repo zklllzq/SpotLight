@@ -9,11 +9,13 @@ import com.xmankevin.lightspot.data.prefs.FavoriteAutoSummaryEntry
 import com.xmankevin.lightspot.data.prefs.ModelSlot
 import com.xmankevin.lightspot.data.prefs.SummaryCache
 import com.xmankevin.lightspot.data.remote.DeepSeekCallGuard
+import com.xmankevin.lightspot.data.remote.DeepSeekCallGuard.BalanceCheckResult
 import com.xmankevin.lightspot.data.source.FeedRepository
 import com.xmankevin.lightspot.data.llm.LlmTaskRouter
 import com.xmankevin.lightspot.data.llm.InferenceTaskCoordinator
 import com.xmankevin.lightspot.data.llm.OnDeviceTaskQueue
 import com.xmankevin.lightspot.data.llm.ForegroundTaskExecutor
+import com.xmankevin.lightspot.data.llm.orchestration.findForegroundTask
 import com.xmankevin.lightspot.data.llm.engine.OnDeviceEmbedding
 import com.xmankevin.lightspot.data.llm.prevec.VectorStore
 import com.xmankevin.lightspot.data.prefs.InboxTriageHomeSnapshot
@@ -25,21 +27,28 @@ import com.xmankevin.lightspot.util.time.migrateDailySummaryDateLabelToYmd
 import com.xmankevin.lightspot.util.time.resolveSummaryContentDateYmd
 import com.xmankevin.lightspot.util.time.todayDateYmd
 import com.xmankevin.lightspot.util.search.KeywordParser
+import com.xmankevin.lightspot.util.coroutines.runCatchingCancellable
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
+import retrofit2.HttpException
 
 class SummaryCoordinator(
     initialState: SummaryState,
@@ -57,7 +66,9 @@ class SummaryCoordinator(
     private val inboxTriageDataStore: InboxTriageDataStore,
     private val vectorStore: VectorStore,
     private val onDeviceEmbedding: OnDeviceEmbedding,
-    private val checkBalanceAndSync: suspend () -> Boolean,
+    private val checkBalanceAndSync: suspend () -> BalanceCheckResult = {
+        DeepSeekCallGuard.checkBalanceAndSync(deepSeekDataStore)
+    },
     /** D2：按任务类型取消端侧队列中的任务，使首页取消与任务列表同步 */
     private val cancelOnDeviceTasksByType: (String) -> Unit = {},
     /** F2：收藏摘要时传入已有一句话+标签，减少 token 与提升质量 */
@@ -67,15 +78,10 @@ class SummaryCoordinator(
     private val _summary = MutableStateFlow(initialState)
     val state: StateFlow<SummaryState> = _summary.asStateFlow()
 
-    /** 推理任务列表页停止/取消任务后，队列中不再含该类型任务时，对应摘要卡恢复为「生成」状态。 */
-    fun releaseLoadingForIdleTaskTypes(runningOrQueuedTypes: Set<String>) {
-        _summary.update { cur ->
-            var next = cur
-            if (!runningOrQueuedTypes.contains("每日简报")) next = next.copy(summaryLoading = false)
-            if (!runningOrQueuedTypes.contains("7 天档案")) next = next.copy(weeklySummaryLoading = false)
-            if (!runningOrQueuedTypes.contains("收藏摘要")) next = next.copy(favoriteSummaryLoading = false)
-            next = next.clearWaitingWhenIdle()
-            if (next == cur) cur else next
+    /** 只在前台队列结构变化时同步。事件可能晚于下一次入队，始终读取当下快照。 */
+    internal fun syncTaskQueue() {
+        _summary.update {
+            it.syncQueue(inferenceTaskCoordinator.queueState.value, inferenceTaskCoordinator::isForegroundLeaseBlocked)
         }
     }
 
@@ -93,14 +99,140 @@ class SummaryCoordinator(
         }
     }
 
-    /** 入队并按队列是否有前序任务标 waiting；云端余额不足时取消任务并返回 null。 */
-    private suspend fun beginSelectionTask(kind: MultiSummaryKind, useOnDevice: Boolean): String? {
-        val begin = selectionTask.begin(kind.taskType, useOnDevice)
-        emitSummary { it.withWaiting(kind, begin.waitingBehindOtherTasks) }
-        if (useOnDevice || checkBalanceAndSync()) return begin.taskId
-        selectionTask.cancel(begin.taskId)
-        return null
+    private sealed interface Admission {
+        data class Enqueued(val id: String) : Admission
+        data object Rejected : Admission
+        data object RetryLater : Admission
     }
+
+    /** 校验不占推理队列，也不驱动生成状态。只重试只读查询，绝不重放已提交的生成请求。 */
+    private suspend fun checkCloudAdmission(kind: MultiSummaryKind): Admission? {
+        var attempt = 1
+        while (true) {
+            currentCoroutineContext().ensureActive()
+            val result = runCatchingCancellable { checkBalanceAndSync() }.getOrElse {
+                BalanceCheckResult.ApiError(it)
+            }
+            currentCoroutineContext().ensureActive()
+            when (result) {
+                BalanceCheckResult.CanProceed -> return null
+                BalanceCheckResult.Insufficient -> {
+                    Log.w("LightSpot/Summary", "preflight type=${kind.taskType} reason=insufficient")
+                    onToast("API 额度已用完，请充值")
+                    return Admission.Rejected
+                }
+                is BalanceCheckResult.ApiError -> {
+                    val error = result.throwable
+                    if (error is CancellationException) throw error
+                    val status = (error as? HttpException)?.code()
+                    val transient = if (status != null) status == 408 || status in 500..599
+                        else DeepSeekCallGuard.isTransientNetworkError(error)
+                    val retry = transient && attempt == 1
+                    Log.w("LightSpot/Summary", "preflight type=${kind.taskType} attempt=$attempt " +
+                        "error=${error.javaClass.simpleName} http=$status retry=$retry")
+                    if (retry) {
+                        attempt++
+                        delay(1_000)
+                        continue
+                    }
+                    onToast(when (status) {
+                        401, 403 -> "云端认证失败，请检查 API Key"
+                        402 -> "API 额度已用完，请充值"
+                        429 -> "云端请求过于频繁，请稍后重试"
+                        else -> "暂时无法查询云端余额，${kind.taskType}未启动"
+                    })
+                    return if (transient || status == 429) Admission.RetryLater else Admission.Rejected
+                }
+            }
+        }
+    }
+
+    /** 自动与手动共用准入边界；只有真实入队后才绑定卡片。 */
+    private suspend fun beginSelectionTask(
+        kind: MultiSummaryKind,
+        useOnDevice: Boolean,
+    ): Admission {
+        if (!useOnDevice) checkCloudAdmission(kind)?.let { return it }
+        currentCoroutineContext().ensureActive()
+        val taskId = selectionTask.begin(kind.taskType, useOnDevice) ?: run {
+            Log.w("LightSpot/Summary", "enqueue rejected type=${kind.taskType}")
+            return Admission.RetryLater
+        }
+        val bound = _summary.updateAndGet {
+            it.bindTask(kind, taskId)
+                .syncQueue(inferenceTaskCoordinator.queueState.value, inferenceTaskCoordinator::isForegroundLeaseBlocked)
+        }
+        return if (bound.taskIds[kind] == taskId) Admission.Enqueued(taskId) else Admission.Rejected
+    }
+
+    /** 主推理的生命周期短于摘要。交给引擎之前接管终态，直到正文可展示才结束生成。 */
+    private suspend fun generateAndPublish(
+        kind: MultiSummaryKind,
+        taskId: String,
+        useOnDevice: Boolean,
+        dateLabel: String?,
+        failureMessage: String,
+        topic: String? = null,
+        generate: suspend () -> Result<SummaryGeneration>,
+        completeText: suspend (text: String, followUp: () -> String) -> String,
+    ) {
+        if (_summary.updateAndGet { it.awaitResult(kind, taskId) }.taskIds[kind] != taskId) {
+            cancelIfTracked(taskId)
+            return
+        }
+        val result = try {
+            val generation = if (useOnDevice) {
+                onDeviceTaskQueue.run(ModelSlot.SUMMARY, kind.taskType, taskIdOverride = taskId) { generate() }
+            } else generate()
+            val content = generation.getOrThrow()
+            currentCoroutineContext().ensureActive()
+            if (state.value.taskIds[kind] != taskId) return
+            check(content.text.isNotBlank()) { failureMessage }
+            // 补结尾另起的端侧任务先登记到卡片，排队时卡片能显示等待。
+            val followUp = { UUID.randomUUID().toString().also { id -> _summary.update { it.trackFollowUp(kind, taskId, id) } } }
+            val text = completeText(content.text, followUp)
+            currentCoroutineContext().ensureActive()
+            val generatedAt = System.currentTimeMillis()
+            SummaryCache(
+                text = text,
+                dateLabel = dateLabel ?: "截止至 ${SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date(generatedAt))}",
+                generatedAt = generatedAt,
+                usedOnDevice = useOnDevice,
+                promptVersion = content.promptVersion,
+            )
+        } catch (e: CancellationException) {
+            Log.i("LightSpot/Summary", "generation cancelled type=${kind.taskType} taskId=$taskId")
+            _summary.update { it.finishTask(kind, taskId) }
+            if (inferenceTaskCoordinator.queueState.value.findForegroundTask(taskId) != null) {
+                if (useOnDevice) onDeviceTaskQueue.cancelTask(taskId) else llmTaskRouter.cancelCloudTask(taskId)
+                cancelIfTracked(taskId)
+            }
+            throw e
+        } catch (e: Exception) {
+            Log.w("LightSpot/Summary", "generation failed type=${kind.taskType} taskId=$taskId error=${e.javaClass.simpleName}")
+            val previous = _summary.getAndUpdate { it.finishTask(kind, taskId, failed = true) }
+            if (previous.taskIds[kind] == taskId) {
+                onToast(DeepSeekCallGuard.failureToUserMessage(e) ?: e.message ?: failureMessage)
+            }
+            return
+        } finally {
+            // 云端校验可能在提交 HTTP 队列前失败；端侧 worker 在交付结果后自行收尾。
+            if (!useOnDevice) cancelIfTracked(taskId)
+        }
+        val previous = _summary.getAndUpdate { it.finishTask(kind, taskId, result = result, topic = topic) }
+        if (previous.taskIds[kind] != taskId) return
+        Log.d("LightSpot/Summary", "published type=${kind.taskType} taskId=$taskId")
+        when (kind) {
+            MultiSummaryKind.DAILY -> feedRepo.saveSummaryCache(result)
+            MultiSummaryKind.WEEKLY -> feedRepo.saveWeeklySummaryCache(result)
+            MultiSummaryKind.FAVORITE -> feedRepo.saveFavoriteSummaryCache(result)
+        }
+    }
+
+    private fun cancelIfTracked(taskId: String) {
+        if (inferenceTaskCoordinator.queueState.value.findForegroundTask(taskId) != null) selectionTask.cancel(taskId)
+    }
+
     var favoriteSummaryGenerationJob: Job? = null
     private val yesterdayCheckInProgress = AtomicBoolean(false)
     private val selectionTask = SummarySourceSelectionTask(llmTaskRouter, inferenceTaskCoordinator, foregroundTaskExecutor)
@@ -123,6 +255,7 @@ class SummaryCoordinator(
         }
         val formatted = formatSummaryBody(effective.text)
         emitSummary { cur ->
+            if (cur.summaryLoading || (cur.summaryGeneratedAt ?: 0L) > effective.generatedAt) return@emitSummary cur
             cur.copy(
                 dailySummary = formatted,
                 summaryForDate = effective.dateLabel,
@@ -132,106 +265,76 @@ class SummaryCoordinator(
         }
     }
 
-    /** 检查昨天的每日简报，如果未生成则自动生成（异步执行，不影响启动速度） */
-    suspend fun checkAndGenerateYesterdaySummary(): Unit = com.xmankevin.lightspot.util.perf.PerfTrace.asyncSection("SummaryCoordinator.checkAndGenerateYesterdaySummary") {
+    internal enum class YesterdayCheck { Handled, RetryOnResume }
+
+    /** 只有暂时无法准入时才保留自动检查机会。已实际启动的生成任务不在这里重试。 */
+    internal suspend fun checkAndGenerateYesterdaySummary(): YesterdayCheck = com.xmankevin.lightspot.util.perf.PerfTrace.asyncSection("SummaryCoordinator.checkAndGenerateYesterdaySummary") {
         if (!yesterdayCheckInProgress.compareAndSet(false, true)) {
             Log.d("LightSpot/Yesterday", "checkAndGenerateYesterdaySummary: already in progress, skip")
-            return
+            return YesterdayCheck.Handled
         }
         try {
             Log.d("LightSpot/Yesterday", "checkAndGenerateYesterdaySummary: called")
             if (llmTaskRouter.isCapabilityDisabled(AiCapability.MULTI_SUMMARY)) {
                 Log.i("LightSpot/Yesterday", "checkAndGenerateYesterdaySummary: skip, MULTI_SUMMARY disabled")
-                return
+                return YesterdayCheck.RetryOnResume
             }
             withContext(Dispatchers.IO) {
-            val cached = feedRepo.getCachedSummary()
-            val yesterdayYmd = last7DaysDatesYmd().getOrNull(1) ?: run {
-                val cal = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, -1) }
-                SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(cal.time)
-            }
-            if (cached != null) {
-                val contentYmd = resolveSummaryContentDateYmd(
-                    cached.dateLabel,
-                    cached.generatedAt.takeIf { it > 0L },
-                )
-                val todayYmd = todayDateYmd()
-                if (contentYmd == todayYmd || contentYmd == yesterdayYmd) {
-                    Log.d("LightSpot/Yesterday", "checkAndGenerateYesterdaySummary: skip, contentYmd=$contentYmd")
-                    return@withContext
+                val cached = feedRepo.getCachedSummary()
+                val yesterdayYmd = last7DaysDatesYmd().getOrNull(1) ?: run {
+                    val cal = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, -1) }
+                    SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(cal.time)
                 }
-            }
-            val triageSnapshot = inboxTriageDataStore.loadHomeBucketsSnapshot()
-            var yesterdayItems = feedRepo.getDailySourceItemsForDate(yesterdayYmd, triageSnapshot)
-            Log.d("LightSpot/Yesterday", "checkAndGenerateYesterdaySummary: yesterdayYmd=$yesterdayYmd, yesterdayItems=${yesterdayItems.size}")
-            var retries = 0
-            while (yesterdayItems.isEmpty() && retries < 2) {
-                delay(5000)
-                yesterdayItems = feedRepo.getDailySourceItemsForDate(yesterdayYmd, triageSnapshot)
-                retries++
-                Log.d("LightSpot/Yesterday", "checkAndGenerateYesterdaySummary: retry#$retries yesterdayItems=${yesterdayItems.size}")
-            }
-            if (yesterdayItems.isNotEmpty()) {
+                if (cached != null) {
+                    val contentYmd = resolveSummaryContentDateYmd(
+                        cached.dateLabel,
+                        cached.generatedAt.takeIf { it > 0L },
+                    )
+                    if (contentYmd == todayDateYmd() || contentYmd == yesterdayYmd) {
+                        Log.d("LightSpot/Yesterday", "checkAndGenerateYesterdaySummary: skip, contentYmd=$contentYmd")
+                        return@withContext YesterdayCheck.Handled
+                    }
+                }
+                val triageSnapshot = inboxTriageDataStore.loadHomeBucketsSnapshot()
+                var yesterdayItems = feedRepo.getDailySourceItemsForDate(yesterdayYmd, triageSnapshot)
+                Log.d("LightSpot/Yesterday", "checkAndGenerateYesterdaySummary: yesterdayYmd=$yesterdayYmd, yesterdayItems=${yesterdayItems.size}")
+                var retries = 0
+                while (yesterdayItems.isEmpty() && retries < 2) {
+                    delay(5000)
+                    yesterdayItems = feedRepo.getDailySourceItemsForDate(yesterdayYmd, triageSnapshot)
+                    retries++
+                    Log.d("LightSpot/Yesterday", "checkAndGenerateYesterdaySummary: retry#$retries yesterdayItems=${yesterdayItems.size}")
+                }
+                if (yesterdayItems.isEmpty()) return@withContext YesterdayCheck.Handled
                 val apiKey = deepSeekDataStore.getEffectiveApiKey()
                 val useOnDevice = llmTaskRouter.willUseOnDeviceForMultiSummary()
-                val canProceed = useOnDevice || (apiKey.isNotBlank() && checkBalanceAndSync())
                 Log.d("LightSpot/Yesterday", "checkAndGenerateYesterdaySummary: apiKeyBlank=${apiKey.isBlank()}, useOnDevice=$useOnDevice")
-                if (canProceed) {
-                    emitSummary { it.copy(summaryLoading = true, summaryForDate = yesterdayYmd) }
-                    val themeTags = aggregatedFavoriteTags()
-                    val result = if (useOnDevice) onDeviceTaskQueue.run(ModelSlot.SUMMARY, "每日简报") {
-                        multiSummary.generateDailySummary(
-                            yesterdayItems,
-                            keywords = emptyList(),
-                            themeConstraintTags = themeTags,
-                            apiKey = apiKey.ifBlank { null }
-                        )
-                    } else multiSummary.generateDailySummary(
-                        yesterdayItems,
-                        keywords = emptyList(),
-                        themeConstraintTags = themeTags,
-                        apiKey = apiKey.ifBlank { null }
-                    )
-                    result
-                        .onSuccess { generation ->
-                            val text = generation.text
-                            val finalText = appendDailyClosingIfMissing(text, useOnDevice, apiKey)
-                            val genTime = System.currentTimeMillis()
-                            emitSummary { it.copy(dailySummary = formatSummaryBody(finalText),
-                                    summaryLoading = false,
-                                    summaryLastFailed = false,
-                                    summaryForDate = yesterdayYmd,
-                                    summaryGeneratedAt = genTime,
-                                    summaryUsedOnDevice = useOnDevice) }
-                            feedRepo.saveSummaryCache(
-                                SummaryCache(
-                                    text = finalText,
-                                    dateLabel = yesterdayYmd,
-                                    generatedAt = genTime,
-                                    usedOnDevice = useOnDevice,
-                                    promptVersion = generation.promptVersion,
-                                )
-                            )
-                            Log.d("LightSpot/Yesterday", "checkAndGenerateYesterdaySummary: generated OK")
-                        }
-                        .onFailure { e ->
-                            if (e !is CancellationException) {
-                                emitSummary { it.copy(summaryLoading = false, summaryLastFailed = true) }
-                                onToast(DeepSeekCallGuard.failureToUserMessage(e) ?: e.message ?: "昨日简报生成失败")
-                            } else {
-                                emitSummary { it.copy(summaryLoading = false) }
-                            }
-                        }
-                } else {
-                    if (!useOnDevice && apiKey.isBlank()) {
-                        onToast("请在设置中配置 API Key 以自动生成昨日简报")
-                    }
-                    Log.d("LightSpot/Yesterday", "checkAndGenerateYesterdaySummary: skip generate (apiKey blank or balance fail)")
+                if (!useOnDevice && apiKey.isBlank()) {
+                    onToast("请在设置中配置 API Key 以自动生成昨日简报")
+                    return@withContext YesterdayCheck.Handled
                 }
-            } else {
-                Log.d("LightSpot/Yesterday", "checkAndGenerateYesterdaySummary: no yesterdayItems for ymd=$yesterdayYmd")
+                val themeTags = aggregatedFavoriteTags()
+                val taskId = when (val start = beginSelectionTask(MultiSummaryKind.DAILY, useOnDevice)) {
+                    is Admission.Enqueued -> start.id
+                    Admission.Rejected -> return@withContext YesterdayCheck.Handled
+                    Admission.RetryLater -> return@withContext YesterdayCheck.RetryOnResume
+                }
+                // 昨日简报已选好素材，由实际执行队列拿租约，不能在队列外提前占用。
+                generateAndPublish(
+                    MultiSummaryKind.DAILY, taskId, useOnDevice, yesterdayYmd, "昨日简报生成失败",
+                    generate = {
+                        multiSummary.generateDailySummary(
+                            yesterdayItems, keywords = emptyList(), themeConstraintTags = themeTags,
+                            apiKey = apiKey.ifBlank { null }, taskIdOverride = taskId,
+                        )
+                    },
+                    completeText = { text, followUp -> appendDailyClosingIfMissing(text, useOnDevice, followUp) },
+                )
+                YesterdayCheck.Handled
             }
-        }
+        } catch (e: CancellationException) {
+            Log.i("LightSpot/Yesterday", "checkAndGenerateYesterdaySummary: cancelled")
+            throw e
         } finally {
             yesterdayCheckInProgress.set(false)
         }
@@ -243,6 +346,7 @@ class SummaryCoordinator(
         val generatedAt = cached.generatedAt.takeIf { t -> t > 0L }
         val dateLabel = cached.dateLabel?.takeIf { lb -> lb.isNotBlank() }
         emitSummary { cur ->
+            if (cur.weeklySummaryLoading || (cur.weeklySummaryGeneratedAt ?: 0L) > cached.generatedAt) return@emitSummary cur
             cur.copy(
                 weeklySummary = formatted,
                 weeklySummaryGeneratedAt = generatedAt,
@@ -258,6 +362,7 @@ class SummaryCoordinator(
         val generatedAt = cached.generatedAt.takeIf { t -> t > 0L }
         val dateLabel = cached.dateLabel?.takeIf { lb -> lb.isNotBlank() }
         emitSummary { cur ->
+            if (cur.favoriteSummaryLoading || (cur.favoriteSummaryGeneratedAt ?: 0L) > cached.generatedAt) return@emitSummary cur
             cur.copy(
                 favoriteSummary = formatted,
                 favoriteSummaryGeneratedAt = generatedAt,
@@ -295,10 +400,10 @@ class SummaryCoordinator(
      * 每日简报缺少「总结」段时，基于实际内容做一次短重生成补一段真总结（替代旧的硬编码套话兜底）。
      * 端侧走 onDeviceTaskQueue，云端走 MultiSummaryRunner 云分支；补全失败时原样返回，不塞套话。
      */
-    private suspend fun appendDailyClosingIfMissing(text: String, useOnDevice: Boolean, apiKey: String): String {
+    private suspend fun appendDailyClosingIfMissing(text: String, useOnDevice: Boolean, followUp: () -> String): String {
         if (text.contains("总结：")) return text
         val fallback = if (useOnDevice) {
-            onDeviceTaskQueue.run(ModelSlot.SUMMARY, "总结补全") {
+            onDeviceTaskQueue.run(ModelSlot.SUMMARY, "总结补全", taskIdOverride = followUp()) {
                 multiSummary.generateDailyClosingOnly(text)
             }
         } else {
@@ -313,34 +418,55 @@ class SummaryCoordinator(
         keywords: List<String>,
         items: List<com.xmankevin.lightspot.data.model.FeedItem>,
         useOnDevice: Boolean,
-        apiKey: String,
-    ): String = MultiSummaryOutlookAppender.appendOutlookClosing(
-        bodyText = bodyText,
-        keywords = keywords,
-        corpusTexts = items.map { "${it.title}\n${it.description}" },
-        resolveSearchPrefix = { query -> llmTaskRouter.resolveWebSearchAugmentPrefix(query) },
-        generateWebAugmentedOutlook = { text, prefix ->
-            if (useOnDevice) {
-                onDeviceTaskQueue.run(ModelSlot.SUMMARY, "未来展望补全") {
+        followUp: () -> String,
+    ): String {
+        if (MultiSummaryClosingPolicy.hasClosingMarker(bodyText, MultiSummaryClosingPolicy.ClosingMode.OUTLOOK)) return bodyText
+        return MultiSummaryOutlookAppender.appendOutlookClosing(
+            bodyText = bodyText,
+            keywords = keywords,
+            corpusTexts = items.map { "${it.title}\n${it.description}" },
+            resolveSearchPrefix = { query -> llmTaskRouter.resolveWebSearchAugmentPrefix(query) },
+            generateWebAugmentedOutlook = { text, prefix ->
+                if (useOnDevice) {
+                    onDeviceTaskQueue.run(ModelSlot.SUMMARY, "未来展望补全", taskIdOverride = followUp()) {
+                        multiSummary.generateWebAugmentedFutureOutlook(text, prefix).map { it.text }
+                    }
+                } else {
                     multiSummary.generateWebAugmentedFutureOutlook(text, prefix).map { it.text }
                 }
-            } else {
-                multiSummary.generateWebAugmentedFutureOutlook(text, prefix).map { it.text }
-            }
-        },
-        generateLocalOutlook = { text ->
-            if (useOnDevice) {
-                onDeviceTaskQueue.run(ModelSlot.SUMMARY, "未来展望补全") {
+            },
+            generateLocalOutlook = { text ->
+                if (useOnDevice) {
+                    onDeviceTaskQueue.run(ModelSlot.SUMMARY, "未来展望补全", taskIdOverride = followUp()) {
+                        multiSummary.generateFutureOutlookOnly(text).map { it.text }
+                    }
+                } else {
                     multiSummary.generateFutureOutlookOnly(text).map { it.text }
                 }
-            } else {
-                multiSummary.generateFutureOutlookOnly(text).map { it.text }
-            }
-        },
-    )
+            },
+        )
+    }
 
     private suspend fun loadTriageSnapshot(): InboxTriageHomeSnapshot? = withContext(Dispatchers.IO) {
         inboxTriageDataStore.loadHomeBucketsSnapshot()
+    }
+
+    private suspend fun runSelection(
+        kind: MultiSummaryKind,
+        useOnDevice: Boolean,
+        block: suspend (String) -> Unit,
+    ) {
+        val selectionTaskId = (beginSelectionTask(kind, useOnDevice) as? Admission.Enqueued)?.id ?: return
+        try {
+            selectionTask.runMultiSummaryForegroundTask(selectionTaskId) { block(selectionTaskId) }
+        } catch (e: CancellationException) {
+            cancelIfTracked(selectionTaskId)
+            throw e
+        } finally {
+            // 无素材、选材异常或取消都不能遗留排队项；已发布的结果不受迟到清理影响。
+            val previous = _summary.getAndUpdate { it.finishTask(kind, selectionTaskId) }
+            if (previous.taskIds[kind] == selectionTaskId) cancelIfTracked(selectionTaskId)
+        }
     }
 
     suspend fun generateWeeklySummary(customTopic: String? = null) {
@@ -356,85 +482,26 @@ class SummaryCoordinator(
             onToast("API Key 未配置")
             return
         }
-        emitSummary { it.copy(weeklySummaryLoading = true) }
-        val selectionTaskId = beginSelectionTask(MultiSummaryKind.WEEKLY, useOnDevice) ?: run {
-            emitSummary { it.copy(weeklySummaryLoading = false) }
-            return
-        }
-        try {
-            selectionTask.runMultiSummaryForegroundTask(selectionTaskId, { emitSummary { it.withWaiting(MultiSummaryKind.WEEKLY, false) } }) {
-        val triageSnapshot = loadTriageSnapshot()
-        val items = try {
-            selectionTask.runEmbeddingSourceSelection(selectionTaskId, keywords, useOnDevice) { stageRecorder ->
+        runSelection(MultiSummaryKind.WEEKLY, useOnDevice) { selectionTaskId ->
+            val triageSnapshot = loadTriageSnapshot()
+            val items = selectionTask.runEmbeddingSourceSelection(selectionTaskId, keywords, useOnDevice) { stageRecorder ->
                 sourceItems.resolveWeeklySourceItems(keywords, triageSnapshot, stageRecorder)
             }
-        } catch (e: CancellationException) {
-            selectionTask.cancel(selectionTaskId)
-            throw e
-        }
-        if (items.isEmpty()) {
-            selectionTask.cancel(selectionTaskId)
-            emitSummary { it.copy(weeklySummaryLoading = false) }
-            onToast(if (keywords.isNotEmpty()) "无与主题匹配的近 7 天资讯" else "近 7 天暂无可用资讯，请先刷新首页加载内容")
-            return@runMultiSummaryForegroundTask
-        }
-        val endDateLabel = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())
-        val weeklyResult = if (useOnDevice) {
-            onDeviceTaskQueue.run(ModelSlot.SUMMARY, "7 天档案", taskIdOverride = selectionTaskId) {
-                multiSummary.generateWeeklySummary(
-                    items,
-                    keywords = keywords,
-                    themeConstraintTags = themeTags,
-                    apiKey = apiKey.ifBlank { null },
-                )
+            if (items.isEmpty()) {
+                onToast(if (keywords.isNotEmpty()) "无与主题匹配的近 7 天资讯" else "近 7 天暂无可用资讯，请先刷新首页加载内容")
+                return@runSelection
             }
-        } else {
-            multiSummary.generateWeeklySummary(
-                items,
-                keywords = keywords,
-                themeConstraintTags = themeTags,
-                apiKey = apiKey.ifBlank { null },
-                taskIdOverride = selectionTaskId,
-            )
-        }
-        weeklyResult
-            .onSuccess { generation ->
-                val text = generation.text
-                val finalText = appendOutlookOrSummaryClosing(text, keywords, items, useOnDevice, apiKey)
-                val genTime = System.currentTimeMillis()
-                val dateLabel = "截止至 $endDateLabel"
-                val topicDisplay = customTopic?.trim()?.takeIf { it.isNotBlank() }?.let { t ->
-                    KeywordParser.parseToKeywords(t).joinToString("、").ifBlank { null }
-                }
-                emitSummary { it.copy(weeklySummary = formatSummaryBody(finalText),
-                        weeklySummaryLoading = false,
-                        weeklySummaryLastFailed = false,
-                        weeklySummaryGeneratedAt = genTime,
-                        weeklySummaryDateLabel = dateLabel,
-                        lastWeeklySummaryTopic = topicDisplay,
-                        weeklySummaryUsedOnDevice = useOnDevice) }
-                feedRepo.saveWeeklySummaryCache(
-                    SummaryCache(
-                        text = finalText,
-                        dateLabel = dateLabel,
-                        generatedAt = genTime,
-                        usedOnDevice = useOnDevice,
-                        promptVersion = generation.promptVersion,
+            generateAndPublish(
+                MultiSummaryKind.WEEKLY, selectionTaskId, useOnDevice, "截止至 ${todayDateYmd()}", "周报生成失败",
+                topic = keywords.joinToString("、").ifBlank { null },
+                generate = {
+                    multiSummary.generateWeeklySummary(
+                        items, keywords = keywords, themeConstraintTags = themeTags,
+                        apiKey = apiKey.ifBlank { null }, taskIdOverride = selectionTaskId,
                     )
-                )
-            }
-            .onFailure { e ->
-                if (e !is CancellationException) {
-                    emitSummary { it.copy(weeklySummaryLoading = false, weeklySummaryLastFailed = true) }
-                    onToast(DeepSeekCallGuard.failureToUserMessage(e) ?: e.message ?: "周报生成失败")
-                } else {
-                    emitSummary { it.copy(weeklySummaryLoading = false) }
-                }
-            }
-            }
-        } catch (e: CancellationException) {
-            selectionTask.cancel(selectionTaskId)
-            throw e
+                },
+                completeText = { text, followUp -> appendOutlookOrSummaryClosing(text, keywords, items, useOnDevice, followUp) },
+            )
         }
     }
 
@@ -459,84 +526,27 @@ class SummaryCoordinator(
             onToast("API Key 未配置")
             return
         }
-        emitSummary { it.copy(favoriteSummaryLoading = true) }
         val themeTags = aggregatedFavoriteTags()
-        val selectionTaskId = beginSelectionTask(MultiSummaryKind.FAVORITE, useOnDevice) ?: run {
-            emitSummary { it.copy(favoriteSummaryLoading = false) }
-            return
-        }
-        try {
-            selectionTask.runMultiSummaryForegroundTask(selectionTaskId, { emitSummary { it.withWaiting(MultiSummaryKind.FAVORITE, false) } }) {
-        val items = try {
-            selectionTask.runEmbeddingSourceSelection(selectionTaskId, keywords, useOnDevice) { stageRecorder ->
+        runSelection(MultiSummaryKind.FAVORITE, useOnDevice) { selectionTaskId ->
+            val items = selectionTask.runEmbeddingSourceSelection(selectionTaskId, keywords, useOnDevice) { stageRecorder ->
                 sourceItems.resolveFavoriteSourceItems(keywords, themeTags, stageRecorder)
             }
-        } catch (e: CancellationException) {
-            selectionTask.cancel(selectionTaskId)
-            throw e
-        }
-        if (items.isEmpty()) {
-            selectionTask.cancel(selectionTaskId)
-            emitSummary { it.copy(favoriteSummaryLoading = false) }
-            onToast("无与主题匹配的收藏")
-            return@runMultiSummaryForegroundTask
-        }
-        val existingSummaries = getExistingFavoriteSummaries()
-        val favSummaryResult = if (useOnDevice) {
-            onDeviceTaskQueue.run(ModelSlot.SUMMARY, "收藏摘要", taskIdOverride = selectionTaskId) {
-                multiSummary.generateFavoriteSummary(
-                    items,
-                    keywords = keywords,
-                    themeConstraintTags = themeTags,
-                    apiKey = apiKey.ifBlank { null },
-                    existingSummaries = existingSummaries,
-                )
+            if (items.isEmpty()) {
+                onToast("无与主题匹配的收藏")
+                return@runSelection
             }
-        } else {
-            multiSummary.generateFavoriteSummary(
-                items,
-                keywords = keywords,
-                themeConstraintTags = themeTags,
-                apiKey = apiKey.ifBlank { null },
-                existingSummaries = existingSummaries,
-                taskIdOverride = selectionTaskId,
-            )
-        }
-        favSummaryResult
-            .onSuccess { generation ->
-                val text = generation.text
-                val finalText = appendOutlookOrSummaryClosing(text, keywords, items, useOnDevice, apiKey)
-                val genTime = System.currentTimeMillis()
-                val endDateLabel = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date(genTime))
-                val dateLabel = "截止至 $endDateLabel"
-                emitSummary { it.copy(favoriteSummary = formatSummaryBody(finalText),
-                        favoriteSummaryLoading = false,
-                        favoriteSummaryLastFailed = false,
-                        favoriteSummaryGeneratedAt = genTime,
-                        favoriteSummaryDateLabel = dateLabel,
-                        favoriteSummaryUsedOnDevice = useOnDevice) }
-                feedRepo.saveFavoriteSummaryCache(
-                    SummaryCache(
-                        text = finalText,
-                        dateLabel = dateLabel,
-                        generatedAt = genTime,
-                        usedOnDevice = useOnDevice,
-                        promptVersion = generation.promptVersion,
+            val existingSummaries = getExistingFavoriteSummaries()
+            generateAndPublish(
+                MultiSummaryKind.FAVORITE, selectionTaskId, useOnDevice, null, "收藏摘要生成失败",
+                generate = {
+                    multiSummary.generateFavoriteSummary(
+                        items, keywords = keywords, themeConstraintTags = themeTags,
+                        apiKey = apiKey.ifBlank { null }, existingSummaries = existingSummaries,
+                        taskIdOverride = selectionTaskId,
                     )
-                )
-            }
-            .onFailure { e ->
-                if (e !is CancellationException) {
-                    emitSummary { it.copy(favoriteSummaryLoading = false, favoriteSummaryLastFailed = true) }
-                    onToast(DeepSeekCallGuard.failureToUserMessage(e) ?: e.message ?: "收藏摘要生成失败")
-                } else {
-                    emitSummary { it.copy(favoriteSummaryLoading = false) }
-                }
-            }
-            }
-        } catch (e: CancellationException) {
-            selectionTask.cancel(selectionTaskId)
-            throw e
+                },
+                completeText = { text, followUp -> appendOutlookOrSummaryClosing(text, keywords, items, useOnDevice, followUp) },
+            )
         }
     }
 
@@ -554,88 +564,30 @@ class SummaryCoordinator(
             onToast("API Key 未配置")
             return
         }
-        emitSummary { it.copy(summaryLoading = true, summaryForDate = dateYmd) }
-        val selectionTaskId = beginSelectionTask(MultiSummaryKind.DAILY, useOnDevice) ?: run {
-            emitSummary { it.copy(summaryLoading = false) }
-            return
-        }
-        try {
-            selectionTask.runMultiSummaryForegroundTask(selectionTaskId, { emitSummary { it.withWaiting(MultiSummaryKind.DAILY, false) } }) {
-        val triageSnapshot = loadTriageSnapshot()
-        val items = try {
-            selectionTask.runEmbeddingSourceSelection(selectionTaskId, keywords, useOnDevice) { stageRecorder ->
+        runSelection(MultiSummaryKind.DAILY, useOnDevice) { selectionTaskId ->
+            val triageSnapshot = loadTriageSnapshot()
+            val items = selectionTask.runEmbeddingSourceSelection(selectionTaskId, keywords, useOnDevice) { stageRecorder ->
                 sourceItems.resolveDailySourceItems(dateYmd, keywords, triageSnapshot, stageRecorder)
             }
-        } catch (e: CancellationException) {
-            selectionTask.cancel(selectionTaskId)
-            throw e
-        }
-        if (items.isEmpty()) {
-            selectionTask.cancel(selectionTaskId)
-            emitSummary { it.copy(summaryLoading = false) }
-            onToast(if (keywords.isNotEmpty()) {
-                        "该日（${formatDailyDatePickerLabel(dateYmd)}）无与主题匹配的资讯"
-                    } else {
-                        "该日（${formatDailyDatePickerLabel(dateYmd)}）暂无可用资讯，请先刷新首页加载内容"
-                    })
-            return@runMultiSummaryForegroundTask
-        }
-        val dailyResult = if (useOnDevice) {
-            onDeviceTaskQueue.run(ModelSlot.SUMMARY, "每日简报", taskIdOverride = selectionTaskId) {
-                multiSummary.generateDailySummary(
-                    items,
-                    keywords = keywords,
-                    themeConstraintTags = themeTags,
-                    apiKey = apiKey.ifBlank { null },
-                    taskIdOverride = selectionTaskId,
-                )
-            }
-        } else {
-            multiSummary.generateDailySummary(
-                items,
-                keywords = keywords,
-                themeConstraintTags = themeTags,
-                apiKey = apiKey.ifBlank { null },
-                taskIdOverride = selectionTaskId,
-            )
-        }
-        dailyResult
-            .onSuccess { generation ->
-                val text = generation.text
-                val finalText = appendDailyClosingIfMissing(text, useOnDevice, apiKey)
-                val genTime = System.currentTimeMillis()
-                val topicDisplay = customTopic?.trim()?.takeIf { it.isNotBlank() }?.let { t ->
-                    KeywordParser.parseToKeywords(t).joinToString("、").ifBlank { null }
-                }
-                emitSummary { it.copy(dailySummary = formatSummaryBody(finalText),
-                        summaryLoading = false,
-                        summaryLastFailed = false,
-                        summaryForDate = dateYmd,
-                        summaryGeneratedAt = genTime,
-                        lastDailySummaryTopic = topicDisplay,
-                        summaryUsedOnDevice = useOnDevice) }
-                feedRepo.saveSummaryCache(
-                    SummaryCache(
-                        text = finalText,
-                        dateLabel = dateYmd,
-                        generatedAt = genTime,
-                        usedOnDevice = useOnDevice,
-                        promptVersion = generation.promptVersion,
-                    )
-                )
-            }
-            .onFailure { e ->
-                if (e !is CancellationException) {
-                    emitSummary { it.copy(summaryLoading = false, summaryLastFailed = true) }
-                    onToast(DeepSeekCallGuard.failureToUserMessage(e) ?: e.message ?: "每日简报生成失败")
+            if (items.isEmpty()) {
+                onToast(if (keywords.isNotEmpty()) {
+                    "该日（${formatDailyDatePickerLabel(dateYmd)}）无与主题匹配的资讯"
                 } else {
-                    emitSummary { it.copy(summaryLoading = false) }
-                }
+                    "该日（${formatDailyDatePickerLabel(dateYmd)}）暂无可用资讯，请先刷新首页加载内容"
+                })
+                return@runSelection
             }
-            }
-        } catch (e: CancellationException) {
-            selectionTask.cancel(selectionTaskId)
-            throw e
+            generateAndPublish(
+                MultiSummaryKind.DAILY, selectionTaskId, useOnDevice, dateYmd, "每日简报生成失败",
+                topic = keywords.joinToString("、").ifBlank { null },
+                generate = {
+                    multiSummary.generateDailySummary(
+                        items, keywords = keywords, themeConstraintTags = themeTags,
+                        apiKey = apiKey.ifBlank { null }, taskIdOverride = selectionTaskId,
+                    )
+                },
+                completeText = { text, followUp -> appendDailyClosingIfMissing(text, useOnDevice, followUp) },
+            )
         }
     }
 

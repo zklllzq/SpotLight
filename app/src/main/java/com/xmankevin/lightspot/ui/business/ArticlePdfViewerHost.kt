@@ -3,6 +3,7 @@
 package com.xmankevin.lightspot.ui.business
 
 import android.net.Uri
+import android.view.Window
 import android.widget.OverScroller
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -21,7 +22,6 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
-import kotlinx.coroutines.flow.conflate
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -29,6 +29,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.pdf.ExperimentalPdfApi
 import androidx.pdf.PdfDocument
 import androidx.pdf.compose.FastScrollConfiguration
@@ -38,6 +41,7 @@ import androidx.pdf.view.PdfView
 import com.xmankevin.lightspot.R
 import com.xmankevin.lightspot.data.article.pdf.ArticlePdfDocumentStore
 import com.xmankevin.lightspot.data.article.pdf.BundledChineseLatinOcrEngine
+import com.xmankevin.lightspot.ui.adaptive.LocalPaneActive
 import com.xmankevin.lightspot.ui.unified.BackToTopScrollDurationMs
 import com.xmankevin.lightspot.ui.unified.UnifiedBackToTop
 import com.xmankevin.lightspot.ui.unified.UnifiedScrollIndicator
@@ -56,6 +60,14 @@ import kotlin.math.roundToInt
 @Stable
 @OptIn(ExperimentalPdfApi::class)
 class ArticlePdfScrollStore internal constructor(private val link: String) {
+    private var translatedStore: ArticlePdfScrollStore? = null
+    internal var showingTranslation by mutableStateOf(false)
+    internal fun edition(translated: Boolean): ArticlePdfScrollStore {
+        if (!translated) return this
+        return translatedStore ?: ArticlePdfScrollStore(link).also { translatedStore = it }
+    }
+
+    internal val activeEdition get() = edition(showingTranslation)
     internal val viewer = PdfViewerState()
     internal var viewportHeightPx by mutableIntStateOf(0)
     internal var topInsetPx by mutableIntStateOf(0)
@@ -66,11 +78,50 @@ class ArticlePdfScrollStore internal constructor(private val link: String) {
     internal var dragFraction by mutableFloatStateOf(0f)
         private set
     private var lastStridePx = 0f
+    private var pageIndex by mutableStateOf<ArticlePdfPageIndexStore?>(null)
+    private var pageGap by mutableFloatStateOf(0f)
     private var dragBase: ArticlePdfScrollGeometry? = null
     private var dragAppliedPx = 0f
     internal var anchor: ArticlePdfScrollAnchor = ArticlePdfScrollAnchor(0, 0f)
+    internal var editionBookmark: ArticlePdfEditionBookmark? = null
     private var openedDocument: PdfDocument? = null
     private var openedDocumentUri: Uri? = null
+    /** 与文档同寿命，横竖屏换宿主不再播一次加载过渡。 */
+    internal var firstContentDrawn by mutableStateOf(false)
+        private set
+
+    internal fun noteFirstContent(document: PdfDocument) {
+        if (openedDocument !== document) return
+        pageGap = boundPdfView()?.verticalPageSpacing?.toFloat() ?: 0f
+        firstContentDrawn = true
+    }
+
+    /** 已生成的译本和相应原件无须再查沙箱。其它原件首屏后分批读取，不阻塞打开。 */
+    internal suspend fun indexPages(document: PdfDocument, heights: List<Int>) {
+        if (openedDocument !== document || pageIndex != null) return
+        val count = document.pageCount
+        if (count <= 0) return
+        val actual = if (heights.size == count) heights else {
+            if (!firstContentDrawn) return
+            val values = ArrayList<Int>()
+            for (start in 0 until count step 64) {
+                val end = minOf(start + 64, count)
+                val infos = com.xmankevin.lightspot.util.coroutines.runCatchingCancellable {
+                    document.getPageInfos(start until end)
+                }.onFailure {
+                    android.util.Log.w("ArticleContentEngine", "pdf page metrics unavailable: ${it.javaClass.simpleName}")
+                }.getOrNull() ?: return
+                if (openedDocument !== document || infos.size != end - start) return
+                for (info in infos) {
+                    if (info.pageNum != values.size || info.height <= 0) return
+                    values += info.height
+                }
+                kotlinx.coroutines.yield()
+            }
+            values
+        }
+        if (openedDocument === document) pageIndex = ArticlePdfPageIndexStore(actual)
+    }
     private var attachedHosts = 0
     private var sessionClosed = false
 
@@ -92,6 +143,9 @@ class ArticlePdfScrollStore internal constructor(private val link: String) {
             viewportHeightPx = viewportHeightPx,
             topInsetPx = topInsetPx,
             bottomInsetPx = bottomInsetPx,
+            index = pageIndex,
+            gap = pageGap,
+            zoom = viewer.zoom,
         )?.also { lastStridePx = it.stridePx }
     }
 
@@ -105,6 +159,10 @@ class ArticlePdfScrollStore internal constructor(private val link: String) {
             return
         }
         openedDocument?.close()
+        firstContentDrawn = false
+        lastStridePx = 0f
+        pageIndex = null
+        pageGap = 0f
         openedDocument = document
         openedDocumentUri = uri
     }
@@ -121,13 +179,16 @@ class ArticlePdfScrollStore internal constructor(private val link: String) {
     /** 文章从所有入口关掉：位置清零；退场动画还在画阅读器时，等它拆掉再关文档、移出会话表。 */
     internal fun closeSession() {
         sessionClosed = true
+        translatedStore?.closeSession()
         anchor = ArticlePdfScrollAnchor(0, 0f)
+        editionBookmark = null
         if (attachedHosts == 0) retire()
     }
 
     /** 退场还没拆完又打开同一篇：沿用这一份，旋转时新入口拿到的还是它。 */
     internal fun reopenSession() {
         sessionClosed = false
+        translatedStore?.reopenSession()
     }
 
     private fun retire() {
@@ -137,23 +198,17 @@ class ArticlePdfScrollStore internal constructor(private val link: String) {
 
     private fun releaseDocument() {
         openedDocument?.close()
+        firstContentDrawn = false
+        pageIndex = null
         openedDocument = null
         openedDocumentUri = null
     }
 
     /** 记下阅读线所在页，以及它在这一页里的比例。横竖屏拆掉阅读器后按这个位置回来。 */
-    internal fun notePosition() {
-        val placed = geometry()
-        val sample = if (placed != null) {
-            val page = placed.positionPages.toInt().coerceAtLeast(0)
-            ArticlePdfScrollAnchor(
-                page = page,
-                contentY = (placed.positionPages - page).coerceIn(0f, 0.999f),
-            )
-        } else {
-            ArticlePdfScrollAnchor(page = viewer.firstVisiblePage, contentY = 0f)
-        }
-        anchor = articlePdfNextAnchor(current = anchor, sample = sample)
+    internal fun notePosition(sample: ArticlePdfScrollAnchor) {
+        if (sessionClosed) return
+        anchor = if (dragging || viewer.gestureState == PdfViewerState.GESTURE_STATE_INTERACTING) sample
+        else articlePdfNextAnchor(current = anchor, sample = sample)
     }
 
     /**
@@ -205,7 +260,7 @@ class ArticlePdfScrollStore internal constructor(private val link: String) {
             while (boundPdfView() == null) delay(16)
             var held = 0
             while (held < 3) {
-                if (viewer.firstVisiblePage < target.page) {
+                if (viewer.firstVisiblePage < target.page && viewer.getVisiblePageOffset(target.page) == null) {
                     held = 0
                     try {
                         viewer.scrollToPage(target.page)
@@ -223,15 +278,15 @@ class ArticlePdfScrollStore internal constructor(private val link: String) {
             it.requestLayout()
             it.invalidate()
         }
-        if (!arrived || viewer.firstVisiblePage < target.page) return
+        if (!arrived && geometry() == null) return
         val view = boundPdfView()
-        if (view != null && fitZoom > 1f && abs(view.zoom - fitZoom) > 0.05f) {
+        if (view != null && fitZoom > 0f && abs(view.zoom - fitZoom) > 0.01f) {
             view.zoom = fitZoom
+            delay(16)
         }
-        val targetPages = target.page + target.contentY.coerceIn(0f, 0.999f)
         repeat(6) {
-            val placed = geometry() ?: return@repeat
-            val deltaPx = (targetPages - placed.positionPages) * placed.stridePx
+            val placed = geometry() ?: return
+            val deltaPx = placed.deltaToAnchor(target)
             if (abs(deltaPx) <= 2f) return
             viewer.zoomScroll { scrollBy(Offset(0f, deltaPx)) }
             delay(16)
@@ -298,18 +353,20 @@ fun rememberArticlePdfScrollStore(key: Any): ArticlePdfScrollStore {
  */
 @OptIn(ExperimentalPdfApi::class)
 @Composable
-fun ArticlePdfViewerHost(
+internal fun ArticlePdfViewerHost(
     pdfUri: Uri,
     scrollStore: ArticlePdfScrollStore,
     contentPadding: PaddingValues,
-    placeholder: @Composable () -> Unit,
-    failure: @Composable () -> Unit,
+    onFailure: () -> Unit,
     modifier: Modifier = Modifier,
+    initialAnchor: ArticlePdfScrollAnchor,
+    pageHeights: List<Int>,
+    awaitingEdition: Boolean,
+    onPositionReady: () -> Unit,
 ) {
     val context = LocalContext.current.applicationContext
     val ocrEngine = remember { BundledChineseLatinOcrEngine() }
     var document by remember(pdfUri) { mutableStateOf(scrollStore.openedDocument(pdfUri)) }
-    var loadFailed by remember(pdfUri) { mutableStateOf(false) }
     val density = LocalDensity.current
     val topInsetPx = with(density) { contentPadding.calculateTopPadding().roundToPx() }
     val bottomInsetPx = with(density) { contentPadding.calculateBottomPadding().roundToPx() }
@@ -334,7 +391,7 @@ fun ArticlePdfViewerHost(
         }
         val opened = ArticlePdfDocumentStore.openDocument(context, pdfUri)
         if (opened == null) {
-            loadFailed = true
+            onFailure()
         } else {
             scrollStore.holdDocument(pdfUri, opened)
             document = scrollStore.openedDocument(pdfUri)
@@ -344,11 +401,12 @@ fun ArticlePdfViewerHost(
         scrollStore.topInsetPx = topInsetPx
         scrollStore.bottomInsetPx = bottomInsetPx
     }
-    LaunchedEffect(document) {
+    LaunchedEffect(document, pageHeights, scrollStore.firstContentDrawn) {
         scrollStore.pageCount = document?.pageCount ?: 0
+        document?.let { scrollStore.indexPages(it, pageHeights) }
     }
     // 进页面时抓一份位置。恢复完成前不覆盖，否则新阅读器停在顶上会把旧位置冲掉。
-    val pendingAnchor = remember(pdfUri) { scrollStore.anchor }
+    val pendingAnchor = remember(pdfUri) { initialAnchor }
     val restorePending = articlePdfAnchorWorthRestoring(pendingAnchor)
     var anchorSettled by remember(pdfUri) { mutableStateOf(!restorePending) }
     // 连续快速旋转时，新阅读器可能还没画出首屏就被换掉，首屏回调不来；到点照常开始记位置。
@@ -361,20 +419,25 @@ fun ArticlePdfViewerHost(
     LaunchedEffect(anchorSettled) {
         if (!anchorSettled) return@LaunchedEffect
         snapshotFlow {
-            Triple(
-                scrollStore.viewer.firstVisiblePage,
-                scrollStore.viewer.firstVisiblePageOffset,
-                scrollStore.viewer.zoom,
-            )
-        }.collect { scrollStore.notePosition() }
+            if (scrollStore.viewer.firstVisiblePage < 0) null else scrollStore.geometry()?.anchor
+        }.collect { sample -> if (sample != null) scrollStore.notePosition(sample) }
     }
 
     val opened = document
     val restoreScope = rememberCoroutineScope()
-    when {
-        loadFailed -> failure()
-        opened == null -> placeholder()
-        else -> PdfViewer(
+    if (opened != null) {
+        // 窗格被遮挡或应用切后台时可能没有绘制回调，不能把这段时间算成打开失败。
+        // 切回已读过的版本仍要等这一次挂载的定位回调，不能沿用上一次的首帧标志。
+        if (LocalPaneActive.current && (!scrollStore.firstContentDrawn || awaitingEdition)) {
+            val lifecycle = LocalLifecycleOwner.current.lifecycle
+            LaunchedEffect(opened, lifecycle, awaitingEdition) {
+                lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                    delay(ArticlePdfDocumentStore.FirstContentTimeoutMs)
+                    if (!scrollStore.firstContentDrawn || awaitingEdition) onFailure()
+                }
+            }
+        }
+        PdfViewer(
             pdfDocument = opened,
             state = scrollStore.viewer,
             modifier = modifier
@@ -386,11 +449,13 @@ fun ArticlePdfViewerHost(
             verticalAlignment = PdfView.VERTICAL_ALIGNMENT_TOP,
             contentPadding = contentPadding,
             onFirstContentLoad = {
+                scrollStore.noteFirstContent(opened)
                 ArticlePdfDocumentStore.logFirstContentDrawn(pdfUri)
                 // 首屏已经画出来，阅读器才接得住跳页。在这之前跳，会被初始排版盖回第 1 页。
                 restoreScope.launch {
                     scrollStore.restoreAnchor(pendingAnchor)
                     anchorSettled = true
+                    onPositionReady()
                 }
             },
         )
@@ -420,8 +485,9 @@ fun ArticlePdfBackToTop(
  */
 @OptIn(ExperimentalPdfApi::class)
 @Composable
-fun BoxScope.ArticlePdfFastScroller(
+internal fun BoxScope.ArticlePdfFastScroller(
     scrollStore: ArticlePdfScrollStore,
+    chrome: ArticlePdfChromeStore,
     cliId: String? = null,
     trackCliId: String? = null,
 ) {
@@ -431,23 +497,8 @@ fun BoxScope.ArticlePdfFastScroller(
         derivedStateOf { scrollStore.geometry()?.currentPage(scrollStore.pageCount) }
     }
     val active = scrollStore.dragging || scrollStore.viewer.gestureState != PdfViewerState.GESTURE_STATE_IDLE
-    var visible by remember { mutableStateOf(false) }
-    var pageLuminance by remember { mutableFloatStateOf(Float.NaN) }
-    LaunchedEffect(visible) {
-        if (!visible) return@LaunchedEffect
-        snapshotFlow {
-            val offsetY = scrollStore.viewer.firstVisiblePageOffset.y
-            Triple(scrollStore.viewer.firstVisiblePage, (offsetY / 48f).toInt(), page)
-        }
-            .conflate()
-            .collect {
-                val view = scrollStore.boundPdfView() ?: return@collect
-                val sampled = samplePdfViewLuminance(view)
-                if (sampled != null) pageLuminance = sampled
-                kotlinx.coroutines.delay(80)
-            }
-    }
-    LaunchedEffect(active, page != null) {
+    var visible by remember(scrollStore) { mutableStateOf(false) }
+    LaunchedEffect(scrollStore, active, page != null) {
         if (page == null) {
             visible = false
         } else if (active) {
@@ -468,55 +519,53 @@ fun BoxScope.ArticlePdfFastScroller(
         onDragEnd = scrollStore::endDrag,
         cliId = cliId,
         trackCliId = trackCliId,
-        backdropLuminance = pageLuminance.takeIf { !it.isNaN() },
+        chromeColor = chrome.foreground.value,
+        onIndicatorWidthChanged = chrome::setIndicatorWidth,
     )
 }
 
-private suspend fun samplePdfViewLuminance(view: PdfView): Float? =
-    kotlinx.coroutines.suspendCancellableCoroutine { cont ->
-        val width = view.width
-        val height = view.height
-        if (width < 8 || height < 8) {
+internal suspend fun ArticlePdfScrollStore.samplePdfViewLuminance(
+    window: Window,
+    chrome: ArticlePdfChromeStore,
+    rtl: Boolean,
+): Float? {
+    val view = boundPdfView()?.takeIf { it.isShown && it.isAttachedToWindow } ?: return null
+    val handler = view.handler ?: return null
+    val origin = IntArray(2)
+    view.getLocationInWindow(origin)
+    val area = pdfChromeSampleArea(
+        width = view.width,
+        height = view.height,
+        top = maxOf(topInsetPx, chrome.favoriteBottomInWindow - origin[1]),
+        bottomInset = bottomInsetPx,
+        indicatorWidth = chrome.indicatorWidth,
+        rtl = rtl,
+    ) ?: return null
+    val source = android.graphics.Rect(
+        origin[0] + area.left, origin[1] + area.top,
+        origin[0] + area.right, origin[1] + area.bottom,
+    )
+    return kotlinx.coroutines.suspendCancellableCoroutine { cont ->
+        val bitmap = android.graphics.Bitmap.createBitmap(area.width, area.height, android.graphics.Bitmap.Config.ARGB_8888)
+        try {
+            android.view.PixelCopy.request(
+                window, source, bitmap,
+                { result ->
+                    val value = if (cont.isActive && result == android.view.PixelCopy.SUCCESS) {
+                        averageLuminance(bitmap, area.width)
+                    } else null
+                    bitmap.recycle()
+                    if (cont.isActive) cont.resume(value)
+                },
+                handler,
+            )
+        } catch (_: IllegalArgumentException) {
+            // 切窗时 Surface 可能已经失效；保留上一份前景。
+            bitmap.recycle()
             cont.resume(null)
-            return@suspendCancellableCoroutine
         }
-        val strip = 96.coerceAtMost(width / 2)
-        val sampleHeight = 72.coerceAtMost(height)
-        val top = ((height - sampleHeight) / 2).coerceAtLeast(0)
-        val inset = 72.coerceAtMost((width - strip).coerceAtLeast(0))
-        val window = (view.context as? android.app.Activity)?.window
-        if (window == null) {
-            cont.resume(null)
-            return@suspendCancellableCoroutine
-        }
-        val origin = IntArray(2)
-        view.getLocationInWindow(origin)
-        val bitmap = android.graphics.Bitmap.createBitmap(
-            strip,
-            sampleHeight,
-            android.graphics.Bitmap.Config.ARGB_8888,
-        )
-        android.view.PixelCopy.request(
-            window,
-            android.graphics.Rect(
-                origin[0] + width - strip - inset,
-                origin[1] + top,
-                origin[0] + width - inset,
-                origin[1] + top + sampleHeight,
-            ),
-            bitmap,
-            { result ->
-                val value = if (result == android.view.PixelCopy.SUCCESS) {
-                    averageLuminance(bitmap, strip)
-                } else {
-                    null
-                }
-                bitmap.recycle()
-                if (cont.isActive) cont.resume(value)
-            },
-            android.os.Handler(android.os.Looper.getMainLooper()),
-        )
     }
+}
 
 private fun averageLuminance(bitmap: android.graphics.Bitmap, stride: Int): Float {
     var sum = 0.0

@@ -11,7 +11,9 @@ internal enum class TranslationFinalizeRejectReason {
     BODY_TOO_SHORT,
     BODY_SYMBOL_DENSITY,
     BODY_LINE_REPEAT,
+    BODY_SINGLE_CHAR,
     BODY_CHAR_REPEAT,
+    BODY_ENGLISH_CONTINUATION,
     BODY_PROMPT_LEAK,
     FINAL_HTML_BODY_BLANK,
     LLM_CHAIN_FAILURE,
@@ -22,7 +24,9 @@ internal fun TranslationBodyHealth.UnhealthyMetric.toFinalizeRejectReason(): Tra
     TranslationBodyHealth.UnhealthyMetric.TOO_SHORT -> TranslationFinalizeRejectReason.BODY_TOO_SHORT
     TranslationBodyHealth.UnhealthyMetric.SYMBOL_DENSITY -> TranslationFinalizeRejectReason.BODY_SYMBOL_DENSITY
     TranslationBodyHealth.UnhealthyMetric.LINE_REPEAT -> TranslationFinalizeRejectReason.BODY_LINE_REPEAT
+    TranslationBodyHealth.UnhealthyMetric.SINGLE_CHAR -> TranslationFinalizeRejectReason.BODY_SINGLE_CHAR
     TranslationBodyHealth.UnhealthyMetric.CHAR_REPEAT -> TranslationFinalizeRejectReason.BODY_CHAR_REPEAT
+    TranslationBodyHealth.UnhealthyMetric.ENGLISH_CONTINUATION -> TranslationFinalizeRejectReason.BODY_ENGLISH_CONTINUATION
     TranslationBodyHealth.UnhealthyMetric.PROMPT_LEAK -> TranslationFinalizeRejectReason.BODY_PROMPT_LEAK
 }
 
@@ -34,10 +38,7 @@ internal object TranslationFinalizeDiagnostics {
         Log.w(TAG, "finalizeTranslation_rejected link=$link reason=$reason$d")
     }
 
-    fun logRouterEarlyHealthReject(taskLabel: String, attempt: Int, metric: TranslationBodyHealth.UnhealthyMetric, sanitizedLen: Int) {
-        Log.w(
-            TAG,
-            "router_translation_body_health_rejected task=$taskLabel attempt=$attempt metric=$metric sanitizedLen=$sanitizedLen",
-        )
+    fun logCloudRejection(rejection: CloudTranslationRejection) {
+        Log.w(TAG, "cloud_translation_rejected $rejection")
     }
 }

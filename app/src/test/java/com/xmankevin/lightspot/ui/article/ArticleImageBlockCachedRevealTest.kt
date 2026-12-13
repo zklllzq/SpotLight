@@ -10,6 +10,18 @@ import org.junit.Test
 class ArticleImageBlockCachedRevealTest {
 
     @Test
+    fun failureStoreMarksAndClearsOneUrl() {
+        val url = "https://example.com/unreachable.gif"
+        val store = ArticleImageFailureStore()
+        store.mark(url)
+        store.mark("")
+        assertTrue(store.isFailed(url))
+        assertFalse(store.isFailed(""))
+        store.clear(url)
+        assertFalse(store.isFailed(url))
+    }
+
+    @Test
     fun resolveLoadPhase_cached_when_ratio_present() {
         assertEquals(
             ArticleImageLoadPhase.Cached,

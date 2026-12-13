@@ -200,6 +200,7 @@ class FavoriteSummaryRunner(
 
     /**
      * @param prefilledOneLineSummary 若已有 AI 速览可用结论，直接作为一句话总结，仅向模型请求标签（省推理）。
+     * @param articleTitle 任务展示与复述检查用的原始标题；PDF 不将 RSS 标题送入模型。
      */
     suspend fun generateFavoriteOneLineSummaryAndTags(
         title: String,
@@ -207,7 +208,8 @@ class FavoriteSummaryRunner(
         apiKey: String? = null,
         articleLink: String? = null,
         insightContext: String? = null,
-        prefilledOneLineSummary: String? = null
+        prefilledOneLineSummary: String? = null,
+        articleTitle: String = title,
     ): Result<Pair<String, List<String>>> = com.xmankevin.lightspot.util.perf.PerfTrace.asyncSection("FavoriteSummaryRunner.generateFavoriteOneLineSummaryAndTags") {
         if (llm.isCapabilityDisabled(AiCapability.FAVORITE_SUMMARY)) {
             return Result.failure(AiCapabilityDisabledException())
@@ -258,7 +260,7 @@ class FavoriteSummaryRunner(
         if (!useOnDevice) {
             return llm.reportCloudTask(
                 "收藏一句话+标签",
-                articleTitle = title,
+                articleTitle = articleTitle,
                 articleLink = articleLink,
                 cloudPipelineDescription = llm.resolveCloudPipelineLabelForCapability(AiCapability.FAVORITE_SUMMARY),
             ) {
@@ -283,7 +285,7 @@ class FavoriteSummaryRunner(
                             raw.map { _ -> "" to emptyList() }
                         }
                     }
-                    val parsed = parseCloudFavoriteOneLine(raw.getOrThrow(), title, hiddenTags)
+                    val parsed = parseCloudFavoriteOneLine(raw.getOrThrow(), articleTitle, hiddenTags)
                     if (parsed.isSuccess) {
                         val (summary, tags) = parsed.getOrThrow()
                         if (summary.isNotBlank() || tags.isNotEmpty()) {
@@ -706,7 +708,7 @@ class FavoriteSummaryRunner(
 
     companion object {
         /** 改提示词或输入预处理就 +1；见 docs/architecture/constraints.md ADR-06。 */
-        const val PROMPT_VERSION = 2
+        const val PROMPT_VERSION = 3
 
         private const val CLOUD_ONE_LINE_SYSTEM =
             "你只输出一个合法的 JSON 对象，包含 summary 和 tags 两个字段。summary 为字符串，tags 为字符串数组，最多 10 个元素。不要 markdown 代码块，不要解释。"

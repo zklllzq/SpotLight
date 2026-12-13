@@ -1,5 +1,6 @@
 package com.xmankevin.lightspot.ui.screens
 
+import com.xmankevin.lightspot.test.guard.KotlinAst
 import com.xmankevin.lightspot.test.guard.hasCode
 import com.xmankevin.lightspot.test.guard.SourceGuard
 import com.xmankevin.lightspot.data.llm.translate.canonicalTranslationOrNull
@@ -141,12 +142,24 @@ class TranslationDismissReopenGuardTest {
         assertEquals("原文题", resolveArticleDisplayTitle(showOriginal = true, translatedTitle = "译文题", originalTitle = "原文题"))
         assertEquals("原文题", resolveArticleDisplayTitle(showOriginal = false, translatedTitle = "", originalTitle = "原文题"))
         assertEquals("译文题", resolveArticleDisplayTitle(showOriginal = false, translatedTitle = "译文题", originalTitle = "原文题"))
-        // 文章页所有标题渲染点（顶栏/正文头/loading 占位/overlay hold）必须走同一解析器，
-        // 禁止任何点自行二选一（loading 占位曾硬编码原文标题造成闪跳）
-        val screen = readMain("ui/screens/ArticleScreen.kt")
-        val placeholderWindow = screen.substringAfter("targetKey.startsWith(\"loading_\")").take(400)
-        assertTrue(placeholderWindow.contains("resolveArticleDisplayTitle"))
-        assertFalse(placeholderWindow.contains("title = article.title"))
+        // 顶栏与正文标题必须同源。加载、空态和失败页只收状态，不再接收文章标题。
+        val screen = KotlinAst.function(KotlinAst.parseMain("ui/screens/ArticleScreen.kt"), "ArticleScreen")
+        val bar = KotlinAst.function(KotlinAst.parseMain("ui/screens/ArticleScreenState.kt"), "ArticleTopBarTitle")
+        val body = KotlinAst.function(KotlinAst.parseMain("ui/screens/ArticleScreenAnimatedBody.kt"), "ArticleScreenAnimatedBody")
+        val page = KotlinAst.function(KotlinAst.parseMain("ui/screens/ArticleScreenPlaceholders.kt"), "articleEmptyPage")
+        assertEquals(1, KotlinAst.callCount(bar, "resolveArticleDisplayTitle"))
+        assertTrue(bar.text.hasCode("text = displayTitle"))
+        assertTrue(screen.text.hasCode("val displayedTitleForBody = resolveArticleDisplayTitle("))
+        assertTrue(screen.text.hasCode("displayedTitleForBody = displayedTitleForBody"))
+        assertTrue(body.text.hasCode("displayTitle = displayedTitleForBody"))
+        val overlay = KotlinAst.function(KotlinAst.parseMain("ui/screens/ArticleScreenAnimatedBody.kt"), "ArticleEmptyPageOverlay")
+        assertEquals(1, KotlinAst.callCount(body, "ArticleEmptyPageOverlay"))
+        assertEquals(1, KotlinAst.callCount(overlay, "UnifiedEmptyStateOverlay"))
+        assertEquals(1, KotlinAst.callCount(overlay, "articleEmptyPage"))
+        assertFalse(body.text.hasCode("title = article.title"))
+        assertEquals(listOf("contentKey", "fileBody", "firstPdfContentDrawn", "pdfOpenFailed", "browserRemainingSeconds", "clientRender"),
+            page.valueParameters.map { it.name })
+        assertEquals(0, KotlinAst.referenceCount(page, "title"))
     }
 
     @Test

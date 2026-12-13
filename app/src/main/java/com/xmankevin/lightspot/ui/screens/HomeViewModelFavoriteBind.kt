@@ -1,12 +1,14 @@
 package com.xmankevin.lightspot.ui.screens
 
 import androidx.lifecycle.viewModelScope
+import com.xmankevin.lightspot.data.article.ArticleFileBody
 import com.xmankevin.lightspot.data.insight.favorite.FavoriteActionsCoordinator
 import com.xmankevin.lightspot.data.insight.favorite.FavoriteMutationService
 import com.xmankevin.lightspot.data.insight.favorite.FavoriteSummaryCoordinator
 import com.xmankevin.lightspot.data.insight.favorite.FavoriteSummaryHost
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 internal fun HomeFeedViewModel.asFavoriteSummaryHost(): FavoriteSummaryHost =
     object : FavoriteSummaryHost {
@@ -50,6 +52,20 @@ internal fun HomeFeedViewModel.asFavoriteSummaryHost(): FavoriteSummaryHost =
         }
         override fun favoriteLinks(): Set<String> = _state.value.feed.favoriteLinks
         override fun feedItems() = _state.value.feed.items
+        fun openedAsPdf(link: String): Boolean {
+            val file = articleSessionState.value.article.takeIf { it.selectedArticle?.link == link }?.fileBody
+            return file is ArticleFileBody.PdfReady || file is ArticleFileBody.PdfLoading || file == ArticleFileBody.PdfFailed
+        }
+        override suspend fun isPdfFavorite(link: String) = withContext(ioDispatcher) {
+            deps.library.pdfArticleRepository.isPdfLink(link, knownPdf = openedAsPdf(link))
+        }
+        override suspend fun pdfFavoriteContent(link: String, localOnly: Boolean) = withContext(ioDispatcher) {
+            deps.library.pdfArticleRepository.favoriteContent(
+                link,
+                knownPdf = openedAsPdf(link),
+                localOnly = localOnly,
+            )
+        }
         override fun setAggregatedFavoriteTags(tags: List<String>) {
             _state.update { it.copy(feed = it.feed.copy(aggregatedFavoriteTags = tags)) }
         }

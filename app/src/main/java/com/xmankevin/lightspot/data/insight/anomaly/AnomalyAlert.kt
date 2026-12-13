@@ -53,6 +53,8 @@ data class AnomalyAlert(
         val cachedArticleSource: String = "",
         /** 这篇资讯的发布时间原文。仅 [cachedArticleLink] 非空时使用。 */
         val cachedArticlePubDate: String = "",
+        /** 外部网页自己的时间。即使摘要未入时间轴，来源卡也能独立还原。 */
+        val dateOrRelTime: String = "",
     )
 
     @Serializable

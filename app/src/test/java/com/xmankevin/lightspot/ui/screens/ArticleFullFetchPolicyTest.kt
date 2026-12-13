@@ -1,11 +1,29 @@
 package com.xmankevin.lightspot.ui.screens
 
+import com.xmankevin.lightspot.data.article.ArticleFileBody
 import com.xmankevin.lightspot.data.model.ArticleBlock
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ArticleFullFetchPolicyTest {
+
+    @Test
+    fun rssPreviewFinishesFirst_onlyCacheMissMayStartBackgroundWebFetch() {
+        val preview = buildQuickPreviewBlocks("已有可读的 RSS 预览，但文件类型还未确定。")
+        assertTrue(preview.isNotEmpty())
+        fun fetch(session: ArticleState) = shouldAttemptBackgroundFullFetch(
+            baseBlocksResolved = true, isFullTextVersion = false, currentBlocks = preview, session = session,
+        )
+        val checking = ArticleState(openingBodyCachePending = true)
+        assertFalse(fetch(checking))
+        val resolved = checking.copy(openingBodyCachePending = false)
+        assertFalse(fetch(resolved.copy(fileBody = ArticleFileBody.PdfLoading(true))))
+        assertFalse(fetch(resolved.copy(fileBody = ArticleFileBody.PdfReady("content://local/document"))))
+        assertFalse(fetch(resolved.copy(preloadedBlocksSettled = true)))
+        assertFalse(fetch(resolved.copy(wafUnlockInProgress = true)))
+        assertTrue(fetch(resolved))
+    }
 
     @Test
     fun `基础块未解析完成时不触发全文抓取`() {

@@ -8,6 +8,8 @@ import com.xmankevin.lightspot.data.llm.engine.resolveCloudPipelineLabelForCapab
 import com.xmankevin.lightspot.data.llm.inference.taskEnqueued
 import com.xmankevin.lightspot.data.llm.withInferenceContext
 import com.xmankevin.lightspot.data.prefs.AiCapability
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import java.util.UUID
 
 /**
@@ -26,26 +28,16 @@ internal class SummarySourceSelectionTask(
             llmTaskRouter.resolveCloudPipelineLabelForCapability(AiCapability.MULTI_SUMMARY)
         }
 
-    data class BeginResult(
-        val taskId: String,
-        /** 入队时队列里已有其它任务：摘要卡应显示 waiting，而非 generating。 */
-        val waitingBehindOtherTasks: Boolean,
-    )
-
-    suspend fun begin(taskType: String, useOnDevice: Boolean): BeginResult {
+    suspend fun begin(taskType: String, useOnDevice: Boolean): String? {
         val taskId = UUID.randomUUID().toString()
         val backend = if (useOnDevice) "端侧" else "云端"
+        val pipeline = if (useOnDevice) null else summaryMainModelPhaseLabel(false)
+        currentCoroutineContext().ensureActive()
         val snap = inferenceTaskCoordinator.queueState.value
-        val tasksAhead = (snap.runningTasks + snap.queuedTasks).size
-        inferenceTaskCoordinator.taskEnqueued(taskId, taskType, backend, tasksAhead)
-        if (!useOnDevice) {
-            inferenceTaskCoordinator.updateModelPipeline(
-                taskId,
-                "云端",
-                llmTaskRouter.resolveCloudPipelineLabelForCapability(AiCapability.MULTI_SUMMARY),
-            )
-        }
-        return BeginResult(taskId = taskId, waitingBehindOtherTasks = tasksAhead > 0)
+        val position = snap.runningTasks.size + snap.queuedTasks.size
+        if (!inferenceTaskCoordinator.taskEnqueued(taskId, taskType, backend, position)) return null
+        if (pipeline != null) inferenceTaskCoordinator.updateModelPipeline(taskId, backend, pipeline)
+        return taskId
     }
 
     suspend fun <T> runEmbeddingSourceSelection(
@@ -81,18 +73,15 @@ internal class SummarySourceSelectionTask(
         block = block,
     )
 
-    /** [onTurnAcquired] 在排到本任务、开始执行前回调：摘要卡由 waiting 转 generating 的唯一时机。 */
+    /** 只有拿到前台租约并进入运行组后才开始选材。 */
     suspend fun <T> runMultiSummaryForegroundTask(
         selectionTaskId: String,
-        onTurnAcquired: () -> Unit,
         block: suspend () -> T,
     ): T = foregroundTaskExecutor.runWithLease(
         selectionTaskId,
         SummaryInferenceStages.PHASE_SOURCE_SELECTION,
-    ) {
-        onTurnAcquired()
-        block()
-    }
+        block,
+    )
 
     fun cancel(taskId: String) {
         inferenceTaskCoordinator.taskCancelled(taskId)

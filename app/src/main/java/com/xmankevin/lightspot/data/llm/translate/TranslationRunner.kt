@@ -7,8 +7,11 @@ import com.xmankevin.lightspot.data.llm.LlmTaskRouter.TaskType
 import com.xmankevin.lightspot.data.prefs.AiCapability
 import com.xmankevin.lightspot.data.prefs.ModelSlot
 import com.xmankevin.lightspot.native.MnnNative
+import com.xmankevin.lightspot.data.article.pdf.PdfTextSource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
@@ -48,49 +51,6 @@ class TranslationRunner(
     fun maxNewTokensForTitleTranslation(title: String): Int {
         val est = llm.estimateTokenCount(title).coerceAtLeast(1)
         return (est * 2 + 12).coerceIn(24, TRANSLATE_TITLE_MAX_NEW_TOKENS)
-    }
-
-    /**
-     * 仅做归一化清洗，**不再注入硬编码兜底句**（如「后续一周关注…避免单日噪音误判」）。
-     * 缺失的「未来展望/总结」段由上层（[SummaryCoordinator]）基于实际内容做一次短重生成补全，避免套话。
-     */
-    fun pairAfterSanitizePlainBodyHealthOrNull(
-        accepted: Pair<String, String>,
-        taskLabel: String,
-        emptyAttempt: Int,
-        relaxLineRepeatForLinkPlaceholderArticle: Boolean = false,
-    ): Pair<String, String>? {
-        val sanitized = TranslationPostProcessor.sanitizePlain(accepted.second)
-        val metric = TranslationBodyHealth.evaluateUnhealthyMetric(
-            sanitized,
-            relaxLineRepeatForLinkPlaceholderArticle = relaxLineRepeatForLinkPlaceholderArticle,
-        )
-        if (metric != null) {
-            TranslationFinalizeDiagnostics.logRouterEarlyHealthReject(taskLabel, emptyAttempt, metric, sanitized.length)
-            return null
-        }
-        return accepted.first to sanitized
-    }
-
-    /**
-     * HTML 译文：在 [TranslationPostProcessor.sanitizePlain] 上探测健康度（与 Helper 一致）；通过则仍返回带 HTML 的 accepted。
-     */
-    fun htmlPairAfterSanitizePlainBodyHealthOrNull(
-        accepted: Pair<String, String>,
-        taskLabel: String,
-        emptyAttempt: Int,
-        relaxLineRepeatForLinkPlaceholderArticle: Boolean = false,
-    ): Pair<String, String>? {
-        val sanitizedProbe = TranslationPostProcessor.sanitizePlain(accepted.second)
-        val metric = TranslationBodyHealth.evaluateUnhealthyMetric(
-            sanitizedProbe,
-            relaxLineRepeatForLinkPlaceholderArticle = relaxLineRepeatForLinkPlaceholderArticle,
-        )
-        if (metric != null) {
-            TranslationFinalizeDiagnostics.logRouterEarlyHealthReject(taskLabel, emptyAttempt, metric, sanitizedProbe.length)
-            return null
-        }
-        return accepted
     }
 
     suspend fun acceptTranslatedPairOrNull(
@@ -183,7 +143,9 @@ class TranslationRunner(
 
         // 翻译标题
         val translatedTitle: String
-        if (prior != null && prior.translatedTitle.isNotBlank()) {
+        if (title.isBlank()) {
+            translatedTitle = ""
+        } else if (prior != null && prior.translatedTitle.isNotBlank()) {
             translatedTitle = prior.translatedTitle
         } else {
             val titlePrompt = "$plainIntro\n$title"
@@ -448,15 +410,23 @@ class TranslationRunner(
         if (extra > 0L) delay(extra)
     }
 
-    /**
-     * 分段摘要通用方法（Map-Reduce）：
-     * - 若内容不超限，单次调用
-     * - 否则 Map 阶段逐 chunk 生成局部摘要，Reduce 阶段合并
-     * - Fix 9: 当 embeddingHelper 可用时，先对 chunks 做 embedding 去重，减少重复计算
-     * - 3.2: Embedding 前置：optimizeChunksForGeneration 在 Map 之前执行，embedding 全量完成后再进入 LLM，与 LLM 错峰使用 GPU
-     * - sessionId 供未来 KV 复用（llama_kv_cache_seq_*）多轮共享前缀
-     * @param reduceMaxNewTokens Reduce 阶段及单 chunk 路径的最大生成 token 数，与任务需求匹配，避免端侧合并摘要耗时过长
-     */
+    /** 纯文本与 PDF 共用端侧档位和低内存回退，每个翻译任务只准备一次。 */
+    internal suspend fun prepareTranslationEngine() {
+        checkNotNull(rt.engineAccess.manager.getDeployedModelPath(ModelSlot.SUMMARY)) { "请先在设置中部署主模型" }
+        val level = llm.resolveForcedLevel(AiCapability.TRANSLATION)
+        val fallback = rt.consumeTranslationLowMemoryFallback()
+        check(llm.ensureEngineLoaded(
+            ModelSlot.SUMMARY,
+            includeDraft = false,
+            taskType = TaskType.TRANSLATION,
+            forceCpuForRetry = if (fallback) true else null,
+            forcedLevel = level,
+            capability = AiCapability.TRANSLATION,
+        )) { "主模型已部署但加载失败，请从设置中重新部署或重试" }
+        llm.setDraftLengthForTaskType(TaskType.TRANSLATION)
+        llm.configureThinkingForTaskType(TaskType.TRANSLATION)
+    }
+
     suspend fun translateToSystemLanguage(
         title: String,
         bodyPlainText: String,
@@ -471,25 +441,8 @@ class TranslationRunner(
         val choice = rt.engineAccess.dataStore.modelChoiceTranslation.first()
         val useOnDevice = llm.shouldUseOnDevice(choice, ModelSlot.SUMMARY)
         if (useOnDevice) {
-            val path = rt.engineAccess.manager.getDeployedModelPath(ModelSlot.SUMMARY)
-            if (path == null) {
-                return Result.failure(RuntimeException("请先在设置中部署主模型"))
-            }
-            val fl = llm.resolveForcedLevel(AiCapability.TRANSLATION)
-            val useLowMemFallback = rt.consumeTranslationLowMemoryFallback()
-            if (!llm.ensureEngineLoaded(
-                    ModelSlot.SUMMARY,
-                    includeDraft = false,
-                    taskType = TaskType.TRANSLATION,
-                    forceCpuForRetry = if (useLowMemFallback) true else null,
-                    forcedLevel = fl,
-                    capability = AiCapability.TRANSLATION,
-                )
-            ) {
-                return Result.failure(RuntimeException("主模型已部署但加载失败，请从设置中重新部署或重试"))
-            }
-            llm.setDraftLengthForTaskType(TaskType.TRANSLATION)
-            llm.configureThinkingForTaskType(TaskType.TRANSLATION)
+            com.xmankevin.lightspot.util.coroutines.runCatchingCancellable { prepareTranslationEngine() }
+                .getOrElse { return Result.failure(it) }
         }
         if (!useOnDevice) {
             return llm.reportCloudTask(
@@ -498,11 +451,7 @@ class TranslationRunner(
                 articleLink = articleLink,
                 cloudPipelineDescription = llm.resolveCloudPipelineLabelForCapability(AiCapability.TRANSLATION),
             ) {
-                cloudTranslatePair(
-                    systemPrompt = "你是翻译助手，只输出翻译结果：第一行是标题翻译，空一行后是正文翻译，不要添加任何说明。",
-                    userPrompt = plainTranslateUserPrompt(title, bodyPlainText, targetLanguageTag),
-                    logLabel = "translateToSystemLanguage",
-                ).map { (t, b) -> OnDeviceTranslateOutcome(t, b, partialSuccess = false) }
+                cloudTranslateArticle(title, bodyPlainText, targetLanguageTag)
             }
         }
         val (targetLangName, systemPrompt, body) = AiTaskLatencyTracker.measureStage(
@@ -592,11 +541,7 @@ class TranslationRunner(
                 articleLink = articleLink,
                 cloudPipelineDescription = llm.resolveCloudPipelineLabelForCapability(AiCapability.TRANSLATION),
             ) {
-                cloudTranslatePair(
-                    systemPrompt = "你是翻译助手。只输出翻译结果：第一行是标题翻译，空一行后是正文 HTML。正文中所有 HTML 标签必须原样保留，仅翻译标签内文字。顶层段落/块级数量须与输入一致，勿将多段合并为单段。禁止在 <p> 开标签后输出裸的 p 或 pp（含空格），段首直接接译文。",
-                    userPrompt = htmlTranslateUserPrompt(title, bodyHtml, targetLanguageTag),
-                    logLabel = "translateToSystemLanguageWithHtml",
-                ).map { (t, b) -> OnDeviceTranslateOutcome(t, b, partialSuccess = false) }
+                cloudTranslateArticle(title, bodyHtml, targetLanguageTag, html = true)
             }
         }
         val targetLangName = when (targetLanguageTag.lowercase()) {
@@ -685,12 +630,7 @@ class TranslationRunner(
                 articleLink = articleLink,
                 cloudPipelineDescription = llm.resolveCloudPipelineLabelForCapability(AiCapability.TRANSLATION),
             ) {
-                cloudTranslatePair(
-                    systemPrompt = "你是翻译助手。只输出翻译结果：第一行是标题翻译，空一行后是正文翻译。翻译全部可见文字。不要输出 HTML 或方括号占位符。",
-                    userPrompt = placeholderTranslateUserPrompt(title, bodyWithPlaceholders, targetLanguageTag),
-                    logLabel = "translateToSystemLanguageWithPlaceholders",
-                    relaxLineRepeatForLinkPlaceholderArticle = true,
-                ).map { (t, b) -> OnDeviceTranslateOutcome(t, b, partialSuccess = false) }
+                cloudTranslateArticle(title, bodyWithPlaceholders, targetLanguageTag, linked = true)
             }
         }
         val targetLangName = when (targetLanguageTag.lowercase()) {
@@ -764,62 +704,97 @@ class TranslationRunner(
         return Result.success(translated)
     }
 
-    private suspend fun cloudTranslatePair(
-        systemPrompt: String,
-        userPrompt: String,
-        logLabel: String,
-        relaxLineRepeatForLinkPlaceholderArticle: Boolean = false,
-    ): Result<Pair<String, String>> {
-        for (attempt in 0..2) {
-            if (attempt > 0) {
-                Log.i(TAG, "$logLabel(cloud): retry attempt=$attempt/2 (empty or body health)")
-            }
-            val raw = llm.invokeCloudLlmForCapability(
-                capability = AiCapability.TRANSLATION,
-                systemPrompt = systemPrompt,
-                userPrompt = userPrompt,
-                maxTokens = 4096,
-                output = CloudLlmOutput.TEXT,
-                temperature = 0.3f,
-            )
-            if (raw.isFailure) return raw.map { "" to "" }
-            val lines = raw.getOrThrow().lines()
-            if (lines.isEmpty()) return Result.failure(RuntimeException("Empty translation"))
-            val translatedTitle = lines.first().trim()
-            val translatedBody = if (lines.size > 1) lines.drop(1).joinToString("\n") { it } else ""
-            cloudTranslationPairIfBodyHealthy(
-                translatedTitle,
-                translatedBody,
-                logLabel,
-                attempt,
-                relaxLineRepeatForLinkPlaceholderArticle,
-            )?.let { return it }
-            if (attempt == 2) return Result.failure(RuntimeException("翻译内容异常"))
-        }
-        return Result.failure(RuntimeException("翻译内容异常"))
+    private suspend fun cloudTranslateArticle(
+        title: String,
+        body: String,
+        language: String,
+        html: Boolean = false,
+        linked: Boolean = false,
+    ): Result<OnDeviceTranslateOutcome> = CloudTranslationEngine.translate(
+        title, body, language, html, linked,
+        reject = TranslationFinalizeDiagnostics::logCloudRejection,
+    ) { instruction, input ->
+        // 由段级协议校验完整性；TEXT 让截断响应直接进入拆批恢复，避免引擎原样重发 JSON。
+        llm.invokeCloudLlmForCapability(
+            capability = AiCapability.TRANSLATION,
+            systemPrompt = instruction,
+            userPrompt = input,
+            maxTokens = 4096,
+            output = CloudLlmOutput.TEXT,
+            temperature = 0.2f,
+        )
     }
 
-    private fun cloudTranslationPairIfBodyHealthy(
-        translatedTitle: String,
-        translatedBodyRaw: String,
-        cloudLabel: String,
-        attempt: Int,
-        relaxLineRepeatForLinkPlaceholderArticle: Boolean = false,
-    ): Result<Pair<String, String>>? {
-        val sanitized = TranslationPostProcessor.sanitizePlain(translatedBodyRaw)
-        val metric = TranslationBodyHealth.evaluateUnhealthyMetric(
-            sanitized,
-            relaxLineRepeatForLinkPlaceholderArticle = relaxLineRepeatForLinkPlaceholderArticle,
-        )
-        if (metric == null) {
-            return Result.success(translatedTitle to sanitized)
+    /** 运行在一份翻译任务的队列租约里；不写链接对应的 HTML 翻译草稿。 */
+    internal suspend fun translatePdfRegions(
+        source: PdfTextSource,
+        language: String,
+        onDevice: Boolean,
+    ): List<List<String>> {
+        currentCoroutineContext().ensureActive()
+        if (onDevice) prepareTranslationEngine()
+        return translatePdfParagraphs(source) { pages -> translatePdfBatches(pages, language, onDevice) }
+    }
+
+    private suspend fun translatePdfBatches(
+        pages: List<List<String>>,
+        language: String,
+        onDevice: Boolean,
+    ): List<List<String>> {
+        val target = targetLanguageDisplayName(language)
+        val pieces = pdfPieces(pages, onDevice, currentCoroutineContext())
+        val output = mutableMapOf<Int, String>()
+        val pending = pieces.filter {
+            val translate = it.text.any(Char::isLetter)
+            if (!translate) output[it.id] = it.text
+            translate
         }
-        TranslationFinalizeDiagnostics.logRouterEarlyHealthReject(cloudLabel, attempt, metric, sanitized.length)
-        return null
+        var cursor = 0
+        while (cursor < pending.size) {
+            currentCoroutineContext().ensureActive()
+            val start = cursor
+            var length = 0
+            do {
+                length += pending[cursor++].text.length
+            } while (!onDevice && cursor < pending.size && cursor - start < 16 && length + pending[cursor].text.length <= CloudBatchChars)
+            val batch = pending.subList(start, cursor)
+            llm.reportPhase("翻译中（${cursor}/${pending.size}）")
+            if (onDevice) {
+                val piece = batch.single()
+                val result = translateChunked(
+                    title = "",
+                    body = piece.text,
+                    targetLangName = target,
+                    systemPrompt = "按整段语义自然、完整地翻译，保留数字、公式和专名。只输出译文。$NO_THINK",
+                ).getOrThrow()
+                check(!result.partialSuccess && result.body.isNotBlank())
+                output[piece.id] = result.body
+            } else {
+                val raw = llm.invokeCloudLlmForCapability(
+                    capability = AiCapability.TRANSLATION,
+                    systemPrompt = "按整段语义自然、完整地翻译，结合上下文统一术语，不重复或漏译。保留公式，原语言已是目标语言则原样返回。" +
+                        cloudTranslationInstruction(language, recovery = false),
+                    userPrompt = cloudTranslationInput(batch.cloudItems()),
+                    maxTokens = 4096,
+                    output = CloudLlmOutput.JSON,
+                    temperature = 0.2f,
+                ).getOrThrow()
+                currentCoroutineContext().ensureActive()
+                val decoded = decodePdfBatch(batch, raw)
+                batch.forEach { piece ->
+                    val polished = TranslationPostProcessor.polishCloudPiece(piece.text, decoded.getValue(piece.id), target == "简体中文")
+                    check(polished.isNotBlank() && !TranslationPostProcessor.containsPromptLeakOrTranslatorMeta(polished))
+                    check(!TranslationChunkQuality.isTooShortForSource(piece.text, polished))
+                    output[piece.id] = polished
+                }
+            }
+        }
+        currentCoroutineContext().ensureActive()
+        return assemblePdfRegions(pages, pieces, output)
     }
 
     companion object {
         /** 改提示词或输入预处理就 +1；见 docs/architecture/constraints.md ADR-06。 */
-        const val PROMPT_VERSION = 1
+        const val PROMPT_VERSION = 2
     }
 }

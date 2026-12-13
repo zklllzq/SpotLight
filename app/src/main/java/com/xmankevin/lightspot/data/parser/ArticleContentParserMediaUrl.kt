@@ -5,12 +5,39 @@ import com.xmankevin.lightspot.data.media.ArticleMediaSidecarStore
 import com.xmankevin.lightspot.data.media.ArticleMediaUrlUsability
 import com.xmankevin.lightspot.data.image.ArticleImageUrls
 import org.jsoup.nodes.Element
+import java.net.URI
 import java.util.Locale
+
+/** 必须先检查原值，再解析相对路径。Jsoup 会把显式空属性的 abs: 值解析成当前页。 */
+private inline fun Element?.mediaCandidate(raw: String, absolute: () -> String): String {
+    val value = raw.trim()
+    if (value.isEmpty() || value.startsWith("data:", ignoreCase = true) ||
+        !ArticleMediaUrlUsability.isUsableMediaCandidate(value)
+    ) return ""
+    val url = absolute().trim().ifBlank { value }
+    val base = this?.baseUri()
+    val page = this?.ownerDocument()?.location()
+    if (!ArticleMediaUrlUsability.isUsableMediaCandidate(url) ||
+        ArticleMediaUrlUsability.isDocumentReference(url, base) ||
+        (base != page && ArticleMediaUrlUsability.isDocumentReference(url, page))
+    ) return ""
+    return url
+}
+
+private fun Element.mediaAttribute(name: String): String =
+    mediaCandidate(attr(name)) { absUrl(name) }
+
+internal fun ArticleContentParser.resolveImageSource(el: Element, container: Element?): String =
+    resolveMediaUrl(el).ifBlank { resolveMediaUrl(container) }.ifBlank { resolveImageUrlFromParentAnchor(el) }
+
+internal fun ArticleContentParser.resolvePlayableSource(el: Element): String =
+    resolveMediaUrl(el)
+        .ifBlank { el.select("source").firstNotNullOfOrNull { resolveMediaUrl(it).ifBlank { null } }.orEmpty() }
 
 /** 图片 URL 属性优先级：懒加载常用 data-src/data-original 在前，避免取到 placeholder 的 src。ifanr 等站常用 data-src 存真实地址。 */
 internal fun ArticleContentParser.resolveMediaUrl(el: Element?, primaryAttr: String = "src"): String {
         if (el == null) return ""
-        val candidates = listOf(
+        val candidates = if (primaryAttr == "poster") listOf("data-poster", "poster") else listOf(
             "data-src",
             "data-original",
             "data-lazy-src",
@@ -20,29 +47,35 @@ internal fun ArticleContentParser.resolveMediaUrl(el: Element?, primaryAttr: Str
             "data-actual-src",
             "data-url",
             "data-image",
-            primaryAttr,
-            "data-$primaryAttr",
+            "src",
             "srcset",
             "data-srcset",
         )
         var fallbackFromPrimary = ""
         for (attr in candidates) {
-            val raw = resolveUrl(el, attr)
-            if (raw.isBlank()) continue
-            if (raw.startsWith("data:", ignoreCase = true)) continue
-            val picked = if (attr.endsWith("srcset")) pickSrcFromSrcSet(raw) else raw
+            val picked = if (attr.endsWith("srcset")) pickBestRasterFromSrcSet(el.attr(attr), el)
+                else el.mediaAttribute(attr)
             if (picked.isBlank()) continue
-            if (!ArticleMediaUrlUsability.isUsableMediaCandidate(picked)) continue
             if (attr == primaryAttr || attr == "data-$primaryAttr") {
-                if (!ArticleMediaUrlUsability.isLikelyLazyPlaceholder(picked)) return picked
+                if (!ArticleMediaUrlUsability.isLikelyLazyPlaceholder(picked)) return largerSrcSetCandidate(el, picked) ?: picked
                 fallbackFromPrimary = picked
                 continue
             }
             if (ArticleMediaUrlUsability.isLikelyLazyPlaceholder(picked)) continue
-            return picked
+            if (attr.endsWith("srcset")) return picked
+            return largerSrcSetCandidate(el, picked) ?: picked
         }
         return fallbackFromPrimary.takeIf { ArticleMediaUrlUsability.isUsableMediaCandidate(it) }.orEmpty()
     }
+
+/** 单地址属性只是默认图；同一元素的 srcset 给出更宽或更高倍率的候选时用它。 */
+private fun ArticleContentParser.largerSrcSetCandidate(el: Element, single: String): String? {
+    val best = bestSrcSetCandidate(el.attr("srcset"), el) ?: bestSrcSetCandidate(el.attr("data-srcset"), el) ?: return null
+    if (best.url == single || ArticleMediaUrlUsability.isLikelyLazyPlaceholder(best.url)) return null
+    if (ArticleImageUrls.isRemoteSvgUrl(best.url) && !ArticleImageUrls.isRemoteSvgUrl(single)) return null
+    val larger = if (best.width > 0) best.width > urlWidthHint(single) else best.density > 1f
+    return best.url.takeIf { larger }
+}
 
 internal fun ArticleContentParser.resolveBestPictureUrl(picture: Element, img: Element?): String {
         var bestUrl = ""
@@ -57,12 +90,12 @@ internal fun ArticleContentParser.resolveBestPictureUrl(picture: Element, img: E
             }
         }
         picture.select("source[srcset], source[data-srcset]").forEach { source ->
-            val srcset = resolveUrl(source, "srcset").ifBlank { resolveUrl(source, "data-srcset") }
-            consider(pickBestRasterFromSrcSet(srcset))
+            consider(pickBestRasterFromSrcSet(source.attr("srcset"), source))
+            consider(pickBestRasterFromSrcSet(source.attr("data-srcset"), source))
         }
         img?.let { image ->
-            consider(pickBestRasterFromSrcSet(resolveUrl(image, "srcset")))
-            consider(pickBestRasterFromSrcSet(resolveUrl(image, "data-srcset")))
+            consider(pickBestRasterFromSrcSet(image.attr("srcset"), image))
+            consider(pickBestRasterFromSrcSet(image.attr("data-srcset"), image))
             consider(resolveMediaUrl(image))
         }
         if (bestUrl.isNotBlank()) return bestUrl
@@ -97,7 +130,7 @@ internal fun ArticleContentParser.resolveHeicFetchUrlFromParentChain(img: Elemen
         var node: Element? = img.parent()
         while (node != null) {
             if (node.tagName().equals("a", ignoreCase = true)) {
-                val href = resolveUrl(node, "href")
+                val href = node.mediaAttribute("href")
                 if (href.isNotBlank() && ArticleImageUrls.isLikelyHeicUrl(href)) return href
             }
             node = node.parent()
@@ -111,8 +144,8 @@ internal fun ArticleContentParser.findPairedVideoUrl(container: Element?, displa
             .ifBlank { fetchUrl.substringBeforeLast('.').substringAfterLast('/') }
         container.select("video source, video[src], a[href]").forEach { el ->
             val url = when (el.tagName().lowercase()) {
-                "a" -> resolveUrl(el, "href")
-                else -> resolveMediaUrl(el).ifBlank { resolveUrl(el, "src") }
+                "a" -> el.mediaAttribute("href")
+                else -> resolveMediaUrl(el)
             }
             if (url.isBlank()) return@forEach
             val lower = url.lowercase()
@@ -128,10 +161,8 @@ internal fun ArticleContentParser.findPairedVideoUrl(container: Element?, displa
 internal fun ArticleContentParser.resolveImageUrlFromParentAnchor(img: Element): String {
         val parent = img.parent() ?: return ""
         if (parent.tagName().lowercase() != "a") return ""
-        val href = parent.attr("abs:href").ifBlank { parent.attr("href") }.trim()
+        val href = parent.mediaAttribute("href")
         if (href.isBlank()) return ""
-        if (href.startsWith("data:", ignoreCase = true)) return ""
-        if (!ArticleMediaUrlUsability.isUsableMediaCandidate(href)) return ""
         if (ArticleLinkedVideoPromotion.isKnownVideoPage(href)) return ""
         val lower = href.lowercase()
         if (lower.contains(".jpg") || lower.contains(".jpeg") || lower.contains(".png") ||
@@ -141,47 +172,58 @@ internal fun ArticleContentParser.resolveImageUrlFromParentAnchor(img: Element):
         return ""
     }
 
-internal fun ArticleContentParser.pickSrcFromSrcSet(srcset: String): String {
-        if (srcset.isBlank()) return ""
-        val bestRaster = pickBestRasterFromSrcSet(srcset)
-        if (bestRaster.isNotBlank()) return bestRaster
-        return srcset.split(',')
-            .map { it.trim() }
-            .mapNotNull { entry ->
-                val parts = entry.split(Regex("\\s+"))
-                parts.firstOrNull()?.takeIf { it.isNotBlank() }
-            }
-            .firstOrNull()
-            .orEmpty()
-    }
+/** srcset 的一个候选：宽度描述符 `640w` 记在 [width]，倍率描述符 `2x` 记在 [density]（无描述符按 1x）。 */
+internal data class SrcSetCandidate(val url: String, val width: Int, val density: Float)
 
-    /** srcset 优先最大宽度的位图；没有任何位图时保留 SVG，避免唯一图标被丢掉。 */
-internal fun ArticleContentParser.pickBestRasterFromSrcSet(srcset: String): String {
-        if (srcset.isBlank()) return ""
-        val parsed = srcset.split(',')
-            .map { it.trim() }
-            .mapNotNull { entry ->
-                val parts = entry.split(Regex("\\s+"))
-                val url = parts.firstOrNull()?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
-                val width = parts.getOrNull(1)?.removeSuffix("w")?.toIntOrNull() ?: 0
-                url to width
+/** srcset 按候选逐个解析、校验再比宽度或倍率，不能把整串当相对 URL。 */
+internal fun ArticleContentParser.pickBestRasterFromSrcSet(srcset: String, element: Element? = null): String =
+    bestSrcSetCandidate(srcset, element)?.url.orEmpty()
+
+internal fun ArticleContentParser.bestSrcSetCandidate(srcset: String, element: Element? = null): SrcSetCandidate? {
+    if (srcset.isBlank()) return null
+    val base = element?.baseUri()?.takeIf { it.isNotBlank() }?.let { runCatching { URI(it) }.getOrNull() }
+    val parsed = buildList {
+        var i = 0
+        while (i < srcset.length) {
+            // URL 内的逗号属于地址（data:、CDN 裁切参数），只有末尾或描述符后的逗号才分隔候选。
+            while (i < srcset.length && (srcset[i].isWhitespace() || srcset[i] == ',')) i++
+            val start = i
+            while (i < srcset.length && !srcset[i].isWhitespace()) i++
+            val token = srcset.substring(start, i)
+            val raw = token.trimEnd(',')
+            val descriptor = if (token.endsWith(',')) "" else {
+                val from = i
+                while (i < srcset.length && srcset[i] != ',') i++
+                srcset.substring(from, i).trim()
             }
-        val rasters = parsed.filter { (url, _) -> !ArticleImageUrls.isRemoteSvgUrl(url) }
-        val pool = if (rasters.isNotEmpty()) rasters else parsed
-        return pool
-            .maxWithOrNull(compareBy<Pair<String, Int>> { it.second }.thenBy { it.first.length })
-            ?.first
-            .orEmpty()
+            val url = element.mediaCandidate(raw) {
+                when {
+                    base == null -> raw
+                    raw.startsWith('?') -> base.toString().substringBefore('#').substringBefore('?') + raw
+                    else -> runCatching { base.resolve(raw).toString() }.getOrDefault(raw)
+                }
+            }
+            if (url.isBlank()) continue
+            val width = descriptor.takeIf { it.endsWith("w") }?.removeSuffix("w")?.toIntOrNull() ?: 0
+            val density = descriptor.takeIf { it.endsWith("x") }?.removeSuffix("x")?.toFloatOrNull() ?: 1f
+            add(SrcSetCandidate(url, width, density))
+        }
     }
+    return parsed.maxWithOrNull(
+        compareBy<SrcSetCandidate> { !ArticleImageUrls.isRemoteSvgUrl(it.url) }
+            .thenBy { it.width }.thenBy { it.density }.thenBy { it.url.length },
+    )
+}
 
 internal fun ArticleContentParser.preferRasterOverRemoteSvg(el: Element?, container: Element?, src: String): String {
         if (!ArticleImageUrls.isRemoteSvgUrl(src)) return src
         el?.let {
-            pickBestRasterFromSrcSet(resolveUrl(it, "srcset")).takeIf { u -> u.isNotBlank() }?.let { return it }
-            pickBestRasterFromSrcSet(resolveUrl(it, "data-srcset")).takeIf { u -> u.isNotBlank() }?.let { return it }
+            pickBestRasterFromSrcSet(it.attr("srcset"), it).takeIf { u -> u.isNotBlank() }?.let { return it }
+            pickBestRasterFromSrcSet(it.attr("data-srcset"), it).takeIf { u -> u.isNotBlank() }?.let { return it }
         }
         container?.select("source[srcset], source[data-srcset]")?.forEach { source ->
-            pickBestRasterFromSrcSet(resolveUrl(source, "srcset").ifBlank { resolveUrl(source, "data-srcset") })
+            pickBestRasterFromSrcSet(source.attr("srcset"), source)
+                .ifBlank { pickBestRasterFromSrcSet(source.attr("data-srcset"), source) }
                 .takeIf { it.isNotBlank() }
                 ?.let { return it }
         }
@@ -190,6 +232,8 @@ internal fun ArticleContentParser.preferRasterOverRemoteSvg(el: Element?, contai
 
 internal fun ArticleContentParser.resolveUrl(el: Element?, attr: String): String {
         if (el == null) return ""
+        if (attr == "src" || attr == "data") return el.mediaAttribute(attr)
+        if (el.attr(attr).isBlank()) return ""
         return el.attr("abs:$attr").ifBlank { el.attr(attr) }.trim()
     }
 

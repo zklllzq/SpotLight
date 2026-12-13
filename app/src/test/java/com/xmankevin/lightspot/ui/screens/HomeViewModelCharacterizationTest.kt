@@ -134,7 +134,9 @@ class HomeViewModelCharacterizationTest {
     }
 
     @Test
-    fun summaryCoordinator_releaseLoading_clearsFlagsWhenTypesIdle() {
+    fun summaryCoordinator_syncTaskQueue_clearsFlagsWhenQueueEmpty() {
+        val inference = mockk<InferenceTaskCoordinator>()
+        every { inference.queueState } returns MutableStateFlow(InferenceTaskQueueState())
         val coordinator = SummaryCoordinator(
             initialState = SummaryState(
                 summaryLoading = true,
@@ -150,17 +152,16 @@ class HomeViewModelCharacterizationTest {
             multiSummary = mockk(relaxed = true),
             onDeviceTaskQueue = mockk(relaxed = true),
             deepSeekDataStore = mockk(relaxed = true),
-            inferenceTaskCoordinator = mockk(relaxed = true),
+            inferenceTaskCoordinator = inference,
             foregroundTaskExecutor = mockk(relaxed = true),
             inboxTriageDataStore = mockk(relaxed = true),
             vectorStore = mockk(relaxed = true),
             onDeviceEmbedding = mockk(relaxed = true),
-            checkBalanceAndSync = { true },
         )
         assertTrue(coordinator.state.value.summaryLoading)
         assertTrue(coordinator.state.value.weeklySummaryLoading)
         assertTrue(coordinator.state.value.favoriteSummaryLoading)
-        coordinator.releaseLoadingForIdleTaskTypes(emptySet())
+        coordinator.syncTaskQueue()
         assertFalse(coordinator.state.value.summaryLoading)
         assertFalse(coordinator.state.value.weeklySummaryLoading)
         assertFalse(coordinator.state.value.favoriteSummaryLoading)

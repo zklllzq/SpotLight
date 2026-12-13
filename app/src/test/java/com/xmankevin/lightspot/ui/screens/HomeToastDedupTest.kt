@@ -1,5 +1,7 @@
 package com.xmankevin.lightspot.ui.screens
 
+import com.xmankevin.lightspot.ui.article.isRepeatableArticleToast
+import com.xmankevin.lightspot.ui.article.isTranslationOrLanguageToast
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -51,8 +53,13 @@ class HomeToastDedupTest {
 
     @Test
     fun isTranslationOrLanguageToast_matchesHomeScreenAllowlist() {
+        val pdf = "这份 PDF 没有可识别的文字，不支持翻译"
+        assertTrue(isTranslationOrLanguageToast(pdf))
+        assertFalse(shouldShowHomeFeedToastMessage(pdf, HomeToastDedupState()))
         assertTrue(isTranslationOrLanguageToast("当前内容语言与系统语言一致"))
         assertTrue(isTranslationOrLanguageToast("请先在设置中部署翻译模型"))
         assertFalse(isTranslationOrLanguageToast("已标记为不感兴趣"))
+        assertTrue(isRepeatableArticleToast(pdf))
+        assertFalse(isRepeatableArticleToast("已完成翻译"))
     }
 }
