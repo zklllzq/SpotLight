@@ -86,6 +86,8 @@ internal fun CollapsePodcastWhenArticleChanges(
     podcastExpanded: Boolean,
     currentLink: String?,
     onCollapse: () -> Unit,
+    /** 播客全页正随旧 L2 整组离场：离场播完由那一段收起，这里不再先收一次。 */
+    leavesWithGroup: () -> Boolean,
 ) {
     var linkWhenPodcastOpened by remember { mutableStateOf<String?>(null) }
     val latestCollapse by rememberUpdatedState(onCollapse)
@@ -94,6 +96,7 @@ internal fun CollapsePodcastWhenArticleChanges(
     }
     LaunchedEffect(currentLink) {
         if (
+            !leavesWithGroup() &&
             podcastExpanded &&
             currentLink != null &&
             linkWhenPodcastOpened != null &&

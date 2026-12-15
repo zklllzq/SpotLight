@@ -20,6 +20,7 @@ import android.view.View
 import androidx.compose.animation.core.Animatable
 import androidx.lifecycle.Lifecycle
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.Image
 import androidx.compose.ui.window.Dialog
@@ -306,14 +307,38 @@ internal suspend fun loadFullscreenInlineSvg(
     }?.let { FullscreenPageImage.StaticBitmap(it) }
 }
 
-internal fun commitFullscreenPageImage(
+internal suspend fun commitFullscreenPageImage(
     decodedByPage: MutableMap<Int, FullscreenPageImage>,
     page: Int,
     loaded: FullscreenPageImage?,
 ) {
     if (loaded == null) return
-    decodedByPage[page]?.recycleIfBitmap()
+    val replaced = decodedByPage[page]
     decodedByPage[page] = loaded
+    replaced?.let { recycleAfterViewSwap(decodedByPage, it) }
+}
+
+/**
+ * 从 [decodedByPage] 换下或移走的图，等全屏页的 ImageView 换上新图再回收。
+ * ImageView 要到下一次组合 update 才换图；当场回收，这之间的绘制会画已回收的位图，整页空一帧。
+ * 页面离开组合时协程取消，ImageView 已在 detach 时清空，finally 里照样回收。
+ */
+internal suspend fun recycleAfterViewSwap(
+    decodedByPage: Map<Int, FullscreenPageImage>,
+    replaced: FullscreenPageImage,
+) {
+    if (replaced !is FullscreenPageImage.StaticBitmap) {
+        replaced.recycleIfBitmap()
+        return
+    }
+    try {
+        repeat(2) { withFrameNanos { } }
+    } finally {
+        val stillShown = decodedByPage.values.any {
+            it is FullscreenPageImage.StaticBitmap && it.bitmap === replaced.bitmap
+        }
+        if (!stillShown) replaced.recycleIfBitmap()
+    }
 }
 
 internal fun List<ArticleBlock>.collectImageStats(): ArticleImageStats {

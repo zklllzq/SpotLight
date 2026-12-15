@@ -65,6 +65,8 @@ import com.xmankevin.lightspot.util.coroutines.runCatchingCancellable
 
 internal data class ArticleBlocksStateHolder(
     val articleBlocks: List<ArticleBlock>?,
+    /** 会话原文正文；与页面正文内容相同时是同一个对象。看图与译文对齐都取这一份。 */
+    val sessionBlocks: List<ArticleBlock>?,
     val translatedArticleBlocks: MutableState<List<ArticleBlock>?>,
     val nativeArticleEnabled: MutableState<Boolean>,
     /** 当前正文块是否为全文版本（与 [FeedItem.preloadedBlocksIsFullText] / 磁盘缓存对齐）。 */
@@ -136,13 +138,23 @@ internal fun rememberArticleBlocksState(
         buildQuickPreviewBlocks(article.description).takeIf { ArticleBodyReadabilityPolicy.hasContent(it, article.title) }
     }
     val blocksBelongToThisArticle = state.article.selectedArticle?.link == article.link
-    val preloaded = remember(article.link, article.title, blocksBelongToThisArticle, state.article.preloadedBlocks) {
+    val sessionPreloaded = remember(article.link, article.title, blocksBelongToThisArticle, state.article.preloadedBlocks) {
         state.article.preloadedBlocks?.takeIf {
             blocksBelongToThisArticle && ArticleBodyReadabilityPolicy.hasContent(it, article.title)
         }
     }
     val articleBlocks = remember(article.link, reloadGen) {
-        mutableStateOf(preloaded ?: quickPreviewBlocks)
+        mutableStateOf(sessionPreloaded ?: quickPreviewBlocks)
+    }
+    // 会话正文与页面已读出的正文内容相同时沿用页面那份对象。Compose 判参数和副作用键时内容相等即视为未变，
+    // 不会换存下的旧对象；换成内容相同的新对象后，每次重组都要逐块比完整篇正文，开篇还会整篇重组一遍。
+    val preloaded = remember(sessionPreloaded) {
+        val local = articleBlocks.value
+        if (sessionPreloaded != null && local != null && sessionPreloaded !== local && sessionPreloaded == local) {
+            local
+        } else {
+            sessionPreloaded
+        }
     }
     val translatedArticleBlocks = remember(article.link, reloadGen) { mutableStateOf<List<ArticleBlock>?>(null) }
     LaunchedEffect(article.link, reloadGen, state.article.preloadedTranslatedBlocks, state.article.selectedArticle?.link) {
@@ -239,7 +251,7 @@ internal fun rememberArticleBlocksState(
         state.translation.translatedBody,
         enableHeavyArticleContent,
         articleBlocks.value,
-        state.article.preloadedBlocks,
+        preloaded,
     ) {
         if (!enableHeavyArticleContent) return@LaunchedEffect
         if (state.translation.translatedBody.isBlank() || state.translation.forLink != article.link) {
@@ -247,7 +259,7 @@ internal fun rememberArticleBlocksState(
             return@LaunchedEffect
         }
         if (state.translation.showOriginal) return@LaunchedEffect
-        val blocksForAlign = state.article.preloadedBlocks ?: articleBlocks.value
+        val blocksForAlign = preloaded ?: articleBlocks.value
         translatedArticleBlocks.value = runCatchingCancellable {
             resolveTranslationBlocks(articleSession, article, state.translation.translatedBody, blocksForAlign)
         }.getOrElse {
@@ -262,8 +274,10 @@ internal fun rememberArticleBlocksState(
     }
     // 浏览器正文与停止加载在同一帧生效，不等 LaunchedEffect 再用全文替换旧预览。
     val usePreloaded = preloaded != null && (!isFullTextVersion.value || state.article.preloadedBlocksIsFullText)
+    val chosenBlocks = if (usePreloaded) preloaded else articleBlocks.value
     return ArticleBlocksStateHolder(
-        articleBlocks = if (usePreloaded) preloaded else articleBlocks.value,
+        articleBlocks = chosenBlocks,
+        sessionBlocks = preloaded,
         translatedArticleBlocks = translatedArticleBlocks,
         nativeArticleEnabled = nativeArticleEnabled,
         isFullTextVersion = if (usePreloaded) state.article.preloadedBlocksIsFullText else isFullTextVersion.value,

@@ -25,6 +25,8 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onPlaced
+import com.xmankevin.lightspot.ui.unified.glass.OverlayAncestorTransformStore
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -114,6 +116,8 @@ internal fun computeBottomToolbarCapsuleLayout(
 internal class BottomCapsulePlateStore {
     var pressProgress by mutableFloatStateOf(0f)
     var widthPx by mutableFloatStateOf(0f)
+    /** 滑块所在槽位，含小数。点击弹簧和手指拖动都写这里，TAB 选中色跟着它走。 */
+    var dragIndex by mutableFloatStateOf(0f)
 }
 
 internal val LocalBottomCapsulePlateStore = compositionLocalOf { BottomCapsulePlateStore() }
@@ -167,6 +171,7 @@ private fun UnifiedBottomToolbarCapsuleShell(
     val longSide = capsuleWidth
     val shortSide = BottomToolbarCapsuleContentHeight
     val topPlateOccluder = LocalLandscapeTopPlateOccluder.current
+    val ancestorTransformHost = remember { OverlayAncestorTransformStore() }
     DisposableEffect(topPlateOccluder, trackVertical) {
         onDispose {
             if (trackVertical) topPlateOccluder?.island = null
@@ -204,6 +209,8 @@ private fun UnifiedBottomToolbarCapsuleShell(
             Box(
                 modifier = Modifier
                     .matchParentSize()
+                    // 外层按压缩放之内取坐标：外条玻璃据此乘回缩放的逆，页内 HDR Surface 不跟着缩放位移。
+                    .onPlaced { ancestorTransformHost.coordinates = it }
                     .then(
                         // 在按压缩放与形变层之内取形状，父栏顶板镂空才跟着岛的拉伸和位移走。
                         if (trackVertical && topPlateOccluder != null) {
@@ -222,6 +229,7 @@ private fun UnifiedBottomToolbarCapsuleShell(
                     shape = BottomToolbarCapsuleShape,
                     preferPageContentBackdrop = true,
                     style = LiquidGlassSolutionCStyle.BottomBar,
+                    ancestorTransformHost = ancestorTransformHost,
                 )
                 if (highlightPunch != null && highlightPunch.pressProgress > 0.001f) {
                     Box(
@@ -292,7 +300,9 @@ fun UnifiedBottomCapsuleBar(
             computeBottomToolbarCapsuleLayout(maxWidth, slotCount)
         }
         val liquidMode = LiquidGlassDispatch.resolveMode()
-        val plate = remember { BottomCapsulePlateStore() }
+        val plate = remember {
+            BottomCapsulePlateStore().apply { dragIndex = selectedSlotIndex.toFloat() }
+        }
         var islandPressProgress by remember { mutableFloatStateOf(0f) }
         var islandEdgeLightingPunch by remember {
             mutableStateOf<BottomBarEdgeLightingIslandPunch?>(null)
@@ -310,7 +320,10 @@ fun UnifiedBottomCapsuleBar(
             plate.pressProgress = platePress
         }
         if (!showCatalogIsland) {
-            SideEffect { islandEdgeLightingPunch = null }
+            SideEffect {
+                islandEdgeLightingPunch = null
+                plate.dragIndex = selectedSlotIndex.toFloat()
+            }
         }
         CompositionLocalProvider(
             LocalBottomCapsulePlateStore provides plate,

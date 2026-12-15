@@ -575,12 +575,11 @@ object CliUserPath {
                 tap("podcast.transport.expand"),
                 tap("podcast.player.collapse", wait = true),
             )
-            "article.gallery.open" -> {
-                val url = args["url"].orEmpty()
-                val image = if (url.isBlank()) "article.gallery.open." else "article.gallery.open.$url"
+            "article.gallery.open", "article.video.play" -> {
+                val hit = "$name."
                 return home(
                     tap("article.card.", needle = "article.card."),
-                    tap(image, needle = "article.gallery.open.", wait = true),
+                    tap(hit + args["url"].orEmpty(), needle = hit, wait = true),
                 )
             }
             "article.gallery.close", "article.pdf.favorite.toggle" -> return none(tap(name))

@@ -4,7 +4,6 @@ import com.xmankevin.lightspot.util.hash.sha256Hex
 
 /** 正文视频封面 Coil 键：按文章 link + 稳定 blockKey + coverUrl 分片，与正文图策略独立。 */
 object ArticleVideoCoverCacheKeys {
-    private const val NO_REFERER_RETRY_SUFFIX = "_noref"
     private const val DISK_KEY_PREFIX = "video_cover_v1_"
     /** ImageCacheRepository 稳定键：不依赖 coverUrl（避免 DirectStream 用 mp4 URL 当图键）。 */
     private const val REPOSITORY_SCHEME = "lightspot-video-cover://"
@@ -29,10 +28,8 @@ object ArticleVideoCoverCacheKeys {
         diskCacheKey.startsWith(DISK_KEY_PREFIX)
 
     /** [CoilCacheCleaner] 保留列表：含 Referer 重试变体。 */
-    fun keysToKeep(articleLink: String, blockKey: String, coverUrl: String): List<String> {
-        val base = diskKey(articleLink, blockKey, coverUrl)
-        return listOf(base, base + NO_REFERER_RETRY_SUFFIX)
-    }
+    fun keysToKeep(articleLink: String, blockKey: String, coverUrl: String): List<String> =
+        ImageNoRefererRetryPolicy.keyWithRetryVariant(diskKey(articleLink, blockKey, coverUrl))
 
     private fun sha256(input: String): String = sha256Hex(input)
 }

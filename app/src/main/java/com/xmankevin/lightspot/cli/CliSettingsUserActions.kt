@@ -40,6 +40,13 @@ internal object CliSettingsUserActions {
             vmFile = "DebugSettingsViewModel.kt",
             vmFunction = "setDebugResumeRehearsal",
         ),
+        CliSurfaceCommand(
+            "settings.more.article_image_failure",
+            "调试：正文图片按加载失败显示",
+            "调试：打开后正文图片不读缓存、不联网，每张都直接显示外部打开按钮",
+            vmFile = "DebugSettingsViewModel.kt",
+            vmFunction = "setArticleImageForceFailure",
+        ),
         CliSurfaceCommand("settings.more.hdr", "HDR 显示", "HDR 显示", vmFile = "MoreSettingsViewModel.kt", vmFunction = "setHdrDisplayEnabled"),
         CliSurfaceCommand(
             "settings.more.candybar",

@@ -22,7 +22,6 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.xmankevin.lightspot.data.model.ArticleBlock
-import com.xmankevin.lightspot.data.model.FeedItem
 import com.xmankevin.lightspot.ui.unified.ListItemMotionSpecs
 import com.xmankevin.lightspot.util.display.DisplayTextKind
 
@@ -55,7 +54,6 @@ internal fun LazyListScope.articleSplitBodyItems(
     excludesSelection: (blockIndex: Int) -> Boolean,
     blockContent: @Composable (blockIndex: Int, modifier: Modifier) -> Unit,
     onLinkClick: ((String) -> Unit)?,
-    cachedArticles: Map<String, FeedItem>?,
     articleLink: String?,
     onImageClick: ((String, IntRect) -> Unit)?,
     mediaDecodeAllowed: Boolean,
@@ -68,7 +66,7 @@ internal fun LazyListScope.articleSplitBodyItems(
                         val rowModifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
                         row.entries.forEach { entry ->
                             key(entry.lazyKey) {
-                                ArticleBodyTextRunEntry(entry, rowModifier, excludesSelection, blockContent, onLinkClick, cachedArticles, articleLink)
+                                ArticleBodyTextRunEntry(entry, rowModifier, excludesSelection, blockContent, onLinkClick, articleLink)
                             }
                         }
                     }
@@ -100,7 +98,6 @@ private fun ArticleBodyTextRunEntry(
     excludesSelection: (blockIndex: Int) -> Boolean,
     blockContent: @Composable (blockIndex: Int, modifier: Modifier) -> Unit,
     onLinkClick: ((String) -> Unit)?,
-    cachedArticles: Map<String, FeedItem>?,
     articleLink: String?,
 ) {
     when (entry) {
@@ -109,7 +106,7 @@ private fun ArticleBodyTextRunEntry(
         } else {
             blockContent(entry.blockIndex, modifier)
         }
-        is ArticleBodyLazyEntry.Text -> ArticleBodyLazyTextRow(entry, modifier, onLinkClick, cachedArticles, articleLink)
+        is ArticleBodyLazyEntry.Text -> ArticleBodyLazyTextRow(entry, modifier, onLinkClick, articleLink)
     }
 }
 
@@ -118,12 +115,11 @@ private fun ArticleBodyLazyTextRow(
     entry: ArticleBodyLazyEntry.Text,
     modifier: Modifier,
     onLinkClick: ((String) -> Unit)?,
-    cachedArticles: Map<String, FeedItem>?,
     articleLink: String?,
 ) {
     val paragraph = entry.paragraph
     if (paragraph != null) {
-        ArticleBodyLazyParagraphTextRow(entry, paragraph, modifier, onLinkClick, cachedArticles, articleLink)
+        ArticleBodyLazyParagraphTextRow(entry, paragraph, modifier, onLinkClick, articleLink)
         return
     }
     val nest = entry.listDepth?.let { (8 + it * 24).dp } ?: 0.dp
@@ -138,7 +134,6 @@ private fun ArticleBodyLazyTextRow(
             spans = entry.spans,
             modifier = Modifier.weight(1f),
             onLinkClick = onLinkClick,
-            cachedArticles = cachedArticles,
             articleLink = articleLink,
         )
     }
@@ -151,7 +146,6 @@ private fun ArticleBodyLazyParagraphTextRow(
     paragraph: ArticleBlock.ParagraphBlock,
     modifier: Modifier,
     onLinkClick: ((String) -> Unit)?,
-    cachedArticles: Map<String, FeedItem>?,
     articleLink: String?,
 ) {
     val bodyStyle = MaterialTheme.typography.bodyMedium
@@ -176,7 +170,6 @@ private fun ArticleBodyLazyParagraphTextRow(
             baseStyle = style,
             textAlign = intToTextAlign(paragraph.textAlign),
             onLinkClick = onLinkClick,
-            cachedArticles = cachedArticles,
             articleLink = articleLink,
         )
     }

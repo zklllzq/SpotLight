@@ -185,7 +185,7 @@ fun UnifiedAdaptiveNavigationRail(
             items.forEachIndexed { index, item ->
                 NavigationRailTabItem(
                     item = item,
-                    isSelected = selectedIndex == index,
+                    index = index,
                     onClick = { onItemSelected(index) },
                     testTag = "rail_tab_$index",
                     dodgeEnabled = cameraDodge,
@@ -199,17 +199,23 @@ fun UnifiedAdaptiveNavigationRail(
 @Composable
 private fun NavigationRailTabItem(
     item: UnifiedTabBarItem,
-    isSelected: Boolean,
+    index: Int,
     onClick: () -> Unit,
     testTag: String,
     dodgeEnabled: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    // 已选中项按压也要有预选反馈（勿用 !isSelected 关掉）；光晕由 PanelHost overlays 叠在图标上
+    // 选中色跟底板滑块位置走；滑块不在这一格时按压显示预选色。按压光晕由 PanelHost overlays 叠在图标上
+    val selectionAmount = bottomTabSelectionAmount(
+        LocalBottomCapsulePlateStore.current.dragIndex,
+        index,
+    )
+    val isSelected = selectionAmount >= 0.5f
     val isPreviewed = unifiedInteractiveChromeHitZonePreviewed(testTag)
     val tabColors = rememberAdaptiveTabItemColors(
         isSelected = isSelected,
-        isPreviewed = isPreviewed,
+        isPreviewed = isPreviewed && selectionAmount <= 0.001f,
+        selectionAmount = selectionAmount,
     )
     val cliId = item.route?.let { UnifiedObserveHookStore.tabHitId?.invoke(it) }
     LandscapeRailTabSlot(

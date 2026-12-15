@@ -33,6 +33,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalTextToolbar
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.IntRect
@@ -64,6 +65,7 @@ private const val IDLE_APPEND_CHUNK = 4
 private const val IDLE_TARGET = 24
 // 用户滚动到接近底部时每次追加 12；避免单次扩容再次形成大卡帧
 private const val LOAD_MORE_CHUNK = 12
+private const val ArticleBodyTextLayerKeyPrefix = "text_layer:"
 
 private fun initialRenderWeight(block: ArticleBlock): Int = when (block) {
     is ArticleBlock.EmbedWebBlock -> 4
@@ -281,6 +283,7 @@ fun ArticleBlockList(
     }
     val displayBlocks = if (loadedCount < totalBlocks) blocks.subList(0, loadedCount) else blocks
     val blockKeys = remember(displayBlocks) { buildArticleBlockStableKeys(displayBlocks) }
+    val layerSegments = remember(displayBlocks) { ArticleBodyTextLayerPolicy.segments(displayBlocks) }
     val splitBodyRows = rememberArticleSplitBody(displayBlocks, blockKeys)
     val splitBody = splitBodyRows != null
     val inlineReach = remember(currentArticle?.link) { ArticleInlineReachStore() }
@@ -346,7 +349,6 @@ fun ArticleBlockList(
                     .padding(horizontal = TableBlockHorizontalPadding),
                 horizontalScrollState = hScroll,
                 onLinkClick = onLinkClick,
-                cachedArticles = cachedArticles,
                 articleLink = currentArticle?.link,
                 onImageClick = onImageClick,
             )
@@ -568,16 +570,19 @@ fun ArticleBlockList(
                 item(key = ArticleBodyDocumentItemKey, contentType = "body_document") {
                     key(currentArticle?.link) {
                         SelectionContainer {
+                            // 滑动时 animateItem 全为 null，列表不给这一项建层；没有自己的层，
+                            // 每个滑动帧都要把整篇已加载正文重录一遍绘制。固定一层，滑动只挪层位置。
                             Column(
                                 modifier = articleBodyItemMotionModifier(
                                     skipMotion = skipBodyListMotion,
                                     listMotion = listMotion,
                                     base = Modifier.fillMaxWidth(),
-                                ).articleBodyAnchorBody(listState, currentArticle?.link),
+                                ).articleBodyAnchorBody(listState, currentArticle?.link)
+                                    .graphicsLayer(),
                             ) {
-                                displayBlocks.forEachIndexed { index, block ->
-                                    val blockKey = blockKeys[index]
-                                    key(blockKey) {
+                                val bodyBlock: @Composable (Int) -> Unit = { index ->
+                                    val block = displayBlocks[index]
+                                    key(blockKeys[index]) {
                                         val blockModifier = Modifier
                                             .articleBodyAnchorBlock(listState, currentArticle?.link, index)
                                             .fillMaxWidth()
@@ -587,6 +592,17 @@ fun ArticleBlockList(
                                         } else {
                                             bodyBlockContent(index, blockModifier)
                                         }
+                                    }
+                                }
+                                for (segment in layerSegments) {
+                                    if (segment.layered) {
+                                        key(ArticleBodyTextLayerKeyPrefix + blockKeys[segment.start]) {
+                                            Column(Modifier.fillMaxWidth().graphicsLayer()) {
+                                                for (index in segment.start until segment.endExclusive) bodyBlock(index)
+                                            }
+                                        }
+                                    } else {
+                                        bodyBlock(segment.start)
                                     }
                                 }
                             }
@@ -603,7 +619,6 @@ fun ArticleBlockList(
                     excludesSelection = { displayBlocks[it].excludesArticleBodyTextSelection() },
                     blockContent = bodyBlockContent,
                     onLinkClick = onLinkClick,
-                    cachedArticles = cachedArticles,
                     articleLink = currentArticle?.link,
                     onImageClick = onImageClick,
                     mediaDecodeAllowed = allowMediaDecode,

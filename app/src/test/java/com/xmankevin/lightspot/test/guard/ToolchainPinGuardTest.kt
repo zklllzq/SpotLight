@@ -53,21 +53,21 @@ class ToolchainPinGuardTest {
         fun batchA_agpAndGradleWrapperPinned() {
             val root = rootBuildGradle().readCode()
             assertTrue(
-                "批次 A：根 build.gradle.kts 须钉 AGP 9.5.0",
-                root.contains("""id("com.android.application") version "9.5.0""""),
+                "批次 A：根 build.gradle.kts 须钉 AGP 9.5.3",
+                root.contains("""id("com.android.application") version "9.5.3""""),
             )
             val wrapper = wrapperProps().readCode()
             assertTrue(
-                "Gradle Wrapper 须为 9.9.3",
-                wrapper.contains("gradle-9.9.3-bin.zip"),
+                "Gradle Wrapper 须为 9.9.4",
+                wrapper.contains("gradle-9.9.4-bin.zip"),
             )
         }
 
     @Test
         fun batchB_bomCoilVersionAndActivityComposeForce() {
             val toml = libsToml().readCode()
-            assertTrue("批次 B：compose-bom 须为 2026.09.00", toml.contains("""compose-bom = "2026.09.00""""))
-            assertTrue("批次 B：coil3 须为 3.6.3", toml.contains("""coil3 = "3.6.3""""))
+            assertTrue("批次 B：compose-bom 须为 2026.12.00", toml.contains("""compose-bom = "2026.12.00""""))
+            assertTrue("批次 B：coil3 须为 3.7.0", toml.contains("""coil3 = "3.7.0""""))
             val app = appBuildGradle().readCode()
             assertTrue(
                 "批次 B：不得再 force activity-compose 1.12.3（须对齐 BOM/解析链，现为 1.13.0）",
@@ -95,7 +95,11 @@ class ToolchainPinGuardTest {
     @Test
         fun upgradeAndReadme_followOpenSourceLayout() {
             val upgrade = locate("UPGRADE.md").readCode()
-            assertTrue(upgrade.contains("**当前版本**：`1.5.0.16`（versionCode `15016`）"))
+            assertTrue(upgrade.contains("**当前版本**：`1.5.1.01`（versionCode `15101`）"))
+            val current101 = upgrade.substringAfter("## 1.5.1.01").substringBefore("## 1.5.0.16")
+            assertTrue("1.5.1.01 须写 Gradle 与 AGP", current101.contains("Gradle 9.9.4") && current101.contains("9.5.3"))
+            assertTrue("1.5.1.01 须写 Lifecycle", current101.contains("Lifecycle") && current101.contains("2.11.1"))
+            assertTrue("1.5.1.01 须写覆盖安装不搬数据", current101.contains("15016→15101") && current101.contains("不搬数据"))
             val current16 = upgrade.substringAfter("## 1.5.0.16").substringBefore("## 1.5.0.15")
             assertTrue("1.5.0.16 须写摘要卡等待前序任务", current16.contains("等待前序任务") && current16.contains("收尾补全"))
             assertTrue("1.5.0.16 须写证据链网址日期", current16.contains("证据链") && current16.contains("时间戳"))
@@ -142,7 +146,7 @@ class ToolchainPinGuardTest {
             assertFalse("禁止一句「优化动画」", upgrade.contains("优化动画"))
             assertFalse(upgrade.contains("sk-"))
             val readme = locate("README.md").readCode()
-            assertTrue(readme.contains("当前版本：1.5.0.16"))
+            assertTrue(readme.contains("当前版本：1.5.1.01"))
             assertTrue(readme.contains("聚光灯"))
             assertTrue("README 须说明私人字段没有内置默认", readme.contains("没有内置默认"))
             assertTrue(readme.contains("UPGRADE.md"))
@@ -273,10 +277,10 @@ class ToolchainPinGuardTest {
         }
 
     @Test
-        fun currentPackage_pins15016() {
+        fun currentPackage_pins15101() {
             val app = locate("app/build.gradle.kts").readCode()
-            assertTrue(app.contains("versionCode = 15016"))
-            assertTrue(app.contains("""versionName = "1.5.0.16""""))
+            assertTrue(app.contains("versionCode = 15101"))
+            assertTrue(app.contains("""versionName = "1.5.1.01""""))
             assertFalse(app.contains("versionCode = 14914"))
             assertTrue(app.contains("JavaVersion.VERSION_25"))
             assertTrue(app.contains("ndkVersion = ndkVer") || app.contains("30.0.16248370"))

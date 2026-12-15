@@ -11,6 +11,9 @@ import com.xmankevin.lightspot.ui.unified.menu.MenuCorner
 import com.xmankevin.lightspot.ui.unified.menu.MenuWindowMargins
 import com.xmankevin.lightspot.ui.unified.menu.menuHorizontalWrapAlignment
 import com.xmankevin.lightspot.ui.unified.menu.menuTopLeftFor
+import com.xmankevin.lightspot.ui.unified.menu.menuJointCollapseTranslation
+import com.xmankevin.lightspot.ui.unified.menu.menuMotionLayerOrigin
+import com.xmankevin.lightspot.ui.unified.menu.menuRoomInGrowDirection
 import com.xmankevin.lightspot.ui.unified.menu.menuTransformOriginFor
 import com.xmankevin.lightspot.ui.unified.menu.resolveMenuCornerAlignment
 import java.io.File
@@ -44,6 +47,39 @@ class MenuCornerAlignmentTest {
 
     /** 以按钮为中心构造锚点矩形（按钮 120×40）。 */
     private fun anchorAt(cx: Int, cy: Int) = IntRect(cx - 60, cy - 20, cx + 60, cy + 20)
+
+    // ------------------------------------------------------------------ 生长侧限高
+
+    @Test
+    fun tallMenuInShortLandscapeWindow_isCappedToRoomBelowAnchor_soItStaysUnderTheButton() {
+        val landscape = IntSize(3168, 1440)
+        val anchor = IntRect(2996, 172, 3119, 295)
+        val room = menuRoomInGrowDirection(anchor, landscape, margins, gap)
+        assertEquals(1440 - 32 - 295 - 12, room)
+        val tallMenu = IntSize(300, 1300)
+        val capped = IntSize(tallMenu.width, minOf(tallMenu.height, room))
+        val topLeft = menuTopLeftFor(
+            resolveMenuCornerAlignment(anchor, capped, landscape, margins, gap, LayoutDirection.Ltr),
+            anchor,
+            capped,
+            gap,
+            LayoutDirection.Ltr,
+        )
+        assertEquals(anchor.bottom + gap, topLeft.y)
+    }
+
+    @Test
+    fun anchorNearBottom_roomIsMeasuredAboveTheAnchor() {
+        val anchor = anchorAt(300, 1900)
+        assertEquals(anchor.top - gap - margins.top, menuRoomInGrowDirection(anchor, window, margins, gap))
+    }
+
+    @Test
+    fun overlayHost_capsSurfaceHeightToGrowRoom() {
+        val src = SourceGuard.readExact("ui/unified/UnifiedMenu.kt")
+        assertTrue(src.hasCode(".heightIn(max = growRoomDp)"))
+        assertTrue(src.hasCode("menuRoomInGrowDirection("))
+    }
 
     // ------------------------------------------------------------------ 四象限
 
@@ -135,6 +171,13 @@ class MenuCornerAlignmentTest {
     // ------------------------------------------------------- TransformOrigin
 
     @Test
+    fun jointCollapseTranslation_followsPrimaryOnlyWhilePrimaryIsClosing() {
+        assertEquals(-30f, menuJointCollapseTranslation(200f, 100f, 0.7f, enabled = true), 0.001f)
+        assertEquals(0f, menuJointCollapseTranslation(200f, 100f, 0.7f, enabled = false), 0.001f)
+        assertEquals(0f, menuJointCollapseTranslation(200f, 100f, 1f, enabled = true), 0.001f)
+    }
+
+    @Test
     fun transformOriginComesFromTheSharedCornerSoTheBridgeCanReuseIt() {
         assertEquals(TransformOrigin(0f, 0f), menuTransformOriginFor(MenuCorner.TopStart))
         assertEquals(TransformOrigin(1f, 0f), menuTransformOriginFor(MenuCorner.TopEnd))
@@ -199,6 +242,19 @@ class MenuCornerAlignmentTest {
     }
 
     @Test
+    fun motionBuffer_keepsScalePivotOnTheVisualCorner() {
+        val room = 40f
+        val layerW = 240f
+        val layerH = 280f
+        val topStart = menuMotionLayerOrigin(TransformOrigin(0f, 0f), layerW, layerH, room)
+        assertEquals(room / layerW, topStart.pivotFractionX, 0.001f)
+        assertEquals(room / layerH, topStart.pivotFractionY, 0.001f)
+        val bottomEnd = menuMotionLayerOrigin(TransformOrigin(1f, 1f), layerW, layerH, room)
+        assertEquals((room + 160f) / layerW, bottomEnd.pivotFractionX, 0.001f)
+        assertEquals((room + 200f) / layerH, bottomEnd.pivotFractionY, 0.001f)
+    }
+
+    @Test
     fun noCallSitePassesAnAlignmentValue() {
         val offenders = sourceRoot().walkTopDown()
             .filter { it.isFile && it.extension == "kt" }
@@ -208,11 +264,9 @@ class MenuCornerAlignmentTest {
         assertTrue("以下文件仍在传 popupAlignment：$offenders", offenders.isEmpty())
     }
 
-    private fun sourceRoot(): File = listOf(
-        SourceGuard.repoFile("app/src/main/java/com/xmankevin/lightspot"),
-        SourceGuard.repoFile("app/src/main/java/com/xmankevin/lightspot"),
-        File("../app/src/main/java/com/xmankevin/lightspot"),
-    ).firstOrNull { it.isDirectory } ?: error("找不到源码根目录")
+    private fun sourceRoot(): File =
+        SourceGuard.repoFile("app/src/main/java/com/xmankevin/lightspot").takeIf { it.isDirectory }
+            ?: error("找不到源码根目录")
 
     private fun locate(name: String): File =
         SourceGuard.locate(

@@ -4,8 +4,10 @@ import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
 import android.graphics.RenderEffect
 import android.graphics.Shader
+import android.os.SystemClock
 import android.util.Log
 import android.view.View
+import android.view.ViewTreeObserver
 import android.view.Window
 import android.view.WindowManager
 import com.xmankevin.lightspot.ui.unified.dialogBehindPageScale
@@ -26,6 +28,8 @@ import androidx.compose.material3.SheetState
 import androidx.compose.material3.SheetValue
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -104,6 +108,61 @@ internal fun unifiedPanelOffsetToFraction(
 }
 
 /**
+ * 窗口第一帧经常还停在顶端（offset≈0），而收起锚点在屏幕底部。
+ * 这一帧若按位移算比例会得到 1，暗色和模糊会先闪满再收回。
+ * 必须先看到面板到达收起位（或从收起位往上走），之后才跟真实比例。
+ * 跟手开始后不再藏：拉起后半段 offset 靠近展开位时比例应到 1，不能因为 currentValue 仍是 Hidden 就一直写 0。
+ */
+internal class UnifiedPanelOpenFractionGate {
+    private var tracking = false
+    private var previousOffset = Float.NaN
+
+    fun contentAlpha(
+        offsetPx: Float,
+        expandedAnchorPx: Float,
+        hiddenAnchorPx: Float,
+        containerHeightPx: Float,
+    ): Float {
+        ensureTracking(offsetPx, expandedAnchorPx, hiddenAnchorPx, containerHeightPx)
+        return if (tracking) 1f else 0f
+    }
+
+    fun displayed(
+        offsetPx: Float,
+        expandedAnchorPx: Float,
+        hiddenAnchorPx: Float,
+        containerHeightPx: Float,
+        rawFraction: Float,
+    ): Float {
+        ensureTracking(offsetPx, expandedAnchorPx, hiddenAnchorPx, containerHeightPx)
+        return if (tracking) rawFraction else 0f
+    }
+
+    private fun ensureTracking(
+        offsetPx: Float,
+        expandedAnchorPx: Float,
+        hiddenAnchorPx: Float,
+        containerHeightPx: Float,
+    ) {
+        if (!tracking) {
+            val anchorsReady = expandedAnchorPx.isFinite() &&
+                hiddenAnchorPx.isFinite() &&
+                offsetPx.isFinite()
+            val span = hiddenAnchorPx - expandedAnchorPx
+            val nearClosed = anchorsReady &&
+                span > containerHeightPx * 0.2f &&
+                offsetPx >= hiddenAnchorPx - span * 0.35f
+            val rising = anchorsReady &&
+                previousOffset.isFinite() &&
+                offsetPx < previousOffset - 0.5f &&
+                offsetPx > expandedAnchorPx + 1f
+            if (nearClosed || rising) tracking = true
+        }
+        if (offsetPx.isFinite()) previousOffset = offsetPx
+    }
+}
+
+/**
  * 拉起/收起动画期 sheet offset 范围追踪。
  * **禁止**写入 Compose State：每帧改 State 会重组整棵 ModalBottomSheet（含 glass），导致掉帧。
  */
@@ -132,6 +191,10 @@ internal class UnifiedPanelOffsetRangeTracker {
     fun maxOrNull(): Float? = maxPx.takeUnless { it.isNaN() }
 }
 
+/** 第一帧 smallestScreenWidthDp=0 仍会交出满屏缓冲。这帧不能算窗口已就绪。 */
+internal fun unifiedPanelDecorReadyToShow(width: Int, height: Int, smallestScreenWidthDp: Int): Boolean =
+    width > 0 && height > 0 && smallestScreenWidthDp > 0
+
 /** 收起尾段必须继续写到 0。0.02 门槛会把最后一截暗色停住，卸窗口时再跳成 0。 */
 internal fun shouldCommitWindowDim(lastApplied: Float, next: Float): Boolean {
     if (lastApplied.isNaN()) return true
@@ -146,12 +209,29 @@ internal fun shouldCommitWindowDim(lastApplied: Float, next: Float): Boolean {
 
 /** window dim 写入器：在 offset 回调线程直接更新，避免经 composition 参数驱动 glass 重组。 */
 internal class UnifiedPanelWindowDimApplier {
+    /** 面板窗口已经排出非 0 尺寸。拉起必须等它，避免 0×0 首帧先露出把手。 */
+    var decorLaidOut by mutableStateOf(false)
+        private set
+
     var window: Window? = null
         set(value) {
             field = value
+            decorLaidOut = false
             // 空内容面板布局极轻：offset 动画常在 window 绑定前结束；绑定后须立刻回放末次 alpha，
             // 否则遮罩会在面板完全展开后过一会儿才突然出现。
-            if (value != null && !pendingAlpha.isNaN()) {
+            if (value != null) {
+                value.decorView.alpha = 0f
+                value.decorView.visibility = View.INVISIBLE
+                value.setBackgroundDrawable(
+                    android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT),
+                )
+                value.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+                if (value.attributes.alpha > 0f) {
+                    value.attributes = value.attributes.apply { alpha = 0f }
+                }
+                watchDecorLayout(value)
+            }
+            if (value != null && decorLaidOut && !pendingAlpha.isNaN()) {
                 applyToWindow(value, pendingAlpha, force = true)
             }
             if (value != null) {
@@ -165,6 +245,90 @@ internal class UnifiedPanelWindowDimApplier {
     /** 弹窗把面板沉到已有模糊/暗色下的进度（window 未就绪时也缓存）。 */
     private var pendingSinkProgress: Float = 0f
     private var lastSinkProgress: Float = Float.NaN
+    private var lastDimCommitUptimeMs: Long = 0L
+    private var suppressFirstDraw: ViewTreeObserver.OnPreDrawListener? = null
+
+    private fun watchDecorLayout(w: Window) {
+        val decor = w.decorView
+        decor.visibility = View.INVISIBLE
+        installDrawGate(decor)
+        if (revealWhenConfigured(w)) return
+        val observer = decor.viewTreeObserver
+        val listener = object : ViewTreeObserver.OnGlobalLayoutListener {
+            override fun onGlobalLayout() {
+                if (!revealWhenConfigured(w)) {
+                    decor.alpha = 0f
+                    decor.visibility = View.INVISIBLE
+                    return
+                }
+                if (observer.isAlive) observer.removeOnGlobalLayoutListener(this)
+            }
+        }
+        observer.addOnGlobalLayoutListener(listener)
+    }
+
+    /** alpha=0 仍会把满屏首帧交出去。配置未就绪时直接取消这次绘制。 */
+    private fun installDrawGate(decor: View) {
+        clearDrawGate(decor)
+        val listener = object : ViewTreeObserver.OnPreDrawListener {
+            override fun onPreDraw(): Boolean {
+                val ready = decorLaidOut || unifiedPanelDecorReadyToShow(
+                    decor.width,
+                    decor.height,
+                    decor.resources.configuration.smallestScreenWidthDp,
+                )
+                if (!ready) return false
+                clearDrawGate(decor)
+                return true
+            }
+        }
+        suppressFirstDraw = listener
+        decor.viewTreeObserver.addOnPreDrawListener(listener)
+    }
+
+    private fun clearDrawGate(decor: View) {
+        val listener = suppressFirstDraw ?: return
+        suppressFirstDraw = null
+        val observer = decor.viewTreeObserver
+        if (observer.isAlive) observer.removeOnPreDrawListener(listener)
+    }
+
+    /** 配置还是 0 的满屏首帧保持不显示。超时仍未就绪时由拉起路径强制露出，避免面板一直看不见。 */
+    fun revealIfStillHidden() {
+        val w = window ?: return
+        if (decorLaidOut) return
+        val decor = w.decorView
+        if (decor.width <= 0 || decor.height <= 0) return
+        showDecor(w)
+        w.decorView.invalidate()
+    }
+
+    private fun revealWhenConfigured(w: Window): Boolean {
+        if (decorLaidOut) return true
+        val decor = w.decorView
+        val ready = unifiedPanelDecorReadyToShow(
+            decor.width,
+            decor.height,
+            decor.resources.configuration.smallestScreenWidthDp,
+        )
+        if (!ready) return false
+        showDecor(w)
+        return true
+    }
+
+    private fun showDecor(w: Window) {
+        if (decorLaidOut) return
+        decorLaidOut = true
+        val decor = w.decorView
+        clearDrawGate(decor)
+        decor.visibility = View.VISIBLE
+        decor.alpha = 1f
+        if (w.attributes.alpha < 1f) {
+            w.attributes = w.attributes.apply { alpha = 1f }
+        }
+        val pending = pendingAlpha
+        if (!pending.isNaN()) applyToWindow(w, pending, force = true)
+    }
 
     fun apply(alpha: Float) {
         val a = alpha.coerceIn(0f, 1f)
@@ -174,9 +338,15 @@ internal class UnifiedPanelWindowDimApplier {
     }
 
     private fun applyToWindow(w: Window, a: Float, force: Boolean) {
+        // 0×0 时写 dim 会把页面窗口按错误配置重排，出现闪一下。
+        if (w.decorView.width <= 0 || w.decorView.height <= 0) return
+        val edge = a <= 0.001f || a >= 0.999f
+        val now = SystemClock.uptimeMillis()
+        // 每一档遮罩都 setAttributes，ColorOS 会整窗 relayout。拉起中途密写就是把手顿一下。
+        if (!force && !edge && now - lastDimCommitUptimeMs < 64L) return
         if (!force && !shouldCommitWindowDim(lastAppliedAlpha, a)) return
         lastAppliedAlpha = a
-        w.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
+        lastDimCommitUptimeMs = now
         w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
         w.attributes = w.attributes.apply { dimAmount = a }
     }
@@ -211,6 +381,7 @@ internal class UnifiedPanelWindowDimApplier {
     /** 面板窗口离树：清掉沉层效果和窗口引用，下次拉起绑新窗口时不带上一轮的进度。 */
     fun reset() {
         window?.decorView?.let { decor ->
+            clearDrawGate(decor)
             decor.setRenderEffect(null)
             decor.applyPanelDialogScale(0f)
             decor.scaleX = 1f

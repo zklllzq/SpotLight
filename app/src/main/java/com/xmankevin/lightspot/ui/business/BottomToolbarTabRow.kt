@@ -35,6 +35,8 @@ import com.xmankevin.lightspot.ui.unified.BottomToolbarMaxTabWidth
 import com.xmankevin.lightspot.ui.unified.BottomToolbarMinTabWidth
 import com.xmankevin.lightspot.ui.unified.UnifiedBottomCapsuleBarHitZoneSlot
 import com.xmankevin.lightspot.ui.unified.adaptiveTabSelectedColor
+import com.xmankevin.lightspot.ui.unified.LocalBottomCapsulePlateStore
+import com.xmankevin.lightspot.ui.unified.bottomTabSelectionAmount
 import com.xmankevin.lightspot.ui.unified.rememberAdaptiveTabItemColors
 import com.xmankevin.lightspot.cli.CliProductSurface
 import com.xmankevin.lightspot.cli.cliHit
@@ -81,15 +83,18 @@ val DefaultBottomToolbarItems = listOf(
     ),
 )
 
-/** [UnifiedBottomCapsuleBar] 内 TAB 切换业务内容（等分槽位 + 选中态）。 */
+/** [UnifiedBottomCapsuleBar] 内 TAB 切换业务内容（等分槽位）；选中态跟底板滑块位置走。 */
 @Composable
 fun RowScope.BottomToolbarTabRow(
     items: List<BottomToolbarItem>,
-    selectedIndex: Int,
     onItemSelected: (Int) -> Unit,
 ) {
     items.forEachIndexed { index, item ->
-        val isSelected = selectedIndex == index
+        val selectionAmount = bottomTabSelectionAmount(
+            LocalBottomCapsulePlateStore.current.dragIndex,
+            index,
+        )
+        val isSelected = selectionAmount >= 0.5f
         val hitZoneKey = "bottom_tab_$index"
         val isPreviewed = unifiedInteractiveChromeHitZonePreviewed(hitZoneKey)
         val cliId = item.route?.let { CliProductSurface.tabRoutes[it] }
@@ -113,7 +118,8 @@ fun RowScope.BottomToolbarTabRow(
             ) {
                 val tabColors = rememberAdaptiveTabItemColors(
                     isSelected = isSelected,
-                    isPreviewed = isPreviewed,
+                    isPreviewed = isPreviewed && selectionAmount <= 0.001f,
+                    selectionAmount = selectionAmount,
                 )
                 Box(
                     modifier = Modifier.size(24.dp),

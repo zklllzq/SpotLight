@@ -28,6 +28,7 @@ internal object CliSampleArgs {
             id.endsWith(".hdr") ||
             id.endsWith(".candybar") ||
             id.endsWith(".resume_rehearsal") ||
+            id.endsWith(".article_image_failure") ||
             id.endsWith(".progress_memory") ||
             id.endsWith(".auto_continue") ||
             id.endsWith(".aac") ||
@@ -64,7 +65,7 @@ internal object CliSampleArgs {
         id == "home.evidence.browse" ->
             mapOf("url" to "https://x")
         id == "home.summary.tags.pick" || id == "home.search.tags.pick" -> mapOf("tag" to "x")
-        id == "article.gallery.open" -> mapOf("url" to "https://x")
+        id == "article.gallery.open" || id == "article.video.play" -> mapOf("url" to "https://x")
         id == "settings.question.delete" -> mapOf("id" to "x")
         id == "settings.profile.debounce" -> mapOf("tier" to "STANDARD")
         id == "settings.profile.daily_cap" -> mapOf("tier" to "STANDARD")

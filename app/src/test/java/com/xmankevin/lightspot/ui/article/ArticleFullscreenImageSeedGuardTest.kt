@@ -90,6 +90,30 @@ class ArticleFullscreenImageSeedGuardTest {
     }
 
     @Test
+    fun replaced_page_bitmap_recycles_after_view_swap() {
+        val decode = read("ui/screens/ArticleFullscreenDecode.kt")
+        val commit = com.xmankevin.lightspot.test.guard.KotlinAst.functionTail(decode, "commitFullscreenPageImage")
+        assertTrue(commit.hasCode("recycleAfterViewSwap(decodedByPage, it)"))
+        assertFalse(
+            "换下的图禁止当场回收：ImageView 下一次 update 前还在画它，整页空一帧",
+            commit.hasCode("recycleIfBitmap()"),
+        )
+        val swap = com.xmankevin.lightspot.test.guard.KotlinAst.functionTail(decode, "recycleAfterViewSwap")
+        assertTrue(swap.hasCode("withFrameNanos"))
+        val gallery = read("ui/screens/FullscreenGalleryForeground.kt")
+        assertFalse("画廊页内换图禁止当场回收", gallery.hasCode("recycleIfBitmap()"))
+        assertFalse(
+            "旧图不得在新图加载前就撤下，否则加载期间整页空白",
+            gallery.hasCode("?.also { decodedByPage.remove(page) }"),
+        )
+        assertTrue(
+            "只撤已回收的旧图，其余留在页上等 commit 换下",
+            gallery.hasCode("(existing as? FullscreenPageImage.StaticBitmap)?.bitmap?.isRecycled == true"),
+        )
+        assertTrue(gallery.hasCode("commitFullscreenPageImage(decodedByPage, page, loaded)"))
+    }
+
+    @Test
     fun article_screen_passes_seedContext_on_open() {
         val screen = read("ui/screens/ArticleScreen.kt")
         assertTrue(screen.hasCode("seedContext = context"))

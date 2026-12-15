@@ -1,5 +1,6 @@
 package com.xmankevin.lightspot.ui.article
 
+import com.xmankevin.lightspot.test.guard.KotlinAst
 import com.xmankevin.lightspot.test.guard.hasCode
 import com.xmankevin.lightspot.test.guard.readCode
 import com.xmankevin.lightspot.test.guard.SourceGuard
@@ -135,6 +136,18 @@ class ArticleFullscreenGalleryHeroAnchorPolicyTest {
         assertFalse(coord.hasCode("import com.xmankevin.lightspot.ui.screens"))
         assertTrue(coord.hasCode("ArticleFullscreenGalleryControllerPort"))
         assertTrue(registry.hasCode("RectPx"))
+    }
+
+    /** 退场与进场同一时长曲线，且等动画跑完才拆全屏层；按墙钟 delay 会截掉落定尾段，回到正文图时对不上进场。 */
+    @Test
+    fun galleryExit_waitsForHeroAnimation_sameSpecAsEnter() {
+        val host = KotlinAst.functionTail(SourceGuard.readExact("ui/screens/ArticleFullscreenGallery.kt"), "ArticleFullscreenGalleryHost")
+        assertTrue(host.hasCode("heroAnimation.animateTo(1f, articleFullscreenGalleryHeroSpec(ArticleFullscreenGalleryEnterMs))"))
+        assertTrue(host.hasCode("heroAnimation.animateTo(0f, articleFullscreenGalleryHeroSpec(ArticleFullscreenGalleryExitMs))"))
+        assertFalse(host.hasCode("delay(ArticleFullscreenGalleryExitMs.toLong())"))
+        assertFalse(host.hasCode("animateFloatAsState"))
+        val hero = SourceGuard.readExact("ui/screens/ArticleFullscreenGalleryHero.kt")
+        assertTrue(hero.hasCode("tween(durationMillis = durationMs, easing = FastOutSlowInEasing)"))
     }
 
     /** 会话只有 data 一份真相：ui 控制器直接持 [ArticleFullscreenGallerySessionData]，不得再有 ui 侧同名镜像 / Presenter 双轨。 */

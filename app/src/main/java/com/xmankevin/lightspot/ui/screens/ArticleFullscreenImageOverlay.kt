@@ -16,6 +16,7 @@ import com.xmankevin.lightspot.data.media.LivePhotoOriginalBytes
 import com.xmankevin.lightspot.data.media.LivePhotoPairedAssetResolver
 import com.xmankevin.lightspot.ui.article.LivePhotoStillHost
 import com.xmankevin.lightspot.ui.unified.IconScaffolding
+import com.xmankevin.lightspot.ui.unified.hdr.reportHdrSampleBackdropOrigin
 import com.xmankevin.lightspot.data.model.ArticleBlock
 import com.xmankevin.lightspot.util.network.UrlOriginUtil
 import com.xmankevin.lightspot.util.article.setCoilAnimatablePlaying
@@ -339,6 +340,7 @@ internal fun FullscreenImageOverlay(
         Box(
             modifier = Modifier
                 .fillMaxSize()
+                .reportHdrSampleBackdropOrigin(galleryChromeBackdrop)
                 .layerBackdrop(galleryChromeBackdrop),
         ) {
             CompositionLocalProvider(

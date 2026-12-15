@@ -349,7 +349,7 @@ class FavoriteSummaryRunner(
             // 同后端再重试大概率还是一样的输出；直接升级到 parseFailed 路径，让后续 unload+reload + CPU
             // 兜底接管，避免用户看到「静默存空」的第 3 次收藏任务。
             val treatedMsg = treated.exceptionOrNull()?.message.orEmpty()
-            if (treatedMsg.contains("标签为空")) {
+            if (treatedMsg.contains("标签为空") || treatedMsg.contains("指令回声")) {
                 parseFailed = true
                 lastRawWhenParseFailed = raw
                 break
@@ -447,7 +447,11 @@ class FavoriteSummaryRunner(
                 llm.configureThinkingForTaskType(TaskType.FAVORITE_TAGS)
                 llm.prepareNpuSessionBeforeStructuredGenerate()
                 llm.reportPhase("生成中（重新生成）")
-                retryRawResult = llm.generateWithTimeout(systemPrompt, userPrompt, maxNewTokens = FAVORITE_ONE_LINE_MAX_NEW_TOKENS, structuredJsonDecode = true)
+                val reloadUserPrompt = favoriteRetryPromptAfterEcho(
+                    userPrompt,
+                    cheapRetryRaw ?: lastRawWhenParseFailed,
+                )
+                retryRawResult = llm.generateWithTimeout(systemPrompt, reloadUserPrompt, maxNewTokens = FAVORITE_ONE_LINE_MAX_NEW_TOKENS, structuredJsonDecode = true)
                 if (retryRawResult.isSuccess) {
                     val reloadRaw = retryRawResult.getOrThrow()
                     val reloadParse = parseFavoriteOneLineResult(reloadRaw, hiddenTags)
@@ -468,19 +472,10 @@ class FavoriteSummaryRunner(
         } finally { }
         } // !skipExpensiveReload
 
-        // 重试 3：AUTO/强制 CPU 允许 CPU 兜底；强制 Hexagon/OpenCL 仅当输出是 instruction-echo/空壳
-        // （占位符回声，同档必失败）才允许最后一次 CPU，避免「看似遵守强制档、实际永远失败」。
-        val unusableForcedOutput = isFavoriteInstructionEchoRaw(lastRawWhenParseFailed) ||
-            (cheapRetryRaw != null && isFavoriteInstructionEchoRaw(cheapRetryRaw)) ||
-            FavoriteEmptyShellRecoveryPolicy.isEmptyShell(lastRawWhenParseFailed)
-        val allowCpuParseRetry = ForcedBackendStrictLoadPolicy.allowsCpuParseRetry(fl) || unusableForcedOutput
+        // 重试 3：只有自动档或用户已强制 CPU 才改走 CPU。强制 Hexagon 时加载器会拒绝 CPU，
+        // 先卸载再拒绝会把还能重装的模型卸掉，任务直接失败。
+        val allowCpuParseRetry = ForcedBackendStrictLoadPolicy.allowsCpuParseRetry(fl)
         if (allowCpuParseRetry) {
-            if (unusableForcedOutput && !ForcedBackendStrictLoadPolicy.allowsCpuParseRetry(fl)) {
-                Log.i(
-                    TAG,
-                    "generateFavoriteOneLineSummaryAndTags: allow CPU once for instruction-echo/empty-shell under forced tier=$fl",
-                )
-            }
             if (rt.engineAccess.engine.isLoaded()) {
                 llm.safeUnloadForRetry(forceUnload = true)
             }
@@ -509,7 +504,7 @@ class FavoriteSummaryRunner(
         } else {
             Log.i(
                 TAG,
-                "generateFavoriteOneLineSummaryAndTags: skip CPU parse retry because forced tier=$fl is not AUTO/CPU and output is not instruction-echo/empty-shell",
+                "generateFavoriteOneLineSummaryAndTags: skip CPU parse retry because forced tier=$fl is not AUTO/CPU",
             )
         }
         return if (prefilled != null) {
@@ -661,6 +656,10 @@ class FavoriteSummaryRunner(
         if (merged.second.isEmpty()) {
             Log.w(TAG, "treatFavoriteOneLineParseSuccess: tags empty (prefilled=null) -> treat as parse failure for retry chain")
             return Result.failure(RuntimeException("端侧解析失败：标签为空"))
+        }
+        if (isFavoriteInstructionEchoRaw(merged.first + "\n" + merged.second.joinToString(","))) {
+            Log.w(TAG, "treatFavoriteOneLineParseSuccess: instruction echo -> treat as parse failure for retry chain")
+            return Result.failure(RuntimeException("端侧解析失败：指令回声"))
         }
         return treatEmptyFavoriteResultAsFailure(Result.success(merged))
     }

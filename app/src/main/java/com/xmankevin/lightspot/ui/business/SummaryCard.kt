@@ -64,6 +64,7 @@ import com.xmankevin.lightspot.ui.unified.chrome.GradientCardGlassFieldBackgroun
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.ui.graphics.SolidColor
 import com.xmankevin.lightspot.ui.unified.UnifiedTextFieldInput
+import com.xmankevin.lightspot.ui.unified.rememberTextFieldStateFromValue
 import com.xmankevin.lightspot.ui.unified.UnifiedMenu
 import com.xmankevin.lightspot.util.time.formatDailyDatePickerLabel
 import com.xmankevin.lightspot.util.display.DisplayTextKind
@@ -545,8 +546,7 @@ private fun SummaryKeywordField(
                 fieldState = TextFieldValue(keywordValue, TextRange(keywordValue.length))
             }
             UnifiedTextFieldInput(
-                value = fieldState,
-                onValueChange = {
+                state = rememberTextFieldStateFromValue(fieldState) {
                     fieldState = it
                     onKeywordChange(it.text)
                 },

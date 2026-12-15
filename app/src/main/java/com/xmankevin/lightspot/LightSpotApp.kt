@@ -151,6 +151,12 @@ class LightSpotApp : Application(), SingletonImageLoader.Factory {
             .memoryCache { MemoryCache.Builder().maxSizeBytes(imageMemoryCacheBytes(context)).build() }
             .components {
                 add(CoilWafNetworkInterceptor)
+                add(
+                    com.xmankevin.lightspot.data.image.RepositoryImageFetchEngine.Factory {
+                        com.xmankevin.lightspot.data.article.autocache.ArticleContentAutoCacheGraph.runtime
+                            ?.imageCacheRepository
+                    },
+                )
                 // 为视频 URL（mp4/webm/mov…）启用首帧解码，用作内嵌视频封面兜底，
                 // 场景：源 HTML 的 <video> 无 poster 属性（如 Ars Technica 等）。
                 add(VideoFrameDecoder.Factory())

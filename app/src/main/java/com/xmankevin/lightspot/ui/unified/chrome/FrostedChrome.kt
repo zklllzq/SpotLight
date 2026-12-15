@@ -42,6 +42,7 @@ import com.xmankevin.lightspot.ui.unified.glass.LocalOverlayGlassStyle
 import com.xmankevin.lightspot.ui.unified.glass.LocalPageContentBackdrop
 import com.xmankevin.lightspot.ui.unified.glass.LocalTopBarBackdrop
 import com.xmankevin.lightspot.ui.unified.glass.LocalTopBarButtonFrostedScrim
+import com.xmankevin.lightspot.ui.unified.glass.OverlayAncestorTransformStore
 import com.xmankevin.lightspot.ui.unified.glass.checkFadeMustNotUseHazeBackend
 import com.xmankevin.lightspot.ui.unified.glass.resolveShellLiquidGlassBackdrop
 import com.xmankevin.lightspot.ui.unified.glass.scaleSolutionCScrimAlpha
@@ -381,6 +382,8 @@ internal fun FrostedBarBackgroundLayer(
      * 采页玻璃跟手形变（Kyant layerBlock + inverse）。回顶等禁止改用外层 OuterTransform 包本层。
      */
     layerBlock: (androidx.compose.ui.graphics.GraphicsLayerScope.() -> Unit)? = null,
+    /** 本层被外层缩放包住（底栏按压整条缩放）时传入：页采样乘回外层缩放的逆，页内 HDR Surface 不被拖。 */
+    ancestorTransformHost: OverlayAncestorTransformStore? = null,
 ) {
     LiquidGlassBackgroundLayer(
         barColor = barColor,
@@ -398,6 +401,7 @@ internal fun FrostedBarBackgroundLayer(
         progressiveVisibleTopInset = progressiveVisibleTopInset,
         progressiveBottomFade = progressiveBottomFade,
         layerBlock = layerBlock,
+        ancestorTransformHost = ancestorTransformHost,
     )
 }
 

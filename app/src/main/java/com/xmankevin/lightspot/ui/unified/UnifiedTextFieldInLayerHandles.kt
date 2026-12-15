@@ -39,7 +39,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
@@ -251,8 +250,9 @@ internal fun unifiedTextFieldInLayerHandleTopLeft(
  */
 @Composable
 internal fun UnifiedTextFieldInLayerHandles(
-    value: TextFieldValue,
-    onValueChange: (TextFieldValue) -> Unit,
+    text: CharSequence,
+    selection: TextRange,
+    onSelectionChange: (TextRange) -> Unit,
     layoutResult: TextLayoutResult?,
     visible: Boolean,
     color: Color,
@@ -267,12 +267,11 @@ internal fun UnifiedTextFieldInLayerHandles(
         androidx.compose.material3.MaterialTheme.colorScheme.surface.copy(alpha = 1f)
     }
     val haptic = LocalHapticFeedback.current
-    val valueLatest = rememberUpdatedState(value)
-    val onValueChangeLatest = rememberUpdatedState(onValueChange)
+    val selectionLatest = rememberUpdatedState(selection)
+    val onSelectionChangeLatest = rememberUpdatedState(onSelectionChange)
     val layout = layoutResult
-    if (!visible || layout == null || value.text.isEmpty()) return
+    if (!visible || layout == null || text.isEmpty()) return
     val maxOffset = layout.layoutInput.text.length
-    val selection = value.selection
     var containerHeightPx by remember { mutableFloatStateOf(0f) }
     // 聚焦后等两帧再画圆环：第一帧选区还停在行首，圆环会从输入栏最左侧闪到真正的光标上。
     var revealHandle by remember { mutableStateOf(false) }
@@ -306,12 +305,12 @@ internal fun UnifiedTextFieldInLayerHandles(
                 handleInteraction = handleInteraction,
                 onDragTo = { local ->
                     val next = layout.getOffsetForPosition(local).coerceIn(0, maxOffset)
-                    val current = valueLatest.value
+                    val current = selectionLatest.value
                     // 与系统文本选择器同源：跨过字符边界才给线性马达弱振动
-                    if (next != current.selection.start) {
+                    if (next != current.start) {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     }
-                    onValueChangeLatest.value(current.copy(selection = TextRange(next)))
+                    onSelectionChangeLatest.value(TextRange(next))
                 },
             )
         } else {
@@ -323,13 +322,11 @@ internal fun UnifiedTextFieldInLayerHandles(
                 handleInteraction = handleInteraction,
                 onDragTo = { local ->
                     val next = layout.getOffsetForPosition(local).coerceIn(0, maxOffset)
-                    val current = valueLatest.value
-                    if (next != current.selection.start) {
+                    val current = selectionLatest.value
+                    if (next != current.start) {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     }
-                    onValueChangeLatest.value(
-                        current.copy(selection = TextRange(next, current.selection.end)),
-                    )
+                    onSelectionChangeLatest.value(TextRange(next, current.end))
                 },
             )
             UnifiedTextFieldInLayerHandle(
@@ -340,13 +337,11 @@ internal fun UnifiedTextFieldInLayerHandles(
                 handleInteraction = handleInteraction,
                 onDragTo = { local ->
                     val next = layout.getOffsetForPosition(local).coerceIn(0, maxOffset)
-                    val current = valueLatest.value
-                    if (next != current.selection.end) {
+                    val current = selectionLatest.value
+                    if (next != current.end) {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     }
-                    onValueChangeLatest.value(
-                        current.copy(selection = TextRange(current.selection.start, next)),
-                    )
+                    onSelectionChangeLatest.value(TextRange(current.start, next))
                 },
             )
         }

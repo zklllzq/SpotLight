@@ -80,6 +80,23 @@ internal fun reconcilePortraitAfterLandscape(
     }
 }
 
+/** 设置 L2 子页在右栏落在哪一页：AI 搜索结果叠在推理列表那一页上。 */
+internal fun settingsL2PageKey(subPage: String?): String? =
+    if (subPage == "ai_search_result") "inference_tasks" else subPage
+
+/**
+ * 横屏父栏换到另一个子页时子栏不当场清：子栏画在归属子页里随整页离场，离场播完后由那一页清栈。
+ * 同一页内（推理列表 ↔ AI 搜索结果）照旧当场清。
+ */
+internal fun shouldDeferSettingsStackClearToOwnerPage(
+    landscapeSplit: Boolean,
+    previousSubPage: String?,
+    currentSubPage: String?,
+    settingsChildStack: ChildPaneStackState,
+): Boolean = landscapeSplit &&
+    settingsChildStack.overlayRouteOrNull() != null &&
+    settingsL2PageKey(previousSubPage) != settingsL2PageKey(currentSubPage)
+
 /** 设置 L2 子页切换时清空 L3/L4 子栈，并释放不再属于当前子页的资讯详情。 */
 internal fun onSettingsSubPageChanged(
     previousSubPage: String?,

@@ -70,7 +70,7 @@ internal object ArticleImageNoGainmapStore {
         val head = readCoilDiskHead(context, ArticleImageCacheKeys.full(url))
             ?: return@withContext null
         adoptHeader(context, url, head)
-        ArticleAvifHeaderPolicy.pixelSize(head)
+        ArticleRasterHeaderPolicy.pixelSize(head) ?: ArticleAvifHeaderPolicy.pixelSize(head)
     }
 
     /**
@@ -151,10 +151,30 @@ internal object ArticleImageNoGainmapStore {
             disk.fileSystem.source(snapshot.data).buffer().use { source ->
                 val head = okio.Buffer()
                 readInto(source, head, ArticleAvifHeaderPolicy.ISO_SNIFF_BYTES.toLong())
-                if (ArticleAvifHeaderPolicy.isIsoContainerPrefix(head.snapshot().toByteArray())) {
-                    readInto(source, head, ArticleAvifHeaderPolicy.HEAD_BYTES - head.size)
+                val prefix = head.snapshot().toByteArray()
+                val more = when {
+                    ArticleAvifHeaderPolicy.isIsoContainerPrefix(prefix) ->
+                        ArticleAvifHeaderPolicy.HEAD_BYTES - head.size
+                    ArticleRasterHeaderPolicy.isPng(prefix) || ArticleRasterHeaderPolicy.isJpeg(prefix) ->
+                        ArticleRasterHeaderPolicy.HEADER_READ_BYTES - head.size
+                    else -> 0L
                 }
+                if (more > 0L) readInto(source, head, more)
                 head.readByteArray()
+            }
+        }
+    }
+
+    /** 原图文件最后两个字节（判断 JPEG 后面有没有接视频）。 */
+    @WorkerThread
+    private fun readCoilDiskTail(context: Context, diskKey: String): ByteArray? {
+        val disk = SingletonImageLoader.get(context).diskCache ?: return null
+        return disk.openSnapshot(diskKey)?.use { snapshot ->
+            disk.fileSystem.openReadOnly(snapshot.data).use { handle ->
+                val size = handle.size()
+                if (size < 2) return@use null
+                val tail = ByteArray(2)
+                if (handle.read(size - 2, tail, 0, 2) == 2) tail else null
             }
         }
     }
@@ -171,6 +191,12 @@ internal object ArticleImageNoGainmapStore {
     @WorkerThread
     private fun adoptHeader(context: Context, url: String, head: ByteArray): Boolean {
         headerRead.add(url)
+        val tail = if (ArticleRasterHeaderPolicy.isJpeg(head)) readCoilDiskTail(context, ArticleImageCacheKeys.full(url)) else null
+        if (ArticleRasterHeaderPolicy.isPlainStill(head, tail)) {
+            ArticleHdrProbeStore.markNoGainmap(context, url)
+            mark(url)
+            return true
+        }
         if (!ArticleAvifHeaderPolicy.isPlainStill(head)) return false
         ArticleHdrProbeStore.markNoGainmap(context, url)
         mark(url)

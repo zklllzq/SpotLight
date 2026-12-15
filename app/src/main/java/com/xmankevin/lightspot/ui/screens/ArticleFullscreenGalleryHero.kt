@@ -1,6 +1,8 @@
 package com.xmankevin.lightspot.ui.screens
 
+import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.Constraints
@@ -23,6 +25,10 @@ internal const val ArticleFullscreenGalleryEnterMs = 320
 
 /** 退回正文：与进入对称，便于回到原图位置。 */
 internal const val ArticleFullscreenGalleryExitMs = 320
+
+/** 进出共用同一条曲线；退场须等这段动画跑完再拆全屏层。 */
+internal fun articleFullscreenGalleryHeroSpec(durationMs: Int): AnimationSpec<Float> =
+    tween(durationMillis = durationMs, easing = FastOutSlowInEasing)
 
 internal fun lerpHeroFloat(start: Float, end: Float, progress: Float): Float =
     start + (end - start) * progress.coerceIn(0f, 1f)

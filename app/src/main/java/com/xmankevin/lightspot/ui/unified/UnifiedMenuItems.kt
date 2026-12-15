@@ -42,6 +42,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.graphics.graphicsLayer
 import com.xmankevin.lightspot.ui.unified.chrome.unifiedInteractiveChromeHitZonePreviewed
 import com.xmankevin.lightspot.ui.unified.glass.GlassReadableForeground
+import com.xmankevin.lightspot.ui.unified.hdr.LocalHdrGlassSampleSlotRegistry
 import com.xmankevin.lightspot.ui.unified.chrome.unifiedInteractiveChromePanelHitZone
 import com.xmankevin.lightspot.ui.unified.observe.screenControl
 import com.xmankevin.lightspot.ui.unified.observe.unifiedHitIf
@@ -287,6 +288,7 @@ fun UnifiedMenu(
     val splitPaneRowOriginCapture = LocalSplitPaneRowOriginWindowX.current
     val pageChromeBackdrop = resolveMenuPageBackdropCapture()
     val updatedPageChromeBackdrop by rememberUpdatedState(pageChromeBackdrop)
+    val updatedHdrSlotRegistry by rememberUpdatedState(LocalHdrGlassSampleSlotRegistry.current)
     val updatedOnDismiss by rememberUpdatedState(onDismissRequest)
     val updatedContent by rememberUpdatedState(content)
     val updatedExpanded by rememberUpdatedState(expanded)
@@ -340,6 +342,7 @@ fun UnifiedMenu(
             bottomMarginDp = updatedBottomMarginDp,
             modifier = modifier,
             chromeBackdrop = updatedPageChromeBackdrop,
+            hdrSlotRegistry = updatedHdrSlotRegistry,
             menuSplitPaneSide = latchedSplitPaneSide,
             content = { updatedContent() },
         )

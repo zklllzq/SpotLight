@@ -79,6 +79,7 @@ internal fun DebugSettingsScreen(
     val debugPullPreview by viewModel.debugPullPreview.collectAsStateWithLifecycle()
     val debugAutoPreview by viewModel.debugAutoPreview.collectAsStateWithLifecycle()
     val debugResumeRehearsal by viewModel.debugResumeRehearsal.collectAsStateWithLifecycle()
+    val articleImageForceFailure by viewModel.articleImageForceFailure.collectAsStateWithLifecycle()
     val entryScope = LocalEntryScope.current
     val cloudInferenceDebugMode by viewModel.cloudInferenceDebugMode.collectAsStateWithLifecycle()
     val podcastCloudDisplayName by viewModel.podcastCloudDisplayName.collectAsStateWithLifecycle()
@@ -116,6 +117,7 @@ internal fun DebugSettingsScreen(
                 "debug_auto_preview_card",
                 "debug_resume_rehearsal_card",
             )
+            val articleImageCardKeys = listOf("debug_article_image_failure_card")
             val advancedCardKeys = listOf(
                 "debug_opencl_chunk_warmup_card",
                 "debug_save_recent_log_card",
@@ -426,6 +428,52 @@ internal fun DebugSettingsScreen(
                             checked = debugResumeRehearsal,
                             onCheckedChange = viewModel::setDebugResumeRehearsal,
                             cliId = "settings.more.resume_rehearsal",
+                        )
+                    }
+                }
+            }
+            item(key = "article_image_debug_section_spacer") {
+                UnifiedSectionLabelSpacerItem(modifier = Modifier.fillMaxWidth())
+            }
+            item(key = "article_image_debug_section_label") {
+                UnifiedSectionLabelItem(
+                    text = "正文图片调试",
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            item(key = "debug_article_image_failure_card") {
+                UnifiedCard(
+                    onClick = {},
+                    groupPosition = moreSettingsDebugCardPosition(
+                        articleImageCardKeys,
+                        "debug_article_image_failure_card",
+                    ),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            DisplayText(
+                                text = "正文图片按加载失败显示",
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            Spacer(Modifier.size(4.dp))
+                            DisplayText(
+                                text = "打开后，资讯正文里单独成块的图片不读缓存、不联网下载，直接显示「外部打开」按钮；地址能在应用内播放的视频显示「播放」。段落里的小图和表格里的图不受影响，后台缓存照常。",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Spacer(Modifier.size(UnifiedCardTextToTrailingSpacing))
+                        UnifiedSwitch(
+                            checked = articleImageForceFailure,
+                            onCheckedChange = viewModel::setArticleImageForceFailure,
+                            cliId = "settings.more.article_image_failure",
                         )
                     }
                 }

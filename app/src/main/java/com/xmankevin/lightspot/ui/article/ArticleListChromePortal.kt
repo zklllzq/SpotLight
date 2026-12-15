@@ -18,7 +18,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.layout.LayoutCoordinates
-import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.findRootCoordinates
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.node.DrawModifierNode
@@ -81,7 +81,7 @@ internal class ArticleListChromeStore {
         anchors[token] = coords
         if (!coords.isAttached) return false
         // 同一份 LayoutCoordinates 滑动后已经是新位置，不能再跟自己比，否则圆钮钉死在屏幕上。
-        val next = coords.boundsInRoot()
+        val next = coords.unclippedBoundsInRoot()
         val previous = anchorBounds[token]
         if (previous != null && !chromeBoundsMoved(previous, next)) return false
         anchorBounds[token] = Rect(next.left, next.top, next.right, next.bottom)
@@ -92,7 +92,7 @@ internal class ArticleListChromeStore {
     fun noteHost(coords: LayoutCoordinates): Boolean {
         hostCoordinates = coords
         if (!coords.isAttached) return false
-        val next = coords.boundsInRoot()
+        val next = coords.unclippedBoundsInRoot()
         val previous = hostBounds
         if (previous != null && !chromeBoundsMoved(previous, next)) return false
         hostBounds = Rect(next.left, next.top, next.right, next.bottom)
@@ -104,15 +104,9 @@ internal class ArticleListChromeStore {
         val anchor = anchors[token]
         val host = hostCoordinates
         if (anchor == null || host == null || !anchor.isAttached || !host.isAttached) return null
-        val rect = anchor.boundsInRoot()
-        val origin = host.boundsInRoot()
-        if (rect.width < 1f || rect.height < 1f || origin.width < 1f || origin.height < 1f) return null
-        return Rect(
-            rect.left - origin.left,
-            rect.top - origin.top,
-            rect.right - origin.left,
-            rect.bottom - origin.top,
-        )
+        val rect = host.localBoundingBoxOf(anchor, clipBounds = false)
+        if (rect.width < 1f || rect.height < 1f) return null
+        return rect
     }
 
     /** 这一颗圆钮在采样层外的位置。测量和摆放都读它，后登记的封面不会停在 0 尺寸。 */
@@ -257,6 +251,13 @@ private fun articleListChromeFollow(store: ArticleListChromeStore, token: Any): 
             name = "articleListChromeFollow"
         }
     }
+
+/**
+ * 封面贴着屏幕边或滑出去时，[boundsInRoot] 会把它裁到可见区：位置卡在边上、尺寸被压扁，
+ * 圆钮就钉住并变形。圆钮要跟封面整块走，必须用不裁切的外框。
+ */
+private fun LayoutCoordinates.unclippedBoundsInRoot(): Rect =
+    findRootCoordinates().localBoundingBoxOf(this, clipBounds = false)
 
 internal fun chromeDrawDelta(live: IntOffset, applied: IntOffset): IntOffset =
     IntOffset(live.x - applied.x, live.y - applied.y)

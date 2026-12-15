@@ -33,6 +33,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -65,6 +66,9 @@ import com.xmankevin.lightspot.ui.unified.glass.catalogLiquidContainerColor
 import com.xmankevin.lightspot.ui.unified.glass.resolveLiquidGlassBackdrop
 import com.xmankevin.lightspot.ui.unified.glass.catalogLiquidBottomIsland
 import com.xmankevin.lightspot.ui.unified.glass.catalogLiquidBottomTabsHiddenLayer
+import com.xmankevin.lightspot.ui.unified.glass.OverlayAncestorScaleBackdropEngine
+import com.xmankevin.lightspot.ui.unified.glass.OverlayAncestorTransformStore
+
 /**
  * 底栏选中岛相对外条的模式。
  * [PressOnly] 仅保留枚举兼容，[resolveBottomCapsuleBarChromePolicy] 与 overlay 均不出岛，
@@ -133,7 +137,15 @@ internal fun UnifiedBottomCapsuleIslandOverlay(
         BottomCapsuleIslandMode.PressOnly -> false
     }
     val tabsBackdrop = rememberLayerBackdrop()
-    val pageBackdrop = resolveLiquidGlassBackdrop()
+    val ancestorTransformHost = remember { OverlayAncestorTransformStore() }
+    val resolvedPageBackdrop = resolveLiquidGlassBackdrop()
+    // 外条按压整条缩放包住岛：页采样须乘回外层缩放的逆，否则页内 HDR Surface 跟着缩放位移露黑。
+    // tabsBackdrop 与岛同在外条缩放内，Kyant 换算已对齐，不另包。
+    val pageBackdrop = resolvedPageBackdrop?.let { base ->
+        remember(base, ancestorTransformHost) {
+            OverlayAncestorScaleBackdropEngine(base, ancestorTransformHost)
+        }
+    }
     val mode = LiquidGlassDispatch.resolveMode()
     val density = LocalDensity.current
     val context = LocalContext.current
@@ -255,7 +267,9 @@ internal fun UnifiedBottomCapsuleIslandOverlay(
     )
     val islandHeightPx = with(density) { BottomCapsuleIslandHeight.toPx() }
     val visualScale = catalogBottomIslandVisualScale(animation)
+    val plate = LocalBottomCapsulePlateStore.current
     SideEffect {
+        plate.dragIndex = dragIndex
         onPressProgress(pressProgress)
         onPanelOffsetPx(0f)
         onEdgeLightingPunch(
@@ -304,7 +318,8 @@ internal fun UnifiedBottomCapsuleIslandOverlay(
                     Modifier.fillMaxWidth().height(BottomToolbarCapsuleContentHeight)
                 },
             )
-            .graphicsLayer { clip = false },
+            .graphicsLayer { clip = false }
+            .onPlaced { ancestorTransformHost.coordinates = it },
     ) {
         val hiddenTintLayer = Modifier
             .align(Alignment.Center)
@@ -403,6 +418,7 @@ internal fun UnifiedBottomCapsuleIslandOverlay(
                         modifier = Modifier.fillMaxSize(),
                         shape = IslandShape,
                         style = LiquidGlassSolutionCStyle.CompactChrome,
+                        ancestorTransformHost = ancestorTransformHost,
                     )
                 }
             }

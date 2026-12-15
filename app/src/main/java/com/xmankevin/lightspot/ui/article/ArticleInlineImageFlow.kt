@@ -224,11 +224,10 @@ internal object ArticleInlineDecodeGate {
 
     /**
      * 视口内的 HDR 图从排队到解完都占着优先权，屏外预取在此期间不开新任务。
-     * 整篇正文是一个列表项，块级图全部常驻组合；只有 [claim] 为 true（与视口相交）的才占优先权，
+     * 整篇正文是一个列表项，块级图全部常驻组合；只能在等到「停稳且在视口里」之后调用，
      * 否则全篇几十张图一起占着，屏外预取永远轮不到。
      */
-    inline fun <T> withVisibleHdrPriority(claim: Boolean, block: () -> T): T {
-        if (!claim) return block()
+    inline fun <T> withVisibleHdrPriority(block: () -> T): T {
         visibleHdrPending.update { it + 1 }
         try {
             return block()

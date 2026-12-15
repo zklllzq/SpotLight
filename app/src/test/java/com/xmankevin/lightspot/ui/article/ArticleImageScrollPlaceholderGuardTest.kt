@@ -57,6 +57,43 @@ class ArticleImageScrollPlaceholderGuardTest {
             "没有行内图的正文仍是一整项选区，不得拆成每张图一个懒列表项",
             list.hasCode("if (displayBlocks.isNotEmpty() && !splitBody)"),
         )
+        assertTrue(
+            "正文整项须有固定绘制层：滑动时 animateItem 不建层，否则每帧重录整篇正文",
+            list.hasCode(".articleBodyAnchorBody(listState, currentArticle?.link)\n                                    .graphicsLayer()"),
+        )
+    }
+
+    /** 正文整项每补一批块都会重跑；块修饰符每次判不等，已加载的每一块都会从头重组。 */
+    @Test
+    fun bodyAnchorModifiersCompareByValue() {
+        val source = readMain("ui/article/ArticleBodyBlockAnchorStore.kt")
+        for (name in listOf("articleBodyAnchorBody", "articleBodyAnchorBlock")) {
+            val fn = KotlinAst.functionTail(source, name)
+            assertFalse(name, fn.hasCode("onPlaced {"))
+            assertTrue(name, fn.hasCode("ArticleBodyAnchorElement("))
+        }
+        assertTrue(source.hasCode("private data class ArticleBodyAnchorElement("))
+    }
+
+    /** 正文整项内文字按组各占一层；媒体块直接放在整项里，不套层。 */
+    @Test
+    fun bodyTextGroupsOwnLayersAndMediaStaysBare() {
+        val list = KotlinAst.functionTail(readMain("ui/article/ArticleBlockList.kt"), "ArticleBlockList")
+        assertTrue(list.hasCode("ArticleBodyTextLayerPolicy.segments(displayBlocks)"))
+        assertTrue(list.hasCode("Column(Modifier.fillMaxWidth().graphicsLayer())"))
+        assertTrue(list.hasCode("bodyBlock(segment.start)"))
+    }
+
+    /** 会话正文与页面正文内容相同时沿用页面对象；换成等值新对象后每次重组都要逐块比整篇。 */
+    @Test
+    fun sessionBodyEqualToLocalKeepsLocalInstance() {
+        val fn = KotlinAst.functionTail(readMain("ui/screens/ArticleScreenState.kt"), "rememberArticleBlocksState")
+        assertTrue(fn.hasCode("sessionPreloaded !== local && sessionPreloaded == local"))
+        assertTrue(fn.hasCode("val chosenBlocks = if (usePreloaded) preloaded else articleBlocks.value"))
+        assertTrue(fn.hasCode("sessionBlocks = preloaded"))
+        val screen = readMain("ui/screens/ArticleScreen.kt")
+        assertTrue(screen.hasCode("blocksHolder.sessionBlocks ?: displayBlocks"))
+        assertFalse(screen.hasCode("state.article.preloadedBlocks ?: displayBlocks"))
     }
 
     @Test
@@ -101,6 +138,18 @@ class ArticleImageScrollPlaceholderGuardTest {
         assertFalse(
             placeholder.hasCode("background(MaterialTheme.colorScheme.surfaceVariant)"),
         )
+        val shimmerSource = readMain("ui/business/ImageLoadingPlaceholder.kt")
+        val shimmer = KotlinAst.functionTail(shimmerSource, "ShimmerPlaceholder")
+        assertTrue(
+            "闪光透明度只许在自己的层里读，组合期读会让长正文每帧整篇重画",
+            shimmer.hasCode("graphicsLayer { this.alpha = alpha.value }"),
+        )
+        assertFalse(shimmer.hasCode("Color.White.copy(alpha = alpha)"))
+        val loading = KotlinAst.functionTail(shimmerSource, "ImageLoadingPlaceholder")
+        assertTrue(
+            "转圈须有自己的层，不得把外层正文一起标脏",
+            loading.hasCode("Modifier.size(32.dp).graphicsLayer()"),
+        )
     }
 
     @Test
@@ -121,12 +170,17 @@ class ArticleImageScrollPlaceholderGuardTest {
             source.hasCode("!listScrollBusy"),
         )
         assertTrue(
-            "视口外预取等滑动结束；视口内不等",
-            source.hasCode("visible || !busy"),
+            "只有停在视口里才读原件，滑动中途和屏幕外的图都不开始",
+            source.hasCode("visible && !busy"),
         )
+        assertFalse(source.hasCode("visible || !busy"))
         assertTrue(
             "已确认普通静图不得再读原件",
-            source.hasCode("if (ArticleImageNoGainmapStore.isPlainStill(url)) return@LaunchedEffect"),
+            source.hasCode("if (!pairedVideoListed && ArticleImageNoGainmapStore.isPlainStill(url)) return@LaunchedEffect"),
+        )
+        assertTrue(
+            "成对视频只登记在 sidecar 里：有成对视频的不能凭普通静图记录跳过原件检测",
+            source.hasCode("ArticleImagePipeline.sidecarPairedVideoUrl(media, preferredReferer, url) != null"),
         )
         assertTrue(source.hasCode("ArticleImageNoGainmapStore.contains(url)"))
         assertTrue(

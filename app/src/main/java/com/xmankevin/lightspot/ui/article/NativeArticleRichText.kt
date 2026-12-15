@@ -10,7 +10,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntRect
-import com.xmankevin.lightspot.data.model.FeedItem
 import com.xmankevin.lightspot.data.model.SpanSegment
 import com.xmankevin.lightspot.ui.business.TableCellBlockStackSpacing
 import com.xmankevin.lightspot.ui.business.display.DisplayRichText
@@ -26,7 +25,6 @@ internal fun ArticleRichText(
     color: Color = MaterialTheme.colorScheme.onSurface,
     textAlign: TextAlign? = null,
     onLinkClick: ((String) -> Unit)? = null,
-    cachedArticles: Map<String, FeedItem>? = null,
     articleLink: String? = null,
     onImageClick: ((String, IntRect) -> Unit)? = null,
     mediaDecodeAllowed: Boolean = true,
@@ -40,7 +38,6 @@ internal fun ArticleRichText(
             color = color,
             textAlign = textAlign,
             onLinkClick = onLinkClick,
-            cachedArticles = cachedArticles,
             articleLink = articleLink,
             onTooltipOverlayShown = ArticleDetailWindowDebugTracker::markTooltipOverlayShown,
             onImageClick = onImageClick,
@@ -58,7 +55,6 @@ internal fun ArticleRichText(
                     color = color,
                     textAlign = textAlign,
                     onLinkClick = onLinkClick,
-                    cachedArticles = cachedArticles,
                     articleLink = articleLink,
                     onTooltipOverlayShown = ArticleDetailWindowDebugTracker::markTooltipOverlayShown,
                     modifier = Modifier.fillMaxWidth(),

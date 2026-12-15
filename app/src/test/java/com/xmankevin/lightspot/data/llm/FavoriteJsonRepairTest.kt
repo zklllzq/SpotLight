@@ -25,6 +25,7 @@ import com.xmankevin.lightspot.data.llm.favoritesummary.profileRawHasUsableReade
 import com.xmankevin.lightspot.data.llm.favoritesummary.repairFavoriteFullwidthFieldSplit
 import com.xmankevin.lightspot.data.llm.favoritesummary.repairJsonStructuralSymbols
 import com.xmankevin.lightspot.data.llm.favoritesummary.clipSalvagedFavoriteSummary
+import com.xmankevin.lightspot.data.llm.favoritesummary.favoriteRetryPromptAfterEcho
 import com.xmankevin.lightspot.data.llm.favoritesummary.isFavoriteInstructionEchoRaw
 import com.xmankevin.lightspot.data.llm.favoritesummary.repairEscapedFavoriteFieldBoundary
 import com.xmankevin.lightspot.data.llm.favoritesummary.salvageFavoriteResultFromRaw
@@ -194,6 +195,16 @@ class FavoriteJsonRepairTest {
     }
 
     @Test
+    fun `句号后直接接转义标签字段时摘要不吞标签`() {
+        val raw = """```  [理解用户任务，分析给定内容，提取关键信息，生成符合要求的摘要和标签。   {"摘要":"算法工资实验使护理行业不稳定，员工无法确定收入，行业面临连锁影响。\"标签\":[\"工资波动\",\"算法管理\",\"护理人员\",\"收入不确定\",\"行业连锁反应\"]}"""
+        val salvaged = salvageFavoriteResultFromRaw(raw)
+        assertNotNull(salvaged)
+        val (summary, tags) = salvaged!!
+        assertEquals("算法工资实验使护理行业不稳定，员工无法确定收入，行业面临连锁影响。", summary)
+        assertEquals(listOf("工资波动", "算法管理", "护理人员", "收入不确定", "行业连锁反应"), tags)
+    }
+
+    @Test
     fun `vivo 摘要转义未闭合时不得把标签 JSON 并进摘要`() {
         // 11-30 12:12 真机：调色盘。\",\"标签\":[…] — salvage 曾把尾巴写进用户可见摘要
         val raw = """```json {"摘要":"vivo S70 新增\"闪光定格 Live\"，暗光下按快门即可定格最好看的一帧，实现人物立起后再自动环绕运镜，由清晰人像生成真实空间感知。同时\"趣贴\"功能自动识别画面主体生成动态贴纸，保留 Live 调色盘。\",\"标签\":[\"vivo S70\",\"闪光定格 Live\",\"暗光人像\",\"空间影像\",\"趣贴\",\"Live 调色盘\"]}" ```"""
@@ -230,8 +241,25 @@ class FavoriteJsonRepairTest {
                 "``` [提取核心事实、时间、人物、事件、影响、意义等关键信息，按重要性排序] ``` （已为您生成符合要求的摘要和标签）",
             ),
         )
-        assertTrue(isFavoriteEmptyShellOrRefusalRaw("{摘要描述}"))
+        assertFalse(
+            "提示词回声不得算空壳，否则强制档会跳过重装",
+            isFavoriteEmptyShellOrRefusalRaw("{摘要描述}"),
+        )
+        assertTrue(
+            isFavoriteInstructionEchoRaw(
+                """{"摘要":"[在关注主题中隐藏的内容，体现正文信息增量，约100-200字]","标签":["关键词1","关键词2"]}""",
+            ),
+        )
+        assertTrue(isFavoriteInstructionEchoRaw("""{"摘要":"...","标签":["...","..."]}"""))
+        assertTrue(isFavoriteInstructionEchoRaw("```python\n[提取标题、摘要、标签等结构化信息]\n```\n[最终输出为 JSON 格式]"))
+        assertFalse(isFavoriteEmptyShellOrRefusalRaw("""{"摘要":"...","标签":["...","..."]}"""))
+        val echoed = """{"摘要":"[100-200字，体现正文信息增量]","标签":["最多10项"]}"""
+        val retried = favoriteRetryPromptAfterEcho("原提示", echoed)
+        assertTrue(retried.startsWith("原提示"))
+        assertTrue(retried.contains("禁止省略号"))
+        assertEquals("原提示", favoriteRetryPromptAfterEcho("原提示", """{"摘要":"护理薪酬不稳定","标签":["零工"]}"""))
         assertFalse(isFavoriteInstructionEchoRaw("""{"摘要":"稀土价格波动","标签":["稀土"]}"""))
+        assertFalse(isFavoriteInstructionEchoRaw("""{"摘要":"关键词研究的十年变化","标签":["关键词"]}"""))
     }
 
     @Test

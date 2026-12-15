@@ -21,6 +21,10 @@ import com.xmankevin.lightspot.ui.adaptive.TabChildContentDetector
 import com.xmankevin.lightspot.ui.adaptive.ChildPaneStackOverlay
 import com.xmankevin.lightspot.ui.adaptive.LandscapeChildPaneStackAnimatedOverlay
 import com.xmankevin.lightspot.ui.screens.PodcastFullScreenSlideLayer
+import com.xmankevin.lightspot.ui.screens.PODCAST_FULL_LAYER
+import com.xmankevin.lightspot.ui.unified.FluxPaneGroupLeaveCoordinator
+import com.xmankevin.lightspot.ui.unified.FluxPaneGroupLeaveHost
+import com.xmankevin.lightspot.ui.unified.fluxPaneGroupMember
 import com.xmankevin.lightspot.ui.adaptive.pushSettingsArticle
 import com.xmankevin.lightspot.ui.adaptive.popWithSideEffects
 import com.xmankevin.lightspot.ui.adaptive.onSettingsSubPageChanged
@@ -169,6 +173,14 @@ internal fun LightSpotPodcastTabLayer(
             val podcastRightEmpty = remember { androidx.compose.runtime.mutableStateOf(true) }
             val podcastRightFade = rememberFluxPaneFade(selectedTab == 1, podcastRightEmpty)
             val podcastTabFade = com.xmankevin.lightspot.ui.unified.rememberFluxTabFade(selectedTab == 1)
+            val podcastChildTraveling = rememberFluxColumnTraveling(
+                offset = { podcastOffset },
+                fade = { podcastRightFade.value },
+            )
+            val podcastParentTraveling = rememberFluxColumnTraveling(
+                offset = { podcastOffset },
+                fade = { podcastTabFade.value },
+            )
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -202,6 +214,7 @@ internal fun LightSpotPodcastTabLayer(
             ) {
                 CompositionLocalProvider(
                     LocalPaneActive provides (selectedTab == 1),
+                    LocalFluxColumnTraveling provides podcastParentTraveling,
                     LocalCliHitLive provides rememberTabLayerHitLive(
                         isSelected = selectedTab == 1,
                         offset = { podcastOffset },
@@ -237,6 +250,28 @@ internal fun LightSpotPodcastTabLayer(
                     val expandedPodcastSourceTabRef by rememberUpdatedState(expandedPodcastSourceTab)
                     val onExpandPodcastFullScreenRef by rememberUpdatedState(onExpandPodcastFullScreen)
                     val playPodcastWithProgressRef by rememberUpdatedState(playPodcastWithProgress)
+                    val onCollapsePodcastRef by rememberUpdatedState(onCollapsePodcast)
+                    val podcastPaneGroup = remember { FluxPaneGroupLeaveCoordinator() }
+                    val podcastPaneContext = remember(podcastPaneGroup, podcastChildStack) {
+                        PodcastPaneGroupCoordinator(
+                            group = podcastPaneGroup,
+                            stack = podcastChildStack,
+                            podcastShownHere = {
+                                expandedPodcastEntryRef != null && expandedPodcastSourceTabRef == 1
+                            },
+                            shownPodcastId = { expandedPodcastEntryRef?.id },
+                            collapsePodcast = { onCollapsePodcastRef() },
+                            dropArticle = {
+                                if (podcastChildStack.overlayRouteOrNull() != null) {
+                                    podcastChildStack.popWithSideEffects(
+                                        viewModel,
+                                        articleSession,
+                                        ArticlePresentationTab.PODCAST,
+                                    )
+                                }
+                            },
+                        )
+                    }
                     val podcastContent = remember {
                         movableContentOf {
                             val useNavRail = podcastUseNavRailRef
@@ -254,6 +289,7 @@ internal fun LightSpotPodcastTabLayer(
                                 },
                                 onOpenArticleByLink = { link ->
                                     NavigationPerfBooster.onNavigationStart(articleContentTransition = true)
+                                    if (useNavRail) podcastPaneContext.beforeOpenArticleFromList(link)
                                     podcastChildStack.pushSettingsArticle(
                                         link,
                                         viewModel,
@@ -328,6 +364,7 @@ internal fun LightSpotPodcastTabLayer(
                                     }
                                 },
                                 onExpandPodcast = { entry, list ->
+                                    if (useNavRail) podcastPaneContext.beforeExpandFromList(entry.id)
                                     onExpandPodcastFullScreenRef(entry, list)
                                 },
                                 onToggleFavorite = { ent ->
@@ -445,8 +482,7 @@ internal fun LightSpotPodcastTabLayer(
                             ) {
                                 // 右栏残留时整栏未选中，命中不能跟着左栏一起撤。
                                 CompositionLocalProvider(
-                                    LocalFluxColumnTraveling provides
-                                        (kotlin.math.abs(podcastOffset) > 0.02f),
+                                    LocalFluxColumnTraveling provides podcastChildTraveling,
                                     LocalCliHitLive provides true,
                                 ) {
                                 // 空页面也是父级：子栈压着时同样缩小压暗，返回时退回原样。
@@ -462,12 +498,15 @@ internal fun LightSpotPodcastTabLayer(
                                 androidx.compose.runtime.SideEffect {
                                     podcastRightEmpty.value = podcastChildStack.overlayRouteOrNull() == null
                                 }
+                                FluxPaneGroupLeaveHost(podcastPaneGroup)
 
                                 Box(
-                                    Modifier.fluxCovered(
-                                        covered = podcastFullScreenShown,
-                                        pad = true,
-                                    ),
+                                    Modifier
+                                        .fluxPaneGroupMember(podcastPaneGroup, PODCAST_ARTICLE_LAYER, podcastChildOverlayActive)
+                                        .fluxCovered(
+                                            covered = podcastFullScreenShown,
+                                            pad = true,
+                                        ),
                                 ) {
                                 ProvideLayerBackdropFloatingChrome(
                                     active = selectedTab == 1 && podcastChildOverlayActive,
@@ -489,6 +528,7 @@ internal fun LightSpotPodcastTabLayer(
                                         playPodcastWithProgress = playPodcastWithProgress,
                                         onExpandPodcastFullScreen = landscapeExpandPodcast,
                                         label = "podcastLandscapeChildOverlay",
+                                        enterByTravel = podcastPaneGroup.isIncoming(PODCAST_ARTICLE_LAYER),
                                     )
                                 }
                                 }
@@ -500,6 +540,11 @@ internal fun LightSpotPodcastTabLayer(
                                 PodcastFullScreenSlideLayer(
                                     // visible 不得门控 selectedTab：切走父级再回来会重播进场动画。
                                     visible = podcastFullScreenShown,
+                                    modifier = Modifier.fluxPaneGroupMember(
+                                        podcastPaneGroup,
+                                        PODCAST_FULL_LAYER,
+                                        open = podcastFullScreenShown,
+                                    ),
                                     entry = expandedPodcastEntry,
                                     trackQueue = podcastTabQueue,
                                     playQueueCandidates = podcastTabQueue,
@@ -514,6 +559,8 @@ internal fun LightSpotPodcastTabLayer(
                                     },
                                     zIndex = 20f,
                                     backHandlingEnabled = selectedTab == 1,
+                                    enterByTravel = podcastPaneGroup.isIncoming(PODCAST_FULL_LAYER),
+                                    group = podcastPaneGroup,
                                 )
                                 val podcastNavVm: AppShellNavigationViewModel = viewModel()
                                 UnifiedBackHandler(

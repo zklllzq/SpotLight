@@ -78,7 +78,7 @@ class FormFieldPointerSelectionGuardTest {
         val field = locate("UnifiedTextField.kt")
         assertTrue(field.hasCode("fun UnifiedTextFieldEditableSlot("))
         assertTrue(field.hasCode("fun rememberSyncedTextFieldValue("))
-        assertTrue(field.hasCode("if (value != next.text)"))
+        assertTrue(field.hasCode("if (latestExternal.value != text && echoed != text)"))
         assertTrue(field.hasCode("minWidth = width"))
         assertTrue(field.hasCode("maxHeight = if (singleLine)"))
         assertTrue(field.hasCode("Constraints.Infinity"))
@@ -125,11 +125,11 @@ class FormFieldPointerSelectionGuardTest {
         )
         assertTrue(
             "振动须以字符偏移变化为门（非逐像素）",
-            handles.hasCode("if (next != current.selection.start)"),
+            handles.hasCode("if (next != current.start)"),
         )
         assertTrue(
             "选区右把手同样按偏移变化给振动",
-            handles.hasCode("if (next != current.selection.end)"),
+            handles.hasCode("if (next != current.end)"),
         )
         assertTrue(
             "圆环中心须实心填充（亮/暗主题自适应 surface），与外层蓝色环组成两层",

@@ -9,6 +9,7 @@ import coil3.request.ImageRequest
 import coil3.network.NetworkHeaders
 import coil3.network.httpHeaders
 import com.xmankevin.lightspot.data.article.buildArticleBlockStableKeys
+import com.xmankevin.lightspot.data.image.ImageNoRefererRetryPolicy
 import com.xmankevin.lightspot.data.model.ArticleBlock
 import com.xmankevin.lightspot.data.prefs.ArticleVideoCoverCacheEntry
 import com.xmankevin.lightspot.data.prefs.VideoCoverCachedItem
@@ -129,7 +130,7 @@ object ArticleVideoCoverCacheHelper {
     ) = withContext(Dispatchers.IO) {
         if (diskKey.isBlank() || !imageFile.isFile || imageFile.length() <= 0L) return@withContext
         val loader = ImageLoader(context)
-        listOf(diskKey, diskKey + NO_REFERER_RETRY_SUFFIX).forEach { key ->
+        ImageNoRefererRetryPolicy.keyWithRetryVariant(diskKey).forEach { key ->
             runCatching {
                 val req = ImageRequest.Builder(context)
                     .data(imageFile)
@@ -144,6 +145,4 @@ object ArticleVideoCoverCacheHelper {
             }
         }
     }
-
-    private const val NO_REFERER_RETRY_SUFFIX = "_noref"
 }

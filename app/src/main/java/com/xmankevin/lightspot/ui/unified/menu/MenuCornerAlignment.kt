@@ -1,12 +1,19 @@
 package com.xmankevin.lightspot.ui.unified.menu
 
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 
 /**
  * 菜单与触发控件**共享的那个角**，同时也是菜单的生长原点。
@@ -84,6 +91,55 @@ fun resolveMenuCornerAlignment(
     }
 }
 
+/**
+ * 共享角那一侧留给菜单的高度（px）：与 [resolveMenuCornerAlignment] 同一组余量，取较大的一侧即生长侧。
+ * 菜单面板按它限高、内部滚动；不限高时超长菜单会被位置提供者往回推，盖住锚点、丢掉统一间距。
+ */
+fun menuRoomInGrowDirection(
+    anchorRect: IntRect,
+    windowSize: IntSize,
+    margins: MenuWindowMargins,
+    gapPx: Int,
+): Int {
+    val roomBelow = windowSize.height - margins.bottom - anchorRect.bottom - gapPx
+    val roomAbove = anchorRect.top - gapPx - margins.top
+    return maxOf(roomBelow, roomAbove).coerceAtLeast(0)
+}
+
+/**
+ * 展开/收起时 alpha < 1 会把菜单画进离屏缓冲，缓冲只有布局框那么大，拖出的形变和阴影会被裁掉。
+ * 缓冲四周留出这段空位；视觉位置和点击坐标仍落在原来的菜单框上。
+ */
+internal val MenuMotionRoomDp = 96.dp
+
+/** 把菜单角的缩放原点，换算到「四周多了 [roomPx] 缓冲」的图层上。 */
+internal fun menuMotionLayerOrigin(
+    origin: TransformOrigin,
+    layerWidth: Float,
+    layerHeight: Float,
+    roomPx: Float,
+): TransformOrigin {
+    val width = layerWidth.coerceAtLeast(1f)
+    val height = layerHeight.coerceAtLeast(1f)
+    val innerW = (width - 2f * roomPx).coerceAtLeast(1f)
+    val innerH = (height - 2f * roomPx).coerceAtLeast(1f)
+    return TransformOrigin(
+        (roomPx + origin.pivotFractionX * innerW) / width,
+        (roomPx + origin.pivotFractionY * innerH) / height,
+    )
+}
+
+internal fun Modifier.menuEnterExitLayer(
+    origin: TransformOrigin,
+    roomPx: Float,
+    block: GraphicsLayerScope.() -> Unit,
+): Modifier = offset { IntOffset(-roomPx.roundToInt(), -roomPx.roundToInt()) }
+    .graphicsLayer {
+        transformOrigin = menuMotionLayerOrigin(origin, size.width, size.height, roomPx)
+        block()
+    }
+    .padding(MenuMotionRoomDp)
+
 /** 共享角 → 缩放/融球桥的 [TransformOrigin]（菜单自身坐标系，故 RTL 下起始边是右边）。 */
 fun menuTransformOriginFor(
     corner: MenuCorner,
@@ -142,4 +198,52 @@ fun menuTopLeftFor(
         anchorRect.top - gapPx - menuSize.height
     }
     return IntOffset(x, y)
+}
+
+/**
+ * 一级菜单绕共享角缩到 [scale] 时，锚点应跟着挪的位移。
+ * 只有一级也在收起（[enabled]）时才跟；单独收二级时位移为 0。
+ */
+fun menuJointCollapseTranslation(
+    anchor: Float,
+    pivot: Float,
+    scale: Float,
+    enabled: Boolean,
+): Float = if (!enabled) 0f else (anchor - pivot) * (scale - 1f)
+
+/** 一级收起弹簧的当前缩放，供二级锚点在绘制阶段跟着走，不逐帧重组。 */
+internal class MenuJointCollapseFollowStore {
+    var pivotX = 0f
+    var pivotY = 0f
+    var anchorX = 0f
+    var anchorY = 0f
+    var enabled = false
+    var scale: () -> Float = { 1f }
+
+    fun place(
+        menuX: Int,
+        menuY: Int,
+        menuW: Int,
+        menuH: Int,
+        origin: TransformOrigin,
+        primaryClosing: Boolean,
+    ) {
+        pivotX = menuX + origin.pivotFractionX * menuW
+        pivotY = menuY + origin.pivotFractionY * menuH
+        enabled = primaryClosing
+    }
+
+    /** 贴住一级菜单的是二级菜单靠过去的那条边，不是菜单项中心。 */
+    fun trackContact(x: Float, y: Float) {
+        anchorX = x
+        anchorY = y
+    }
+
+    fun translationX(): Float = menuJointCollapseTranslation(anchorX, pivotX, scale(), enabled)
+    fun translationY(): Float = menuJointCollapseTranslation(anchorY, pivotY, scale(), enabled)
+}
+
+internal fun Modifier.jointCollapseTranslation(follow: MenuJointCollapseFollowStore): Modifier = graphicsLayer {
+    translationX = follow.translationX()
+    translationY = follow.translationY()
 }

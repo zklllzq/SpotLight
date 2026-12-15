@@ -124,6 +124,7 @@ internal object ArticleImageBlockLayout {
     /**
      * 画布四角是同一底色、图案缩在一角时，布局跟图案走。
      * 底色铺满整张画布时不裁，避免把正常配图的白边裁掉。
+     * 角是透明的就没有底色可比：透明像素的 RGB 是黑色，按颜色比会把黑字黑线全当成底色裁掉。
      */
     fun contentBoxIgnoringCornerColor(
         pixels: IntArray,
@@ -135,6 +136,7 @@ internal object ArticleImageBlockLayout {
         if (alphaBox[2] < width || alphaBox[3] < height) return alphaBox
         if (width < 2 || height < 2 || pixels.isEmpty()) return null
         val corner = pixels[0]
+        if (((corner ushr 24) and 0xFF) < 8) return null
         var minX = width
         var minY = height
         var maxX = -1

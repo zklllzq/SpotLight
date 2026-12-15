@@ -289,6 +289,8 @@ internal fun LandscapeChildPaneStackAnimatedOverlay(
         List<PodcastEntry>?,
     ) -> Unit,
     onExpandPodcastFullScreen: (PodcastEntry, List<PodcastEntry>) -> Unit,
+    /** 大屏右栏整组换 L2：本层是新进来的那层时在位出现，由外层行程带进来。 */
+    enterByTravel: Boolean = false,
 ) {
     val edgeArticleSession = com.xmankevin.lightspot.ui.article.rememberArticleSessionViewModel()
     // 与竖屏子页同一套：从被点的那一块长出、收回那一块；右栏靠分割线一侧两角为直角。
@@ -313,6 +315,7 @@ internal fun LandscapeChildPaneStackAnimatedOverlay(
             else -> null
         },
         anchorIdentity = rememberChildStackLayerIdentity(stack, articlePresentationTab),
+        enterByTravel = enterByTravel,
     ) {
         ChildPaneStackOverlay(
             stack = stack,

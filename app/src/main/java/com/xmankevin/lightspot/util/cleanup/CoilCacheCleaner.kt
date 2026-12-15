@@ -14,6 +14,7 @@ import kotlinx.coroutines.withContext
 import com.xmankevin.lightspot.data.image.ArticleImageCacheKeys
 import com.xmankevin.lightspot.data.image.ArticleVideoCoverCacheKeys
 import com.xmankevin.lightspot.data.image.FeedCoverImageCacheKeys
+import com.xmankevin.lightspot.data.image.ImageNoRefererRetryPolicy
 
 /**
  * 清理超过指定天数的非收藏文章的封面图和富媒体文件缓存。
@@ -259,7 +260,8 @@ object CoilCacheCleaner {
         val loader = SingletonImageLoader.get(context)
         val memoryCache = loader.memoryCache
         val diskCache = loader.diskCache
-        for (key in keys) {
+        // 不带 Referer 重试的像素记在变体键上，删原键必须连变体一起删，否则下次直接读到旧像素。
+        for (key in keys.flatMapTo(LinkedHashSet()) { ImageNoRefererRetryPolicy.keyWithRetryVariant(it) }) {
             memoryCache?.remove(MemoryCache.Key(key))
             diskCache?.remove(key)
         }

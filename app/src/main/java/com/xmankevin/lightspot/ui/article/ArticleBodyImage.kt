@@ -247,6 +247,10 @@ internal fun ArticleImageBlockContent(
     }
     val inViewportNow = rememberUpdatedState(inViewport)
     val listScrollBusyNow = rememberUpdatedState(listScrollBusy)
+    // 成对视频只登记在 sidecar 里，静图本身看不出来：有成对视频的不能凭普通静图记录跳过原件检测。
+    val pairedVideoListed = remember(url, preferredReferer) {
+        ArticleImagePipeline.sidecarPairedVideoUrl(media, preferredReferer, url) != null
+    }
     var hdrBitmap by remember(url) {
         mutableStateOf(
             peekArticleImageHdBitmap(url)?.takeIf { HdrImageDetector.hasGainmap(it) && !it.isRecycled },
@@ -292,7 +296,7 @@ internal fun ArticleImageBlockContent(
             hdrBitmap = it
             decodedHasGainmap = true
         }
-        if (ArticleImageNoGainmapStore.isPlainStill(url)) return@LaunchedEffect
+        if (!pairedVideoListed && ArticleImageNoGainmapStore.isPlainStill(url)) return@LaunchedEffect
         LivePhotoSourceCache.peek(url)?.let { cached ->
             cached.cover?.takeIf { HdrImageDetector.hasGainmap(it) && !it.isRecycled }?.let {
                 hdrBitmap = it
@@ -307,7 +311,7 @@ internal fun ArticleImageBlockContent(
             }
         }
         val known = LivePhotoArticleDetectCache.peek(url)
-        val knownPlain = known != null && !known.isLive && !known.isHeifStill &&
+        val knownPlain = !pairedVideoListed && known != null && !known.isLive && !known.isHeifStill &&
             ArticleImageNoGainmapStore.contains(url)
         if (knownPlain) {
             liveDetection = known
@@ -322,13 +326,13 @@ internal fun ArticleImageBlockContent(
                 return@LaunchedEffect
             }
         }
-        // 视口内立刻开始。一屏外的预取等这次滑动结束，且不因为后来的滑动把已经开始的拆掉。
+        // 只有停在屏幕里的图才读原件。滑动中途不开始，滑停后也不把已经挂上、但在屏幕外的图一起读进来。
         snapshotFlow { inViewportNow.value to listScrollBusyNow.value }
-            .first { (visible, busy) -> visible || !busy }
+            .first { (visible, busy) -> visible && !busy }
         // 视口里的这张从排队到解完都占着优先权，正文内嵌图的屏外预取在此期间不开新任务。
-        ArticleInlineDecodeGate.withVisibleHdrPriority(inViewportNow.value) {
+        ArticleInlineDecodeGate.withVisibleHdrPriority {
         ArticleImageOriginalPassSlots.withPermit {
-            if (ArticleImageNoGainmapStore.isPlainStill(url)) return@withPermit
+            if (!pairedVideoListed && ArticleImageNoGainmapStore.isPlainStill(url)) return@withPermit
             val sidecarEntry = ArticleImagePipeline.sidecarEntry(media, preferredReferer, url)
             val originalRequest = LivePhotoOriginalBytes.LoadRequest(
                 displayUrl = url,

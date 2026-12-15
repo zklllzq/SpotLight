@@ -3,9 +3,7 @@ package com.xmankevin.lightspot.ui.unified
 import android.util.Log
 import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -46,6 +44,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameMillis
 import kotlinx.coroutines.CoroutineScope
+import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
@@ -54,9 +53,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.geometry.Offset
-import com.xmankevin.lightspot.ui.unified.field.localToWindowByCoordinateChain
-import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.boundsInWindow
@@ -73,6 +69,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.xmankevin.lightspot.ui.unified.menu.MenuWindowMargins
 import com.xmankevin.lightspot.ui.unified.menu.menuHorizontalWrapAlignment
+import com.xmankevin.lightspot.ui.unified.menu.MenuJointCollapseFollowStore
+import com.xmankevin.lightspot.ui.unified.menu.jointCollapseTranslation
+import com.xmankevin.lightspot.ui.unified.menu.MenuMotionRoomDp
+import com.xmankevin.lightspot.ui.unified.menu.menuEnterExitLayer
 import com.xmankevin.lightspot.ui.unified.menu.menuTransformOriginFor
 import com.xmankevin.lightspot.ui.unified.menu.resolveMenuCornerAlignment
 import androidx.compose.material3.LocalContentColor
@@ -87,6 +87,8 @@ import com.xmankevin.lightspot.ui.unified.chrome.frostedChromeScrimAlpha
 import com.xmankevin.lightspot.ui.unified.glass.LiquidGlassSolutionCStyle
 import com.xmankevin.lightspot.ui.unified.glass.LocalOverlayChromeHost
 import com.xmankevin.lightspot.ui.unified.glass.LocalPageContentBackdrop
+import com.xmankevin.lightspot.ui.unified.hdr.HdrGlassSampleSlotRegistry
+import com.xmankevin.lightspot.ui.unified.hdr.LocalHdrGlassSampleSlotRegistry
 import com.xmankevin.lightspot.ui.unified.glass.LocalTopBarBackdrop
 import com.xmankevin.lightspot.ui.unified.glass.LocalTopBarMenuSampleBackdrop
 import com.xmankevin.lightspot.ui.unified.glass.UnifiedOverlayChromeOverlays
@@ -99,7 +101,7 @@ import com.xmankevin.lightspot.ui.unified.chrome.shellChromeMatchingOrientation
 /** 统一弹出菜单圆角。 */
 private val MenuShape = RoundedCornerShape(16.dp)
 
-/** 弹出弹簧的目标时长。收起仍用 [MenuExitDuration]。 */
+/** 弹出与收起共用这条弹簧（刚度，不是毫秒）。收起若另用更短的 tween，会和弹出对不上。 */
 internal const val MenuEnterSpringDurationMs = 420
 
 /** 菜单项逐条落下的错开。 */
@@ -107,14 +109,23 @@ internal const val MenuItemStaggerMs = 28
 
 internal val LocalMenuItemStagger = compositionLocalOf<IntArray?> { null }
 
-private const val MenuExitDuration = 180
 private const val MenuTransitionDuration = 320
 
 /**
  * 菜单退场完成（含 overlay 清理）后再改宿主内容 / 开下一层浮层的等待时长。
  * 与 [MenuTransitionDuration] 对齐：短于此会与退场动画抢主线程重组导致卡顿。
+ * 实际等待还要乘系统动画缩放，见 [menuMotionHoldMs]。
  */
 const val UnifiedMenuExitDurationMs: Long = MenuTransitionDuration.toLong()
+
+/** 墙钟 delay 不跟动画缩放。5 倍速下退场还没播完，菜单就会被卸掉，看起来像闪没。 */
+internal fun menuMotionHoldMs(unscaledMs: Long, durationScale: Float): Long =
+    if (durationScale <= 0f) 0L else (unscaledMs * durationScale).toLong()
+
+private suspend fun delayMenuMotion() {
+    val scale = coroutineContext[androidx.compose.ui.MotionDurationScale]?.scaleFactor ?: 1f
+    delay(menuMotionHoldMs(MenuTransitionDuration.toLong(), scale))
+}
 
 /**
  * 先收起菜单，再在退场完成后执行 [action]。
@@ -131,7 +142,8 @@ fun closeMenuThen(
 ) {
     closeMenu()
     scope.launch {
-        delay(delayMs)
+        val scale = coroutineContext[androidx.compose.ui.MotionDurationScale]?.scaleFactor ?: 1f
+        delay(menuMotionHoldMs(delayMs, scale))
         action()
     }
 }
@@ -257,10 +269,10 @@ internal class UnifiedMenuOverlayState internal constructor() {
 
     internal fun markExpanded(expanded: Boolean) {
         entry = entry?.copy(expanded = expanded)
-        if (!expanded) {
-            submenuSlot.clear()
-            // menuSplitPaneSide 须在退场动画结束后再清（见 clearIfExpandedClosed），
-            // 否则退场期根级层定位会丢分栏侧。
+        if (!expanded && submenuSlot.expanded) {
+            // 只收起展开标记。内容和锚点留到退场播完再清，否则二级菜单会从树上直接拆掉。
+            submenuSlot.onDismiss()
+            submenuSlot.expanded = false
         }
     }
 
@@ -279,49 +291,6 @@ internal class UnifiedMenuOverlayState internal constructor() {
             menuSplitPaneSide = null
         }
     }
-}
-
-/** 父级锚点（触发控件外层 Box）：Robolectric 下 [LayoutCoordinates.boundsInWindow] 可能为 0，回退 localToWindow+size。 */
-internal fun parentAnchorBoundsInWindow(parent: LayoutCoordinates?): IntRect {
-    if (parent == null) return IntRect.Zero
-    val windowRect = parent.boundsInWindow()
-    if (windowRect.width > 0f && windowRect.height > 0f) {
-        return windowRect.toIntRect()
-    }
-    val topLeft = parent.localToWindowByCoordinateChain(Offset.Zero)
-    val w = parent.size.width
-    val h = parent.size.height
-    if (w <= 0 || h <= 0) return IntRect.Zero
-    return IntRect(
-        left = topLeft.x.toInt(),
-        top = topLeft.y.toInt(),
-        right = topLeft.x.toInt() + w,
-        bottom = topLeft.y.toInt() + h,
-    )
-}
-
-internal fun shouldUnifiedMenuPublish(expanded: Boolean, anchorInWindow: IntRect): Boolean =
-    expanded && anchorInWindow.width > 0 && anchorInWindow.height > 0
-
-/**
- * SideEffect / onGloballyPositioned 每帧都会组一份新 entry（lambda 身份不同）。
- * 快照未变时跳过写入，避免 entry 变更 → 重组 → 再 publish 的 ~10ms 互踢。
- */
-internal fun shouldSkipRedundantUnifiedMenuPublish(
-    current: UnifiedMenuOverlayEntry?,
-    next: UnifiedMenuOverlayEntry,
-): Boolean {
-    if (current == null || current.owner !== next.owner) return false
-    return current.anchorBoundsInWindow == next.anchorBoundsInWindow &&
-        current.expanded == next.expanded &&
-        current.popupOffset == next.popupOffset &&
-        current.containerColor == next.containerColor &&
-        current.maxHeightDp == next.maxHeightDp &&
-        current.contentMaxWidthDp == next.contentMaxWidthDp &&
-        current.contentHorizontalPadding == next.contentHorizontalPadding &&
-        current.bottomMarginDp == next.bottomMarginDp &&
-        current.chromeBackdrop === next.chromeBackdrop &&
-        current.menuSplitPaneSide == next.menuSplitPaneSide
 }
 
 /** 二级菜单槽：由 [UnifiedMenuItemWithSubmenu] 写入，[UnifiedMenuOverlayHost] 读取。 */
@@ -377,7 +346,6 @@ private class UnifiedMenuSubmenuControllerImpl(
     override fun closeSubmenu() {
         if (overlayState.submenuSlot.expanded) {
             overlayState.submenuSlot.expanded = false
-            overlayState.submenuSlot.latchedPopupOnEndSide = null
             overlayState.submenuSlot.onDismiss()
         }
     }
@@ -401,6 +369,11 @@ internal data class UnifiedMenuOverlayEntry(
     val modifier: Modifier,
     /** 方案 C：发布时捕获的页内容 Backdrop（根 overlay 树外无 Local）。 */
     val chromeBackdrop: com.kyant.backdrop.backdrops.LayerBackdrop?,
+    /**
+     * 发布页的 HDR 采样槽。根级 overlay 树外读不到页内 Local；不带过来，菜单玻璃在 HDR 图上
+     * 只能采到 SurfaceView 挖出的透明洞。
+     */
+    val hdrSlotRegistry: HdrGlassSampleSlotRegistry? = null,
     /** 横屏分栏：首次 publish 锁定 anchor 所在 pane，退场动画完成前不得重算/清空。 */
     val menuSplitPaneSide: SplitPaneMenuHostSide? = null,
     val content: @Composable () -> Unit,
@@ -427,6 +400,7 @@ private val MenuAnchorGapDp = 4.dp
 /**
  * 菜单弹出/收起：与弹窗 overlay 同源——同一 [graphicsLayer] 上写 alpha+scale，
  * **禁止** AnimatedVisibility fadeIn（其 ModulateAlpha 会让方案 C 采不到页源）。
+ * 淡入淡出期间该层整层合成（Offscreen）后乘透明度。
  */
 @Composable
 private fun UnifiedMenuAnimatedPanel(
@@ -436,14 +410,12 @@ private fun UnifiedMenuAnimatedPanel(
     modifier: Modifier,
     containerColor: Color,
     chromeBackdrop: com.kyant.backdrop.backdrops.LayerBackdrop? = null,
+    jointCollapse: MenuJointCollapseFollowStore? = null,
     content: @Composable () -> Unit,
 ) {
-    val visibilitySpec: AnimationSpec<Float> = if (visible) {
+    val visibilitySpec: AnimationSpec<Float> =
         spring(dampingRatio = 0.86f, stiffness = MenuEnterSpringDurationMs.toFloat())
-    } else {
-        tween(durationMillis = MenuExitDuration, easing = FastOutSlowInEasing)
-    }
-    // 不用 by：透明度与缩放逐帧变化，只在图层 / 阴影图层里读，弹出收起期间菜单项与背板不逐帧重组。
+    val motionRoomPx = with(LocalDensity.current) { MenuMotionRoomDp.toPx() }
     val hostAlpha = animateFloatAsState(
         targetValue = if (visible) 1f else 0f,
         animationSpec = visibilitySpec,
@@ -455,8 +427,10 @@ private fun UnifiedMenuAnimatedPanel(
         label = "menuPanelScale",
     )
     val hostAlphaProvider = remember(hostAlpha) { { hostAlpha.value } }
-    // 与改前同一条阴影：浮动阴影高度 × 弹出缩放 × 宿主透明度（阴影层内还会再乘一次宿主透明度）。
-    val shadowElevationScale = remember(hostAlpha, panelScale) { { panelScale.value * hostAlpha.value } }
+    val shadowElevationScale = remember(hostAlpha, panelScale) {
+        { panelScale.value * hostAlpha.value }
+    }
+    jointCollapse?.scale = { panelScale.value }
     var menuEnterGeneration by remember { mutableIntStateOf(0) }
     var menuEnterTracking by remember { mutableStateOf(false) }
     if (visible && !menuEnterTracking) {
@@ -471,13 +445,15 @@ private fun UnifiedMenuAnimatedPanel(
         Box(
             modifier = Modifier
                 .wrapContentWidth(wrapAlignment)
-                .graphicsLayer {
+                .menuEnterExitLayer(menuTransformOrigin, motionRoomPx) {
                     clip = false
-                    compositingStrategy = CompositingStrategy.Auto
-                    alpha = hostAlpha.value
+                    val fade = hostAlpha.value
+                    // 整层合成后统一乘透明度（组透明度）。HDR 图上玻璃不被挖空靠的是淡入淡出期采页快照，
+                    // 见 HdrAugmentedBackdrop，与这里的合成策略无关。
+                    compositingStrategy = if (fade < 1f) CompositingStrategy.Offscreen else CompositingStrategy.Auto
+                    alpha = fade
                     scaleX = panelScale.value
                     scaleY = panelScale.value
-                    transformOrigin = menuTransformOrigin
                 },
         ) {
             UnifiedMenuOverlaySurface(
@@ -573,8 +549,8 @@ private fun UnifiedMenuOverlayHost(
     splitPaneHostSide: SplitPaneMenuHostSide? = null,
     content: @Composable () -> Unit,
 ) {
-    val activeSubmenuAnchor = submenuSlot.takeIf { it.expanded }?.anchor
-    val activeSubmenuContent = submenuSlot.takeIf { it.expanded }?.content
+    val activeSubmenuAnchor = submenuSlot.anchor
+    val activeSubmenuContent = submenuSlot.content
     val density = LocalDensity.current
     val layoutDirection = androidx.compose.ui.platform.LocalLayoutDirection.current
     val windowSize = LocalWindowInfo.current.containerSize
@@ -623,6 +599,16 @@ private fun UnifiedMenuOverlayHost(
             splitPaneHostSide = splitPaneHostSide,
         )
     }
+    val growRoomDp = remember(panePlacement, margins, gapPx, density) {
+        with(density) {
+            com.xmankevin.lightspot.ui.unified.menu.menuRoomInGrowDirection(
+                anchorRect = panePlacement.anchorInPane,
+                windowSize = panePlacement.paneSize,
+                margins = margins,
+                gapPx = gapPx,
+            ).toDp()
+        }
+    }
     // 共享角依赖**已测量**的菜单尺寸，故在 SubcomposeLayout 内测完再解；测量阶段先用起始边贴边
     // （`wrapContentWidth` 只影响子级在约束内的摆放，不改变测得宽度，故不影响解算输入）。
     val surfaceModifierFor: (Alignment.Horizontal) -> Modifier = { wrap ->
@@ -631,8 +617,10 @@ private fun UnifiedMenuOverlayHost(
                 min = MenuMinWidthDp.dp,
                 max = (contentMaxWidthDp ?: MenuDefaultMaxWidthDp).dp,
             )
+            .heightIn(max = growRoomDp)
             .wrapContentWidth(wrap)
     }
+    val jointCollapse = remember { MenuJointCollapseFollowStore() }
     val menuActionScope = LocalUnifiedMenuActionScope.current
     val updatedOnDismissRequest by rememberUpdatedState(onDismissRequest)
     val itemActivation = remember(menuActionScope) {
@@ -706,6 +694,7 @@ private fun UnifiedMenuOverlayHost(
                 layoutDirection,
                 menuSize,
             ) + IntOffset(panePlacement.paneDeltaX, 0)
+            jointCollapse.place(menuPos.x, menuPos.y, menuSize.width, menuSize.height, menuTransformOriginFor(corner, layoutDirection), !contentVisible)
             val wrapAlignment = menuHorizontalWrapAlignment(corner)
             val displayPlaceable = subcompose("unified_menu_display") {
                 Box(Modifier.fillMaxSize()) {
@@ -717,6 +706,7 @@ private fun UnifiedMenuOverlayHost(
                             modifier = surfaceModifierFor(wrapAlignment),
                             containerColor = containerColor,
                             chromeBackdrop = chromeBackdrop,
+                            jointCollapse = jointCollapse,
                         ) {
                             CompositionLocalProvider(
                                 LocalUnifiedMenuSubmenuController provides submenuController,
@@ -767,6 +757,13 @@ private fun UnifiedMenuOverlayHost(
                 .wrapContentWidth(Alignment.Start)
             // 横屏父子级分割线（窗口坐标 px）；0 = 竖屏单 pane。由 overlayState 从调用方捕获传入。
             SubcomposeLayout(Modifier.fillMaxSize()) { constraints ->
+                val submenuRoomPx = submenuRoomBelowTrigger(
+                    triggerTop = relativeSubmenuAnchor.top,
+                    windowHeight = constraints.maxHeight,
+                    marginPx = marginPx,
+                    bottomMarginPx = bottomMarginPx,
+                )
+                val submenuRoomDp = submenuRoomPx.toDp()
                 val measurePlaceable = subcompose("unified_submenu_measure") {
                     // 测量仅用 content 列（不含毛玻璃背板），避免 measure 阶段 Backdrop 采样源注册
                     // 与 display 阶段冲突导致二级菜单背板渲染异常（白色矩形）
@@ -780,7 +777,7 @@ private fun UnifiedMenuOverlayHost(
                 }.first().measure(
                     Constraints(
                         maxWidth = constraints.maxWidth,
-                        maxHeight = constraints.maxHeight,
+                        maxHeight = submenuRoomPx.coerceAtMost(constraints.maxHeight),
                     ),
                 )
                 // 架构修复：二级菜单定位在 anchor 所在 pane 坐标系内，与一级菜单同 pane，不跨分割线。
@@ -823,9 +820,13 @@ private fun UnifiedMenuOverlayHost(
                 } else {
                     Alignment.End
                 }
+                jointCollapse.trackContact(
+                    if (submenuOnEndSide) submenuPos.x.toFloat() else submenuPos.x + measurePlaceable.width.toFloat(),
+                    submenuPos.y.toFloat(),
+                )
                 val displayPlaceable = subcompose("unified_submenu_display") {
                     Box(Modifier.fillMaxSize()) {
-                        Box(Modifier.offset { submenuPos }) {
+                        Box(Modifier.offset { submenuPos }.jointCollapseTranslation(jointCollapse)) {
                             if (UnifiedHostHookStore.debugDiagnostics) {
                                 Log.d(
                                     "UniMenuFix",
@@ -837,7 +838,7 @@ private fun UnifiedMenuOverlayHost(
                                 visible = submenuContentVisible,
                                 menuTransformOrigin = submenuTransformOrigin,
                                 wrapAlignment = submenuWrapAlignment,
-                                modifier = submenuSurfaceModifier,
+                                modifier = submenuSurfaceModifier.heightIn(max = submenuRoomDp),
                                 containerColor = containerColor,
                                 chromeBackdrop = chromeBackdrop,
                             ) {
@@ -909,8 +910,7 @@ fun UnifiedMenuOverlayLayer(
         } else {
             contentVisible = false
             submenuContentVisible = false
-            submenuSlot.clear()
-            delay(MenuTransitionDuration.toLong())
+            delayMenuMotion()
             withFrameMillis { }
             shellVisible = false
             overlayState.clearIfExpandedClosed()
@@ -920,7 +920,7 @@ fun UnifiedMenuOverlayLayer(
         if (!entry.expanded || !submenuSlot.expanded) {
             if (submenuContentVisible) {
                 submenuContentVisible = false
-                delay(MenuTransitionDuration.toLong())
+                delayMenuMotion()
                 withFrameMillis { }
                 if (!submenuSlot.expanded) {
                     submenuSlot.content = null
@@ -947,6 +947,7 @@ fun UnifiedMenuOverlayLayer(
         LocalPageContentBackdrop provides entry.chromeBackdrop,
         LocalTopBarBackdrop provides entry.chromeBackdrop,
         LocalTopBarMenuSampleBackdrop provides entry.chromeBackdrop,
+        LocalHdrGlassSampleSlotRegistry provides (entry.hdrSlotRegistry ?: LocalHdrGlassSampleSlotRegistry.current),
         LocalOverlayChromeHost provides true,
     ) {
         UnifiedMenuOverlayHost(

@@ -75,10 +75,6 @@ val syncHexagonHtpJniLibs = tasks.register("syncHexagonHtpJniLibs") {
 
 tasks.named("preBuild").configure { dependsOn(syncHexagonHtpJniLibs) }
 
-// Release 需要 NPU health 失败时 CPU 孪生对照（双载内存、仅排障）：`-PlightspotNpuHealthCpuTwin=true`
-val lightspotNpuHealthCpuTwinRelease =
-    (project.findProperty("lightspotNpuHealthCpuTwin") as? String)?.equals("true", ignoreCase = true) == true
-
 // Release 卡顿归因诊断包（仅排障，正式包不得带）：`-PlightspotComposeTracing=true`
 // 打开后 release 带 Compose composition tracing 并可被 Perfetto 分析（profileable），Perfetto 里能看到 Composable 名字。
 val lightspotComposeTracingRelease =
@@ -250,10 +246,10 @@ registerApkNativeGuard("release")
 
 android {
     namespace = "com.xmankevin.lightspot"
-    // Backdrop 2.0.0 AAR 要求 minCompileSdk 37；平台目录为 android-37.0
+    // Backdrop 2.0.2 要求 compileSdk 37.2。targetSdk 仍是 37，不改变运行时行为门槛。
     compileSdk {
         version = release(37) {
-            minorApiLevel = 0
+            minorApiLevel = 2
         }
     }
     buildToolsVersion = buildToolsVer
@@ -264,8 +260,8 @@ android {
         applicationId = "com.xmankevin.lightspot"
         minSdk = 31
         targetSdk = 37
-        versionCode = 15016
-        versionName = "1.5.0.16"
+        versionCode = 15101
+        versionName = "1.5.1.01"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "VOLC_ENGINE_TTS_RESOURCE_ID", "\"$volcEngineTtsResourceId\"")
         buildConfigField("String", "VOLC_ENGINE_TTS_APP_KEY", "\"$volcEngineTtsAppKey\"")
@@ -312,12 +308,6 @@ android {
             // AGP 9：同一 build type 不能同时 debuggable + profileable。性能基线走 release + Perfetto（scripts/PERF_ARTICLE_ENTER.md）。
             isDebuggable = true
             resValue("string", "app_name", "聚光灯 Debug")
-            // NPU 健康检查失败时：可选加载 CPU 同配置做 prefill logits 对比（仅 Debug，避免 Release 双载内存）
-            externalNativeBuild {
-                cmake {
-                    arguments += listOf("-DLIGHTSPOT_NPU_HEALTH_CPU_TWIN=1")
-                }
-            }
         }
         release {
             if (keystorePropertiesFile.exists()) {
@@ -333,13 +323,6 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            if (lightspotNpuHealthCpuTwinRelease) {
-                externalNativeBuild {
-                    cmake {
-                        arguments += listOf("-DLIGHTSPOT_NPU_HEALTH_CPU_TWIN=1")
-                    }
-                }
-            }
         }
     }
     compileOptions {

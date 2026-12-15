@@ -1,7 +1,6 @@
 package com.xmankevin.lightspot.data.prefs
 
 import com.xmankevin.lightspot.data.prefs.core.JsonPreferenceStore
-import com.xmankevin.lightspot.util.concurrent.sortedByLastModifiedSnapshot
 import com.xmankevin.lightspot.util.hash.sha256Hex
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -13,7 +12,6 @@ import java.io.File
 internal class ArticleVideoCoverCacheFileStore(
     private val baseDir: File,
     private val json: Json = JsonPreferenceStore.sharedJson,
-    private val maxEntries: Int = 1600,
 ) {
     @Serializable
     private data class StoredEntry(
@@ -49,7 +47,6 @@ internal class ArticleVideoCoverCacheFileStore(
             file.writeText(json.encodeToString(StoredEntry.serializer(), payload))
             file.setLastModified(now)
         }
-        pruneOldFilesIfNeeded(dir)
     }
 
     fun deleteForLinks(links: Collection<String>): Int {
@@ -60,15 +57,6 @@ internal class ArticleVideoCoverCacheFileStore(
             if (f.exists() && runCatching { f.delete() }.getOrDefault(false)) deleted++
         }
         return deleted
-    }
-
-    private fun pruneOldFilesIfNeeded(dir: File) {
-        val files = dir.listFiles().orEmpty()
-        if (files.size <= maxEntries) return
-        val toDelete = files.asList()
-            .sortedByLastModifiedSnapshot()
-            .take(files.size - maxEntries)
-        toDelete.forEach { runCatching { it.delete() } }
     }
 
     private fun fileOf(link: String): File = File(baseDir, fileName(link))

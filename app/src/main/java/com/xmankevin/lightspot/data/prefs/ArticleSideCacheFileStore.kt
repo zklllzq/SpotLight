@@ -1,7 +1,6 @@
 package com.xmankevin.lightspot.data.prefs
 
 import com.xmankevin.lightspot.data.prefs.core.JsonPreferenceStore
-import com.xmankevin.lightspot.util.concurrent.sortedByLastModifiedSnapshot
 import com.xmankevin.lightspot.util.hash.sha256Hex
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
@@ -19,14 +18,13 @@ import kotlin.concurrent.write
  * - [getForLinks]：热路径只读当前可见 link，避免遍历全目录。
  * - [getAll]：仅「真需全量」的少数路径（搜索/预向量化）使用。
  *
- * @param generatedAtOf 取条目生成时间，用于 [pruneByAge] 按时间裁剪。
+ * @param generatedAtOf 取条目生成时间，用于 [pruneByAge] 按时间裁剪。不按文件个数删除。
  */
 internal class ArticleSideCacheFileStore<T : Any>(
     private val baseDir: File,
     private val entrySerializer: KSerializer<T>,
     private val generatedAtOf: (T) -> Long,
     private val json: Json = JsonPreferenceStore.sharedJson,
-    private val maxEntries: Int = 6000,
 ) {
     @Serializable
     private data class Envelope(
@@ -38,12 +36,9 @@ internal class ArticleSideCacheFileStore<T : Any>(
     /**
      * 进程内读写锁：读（[get]/[getForLinks]/[getAll]）并发，写（[save]/[replaceAll]/[deleteForLinks]/[pruneByAge]）互斥。
      * 覆盖三类并发：后台翻译/摘要写 与 配置导入 [replaceAll]、冷启动 [com.xmankevin.lightspot.util.cleanup.CacheCleaner]
-     * 的 [pruneByAge] 与 升级 B2 迁移的 [save]、以及 [get] 与 rename 写交错。写锁可重入（[save] 内部 prune 复用）。
+     * 的 [pruneByAge] 与 升级 B2 迁移的 [save]、以及 [get] 与 rename 写交错。
      */
     private val lock = ReentrantReadWriteLock()
-
-    /** [save] 计数：每 [PRUNE_CHECK_INTERVAL] 次才扫一次目录裁剪上限，避免每次 save 都 listFiles 全目录（性能）。 */
-    private var saveCountSinceLastPruneCheck = 0
 
     private fun ensureDir(): File? {
         if (baseDir.exists()) return baseDir
@@ -103,11 +98,6 @@ internal class ArticleSideCacheFileStore<T : Any>(
             }
             finalFile.setLastModified(now)
         }.onFailure { runCatching { tmp.delete() } }
-        // 节流：非每次 save 都全目录扫描；攒够 PRUNE_CHECK_INTERVAL 次再查一次上限。
-        if (++saveCountSinceLastPruneCheck >= PRUNE_CHECK_INTERVAL) {
-            saveCountSinceLastPruneCheck = 0
-            pruneOldFilesIfNeeded(dir)
-        }
     }
 
     fun replaceAll(map: Map<String, T>): Int = lock.write {
@@ -164,18 +154,4 @@ internal class ArticleSideCacheFileStore<T : Any>(
     private fun decodeEnvelope(text: String): Envelope = json.decodeFromString(Envelope.serializer(), text)
 
     private fun decodeEntry(text: String): T = json.decodeFromString(entrySerializer, text)
-
-    /** 仅由持有写锁的 [save] 调用（[ReentrantReadWriteLock] 写锁可重入）。 */
-    private fun pruneOldFilesIfNeeded(dir: File) {
-        val files = dir.listFiles().orEmpty().filter { it.isFile && it.name.endsWith(".json") }
-        if (files.size <= maxEntries) return
-        files.sortedByLastModifiedSnapshot()
-            .take(files.size - maxEntries)
-            .forEach { runCatching { it.delete() } }
-    }
-
-    private companion object {
-        /** 每多少次 [save] 触发一次上限裁剪扫描（节流全目录 listFiles）。 */
-        private const val PRUNE_CHECK_INTERVAL = 64
-    }
 }

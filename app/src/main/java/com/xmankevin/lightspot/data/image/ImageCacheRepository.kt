@@ -15,6 +15,8 @@ interface ImageCacheRepository {
     /** 同步只查是否有缓存文件，不读 Base64（Compose 主线程安全）。 */
     fun existsSync(url: String): Boolean
     suspend fun exists(url: String): Boolean
+    /** 原字节流（流式 Base64 解码，不整份进堆）；未命中返回 null。只在 IO 线程调用。 */
+    fun openDecodedStreamSync(url: String): InputStream?
     suspend fun get(url: String): String?
     suspend fun getAll(limit: Int = Int.MAX_VALUE): Map<String, String>
     suspend fun listCachedUrls(): Set<String>
@@ -34,6 +36,8 @@ class DataStoreImageCacheRepository(
     override fun existsSync(url: String): Boolean = dataStore.existsSync(url)
 
     override suspend fun exists(url: String): Boolean = dataStore.exists(url)
+
+    override fun openDecodedStreamSync(url: String): InputStream? = dataStore.openDecodedStreamSync(url)
 
     override suspend fun get(url: String): String? = dataStore.get(url)
 

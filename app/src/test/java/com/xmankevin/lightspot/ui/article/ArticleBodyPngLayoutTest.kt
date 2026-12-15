@@ -132,4 +132,34 @@ class ArticleBodyPngLayoutTest {
         val pixels = IntArray(4)
         assertNull(ArticleImageBlockLayout.opaqueContentBox(pixels, 2, 2))
     }
+
+    /** 透明底黑字表格（ainowinstitute Figure-A/B）：黑字不能因为和透明角同为 RGB 0 被裁掉。 */
+    @Test
+    fun transparentCorner_keepsBlackTextAroundColoredBand() {
+        val width = 6
+        val height = 6
+        val pixels = IntArray(width * height)
+        for (x in 0 until width) {
+            pixels[x] = 0xFF000000.toInt()
+            pixels[(height - 1) * width + x] = 0xFF000000.toInt()
+        }
+        for (y in 0 until height) {
+            pixels[y * width + 1] = 0xFF000000.toInt()
+            pixels[y * width + width - 1] = 0xFF000000.toInt()
+        }
+        pixels[0] = 0
+        for (x in 0 until width) pixels[2 * width + x] = 0xFFB8F0E0.toInt()
+        assertNull(ArticleImageBlockLayout.contentBoxIgnoringCornerColor(pixels, width, height))
+    }
+
+    @Test
+    fun opaqueCornerColor_stillCropsToDrawing() {
+        val width = 6
+        val height = 6
+        val pixels = IntArray(width * height) { 0xFFFFFFFF.toInt() }
+        pixels[1 * width + 1] = 0xFF000000.toInt()
+        pixels[2 * width + 2] = 0xFF000000.toInt()
+        val box = ArticleImageBlockLayout.contentBoxIgnoringCornerColor(pixels, width, height)
+        assertEquals(listOf(1, 1, 2, 2), box!!.toList())
+    }
 }

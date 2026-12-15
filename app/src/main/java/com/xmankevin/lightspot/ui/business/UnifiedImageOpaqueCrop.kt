@@ -36,7 +36,6 @@ internal suspend fun reportDecodedImageSize(
         }
         ArticleOpaqueCropCache.set(model, result.crop)
         val tight = result.piece ?: return@withContext width to height
-        // 透明裁完仍留同色底边时再按底色裁一次；正文直接画这张，布局也按它的尺寸。
         val piece = ArticleSvgRenderer.cropToDrawnContent(tight)?.also {
             if (tight !== bmp && !tight.isRecycled) tight.recycle()
         } ?: tight

@@ -162,9 +162,13 @@ class MenuSplitPaneBackdropRegressionTest {
             layers.hasCode("UnifiedMenuOverlayLayer(") ||
                 layers.hasCode("SplitPaneUnifiedMenuOverlayLayer"),
         )
+        val publisher = locate(
+            "app", "src", "main", "java", "com", "xmankevin", "lightspot",
+            "ui", "unified", "UnifiedMenuItems.kt",
+        )
         assertTrue(
             "相同快照须跳过 publish，避免 SideEffect 每帧互踢",
-            menu.hasCode("shouldSkipRedundantUnifiedMenuPublish"),
+            publisher.hasCode("if (shouldSkipRedundantUnifiedMenuPublish(overlayState.entry, nextEntry)) return"),
         )
     }
 
@@ -184,11 +188,18 @@ class MenuSplitPaneBackdropRegressionTest {
                 animated.hasCode("scaleOut("),
         )
         assertTrue(
-            "进出须与弹窗同源：graphicsLayer alpha+scale + CompositingStrategy.Auto",
-            animated.hasCode("compositingStrategy = CompositingStrategy.Auto") &&
-                animated.hasCode("alpha = hostAlpha") &&
+            "进出须与弹窗同源：graphicsLayer alpha+scale",
+            animated.hasCode("val fade = hostAlpha.value") &&
+                animated.hasCode("alpha = fade") &&
                 animated.hasCode("scaleX = panelScale"),
         )
+        assertTrue(
+            "淡入淡出期须是合成层：Auto 走 saveLayer，HDR SurfaceView 挖洞会穿过它把菜单玻璃挖空",
+            animated.hasCode(
+                "compositingStrategy = if (fade < 1f) CompositingStrategy.Offscreen else CompositingStrategy.Auto",
+            ),
+        )
+        assertFalse("菜单进出禁止 ModulateAlpha", animated.hasCode("CompositingStrategy.ModulateAlpha"))
         val dialog = locate(
             "app", "src", "main", "java", "com", "xmankevin", "lightspot",
             "ui", "unified", "UnifiedDialogOverlay.kt",

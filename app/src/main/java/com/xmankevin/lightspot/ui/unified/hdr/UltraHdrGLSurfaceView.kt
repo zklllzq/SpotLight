@@ -64,6 +64,24 @@ class UltraHdrGLSurfaceView @JvmOverloads constructor(
         surfaceStabilizer.setHostListScrollInProgress(inProgress)
     }
 
+    private var hiddenForDetach = false
+
+    /**
+     * 盖图期间宿主不画本 View，表面由渲染线程随同一帧撤下（见 HdrImageSurfaceView）。
+     * 可见性不能动：设成不可见会当场销毁表面，盖图还没上屏，露一帧黑底。
+     * 撤下期间表面和缓冲都在，重新画出来就是原画面，此时直接补报 [onFirstFrameShown]。
+     */
+    fun setHiddenForDetach(hidden: Boolean) {
+        if (hidden == hiddenForDetach) return
+        hiddenForDetach = hidden
+        android.util.Log.i("LightSpot/UltraHdrGL", "hiddenForDetach=$hidden")
+        if (hidden) return
+        val generation = glGeneration
+        if (firstFrameGeneration == generation) {
+            post { if (generation == glGeneration && !hiddenForDetach) onFirstFrameShown?.invoke() }
+        }
+    }
+
     /** 分割线拖动会话读函数（Compose 侧从 `LocalAdaptivePaneDrag` 注入）；拖动中推迟 setFixedSize。 */
     fun setPaneDragInProgressSource(source: () -> Boolean) {
         surfaceStabilizer.setPaneDragInProgressSource(source)

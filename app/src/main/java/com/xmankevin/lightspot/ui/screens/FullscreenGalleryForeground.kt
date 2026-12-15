@@ -131,9 +131,8 @@ internal fun FullscreenGalleryForeground(
                                 return@LaunchedEffect
                             }
                             if (existing is FullscreenPageImage.AnimatedDrawable) return@LaunchedEffect
-                            // 预览种图留着当首帧，原图到了由 commit 替换并回收。
-                            if (existing is FullscreenPageImage.StaticBitmap && !existing.provisional) {
-                                existing.recycleIfBitmap()
+                            // 种图和不够清的旧图都留在页上当首帧，原图到了由 commit 换上后再回收；已回收的才先撤掉。
+                            if ((existing as? FullscreenPageImage.StaticBitmap)?.bitmap?.isRecycled == true) {
                                 decodedByPage.remove(page)
                             }
                             val loaded = withContext(Dispatchers.IO) {
@@ -162,10 +161,8 @@ internal fun FullscreenGalleryForeground(
                                 return@LaunchedEffect
                             }
                             if (existing is FullscreenPageImage.AnimatedDrawable) return@LaunchedEffect
-                            if (existing is FullscreenPageImage.StaticBitmap) {
-                                existing.recycleIfBitmap()
-                                decodedByPage.remove(page)
-                            }
+                            // 走到这里的静态图已被回收，先撤掉。
+                            if (existing is FullscreenPageImage.StaticBitmap) decodedByPage.remove(page)
                             val loaded = withContext(Dispatchers.IO) {
                                 loadFullscreenInlineSvg(context, snapshotSourceBlocks, pageItem, articleMedia)
                             }

@@ -489,7 +489,7 @@ fun ArticleScreen(
                         articleBlocks
                     }
                     val galleryBlocks = if (translationIsThisArticle) {
-                        state.article.preloadedBlocks ?: displayBlocks
+                        blocksHolder.sessionBlocks ?: displayBlocks
                     } else {
                         displayBlocks
                     }

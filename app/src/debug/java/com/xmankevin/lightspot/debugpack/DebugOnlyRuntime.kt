@@ -1,5 +1,6 @@
 package com.xmankevin.lightspot.debugpack
 
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
@@ -7,6 +8,7 @@ import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.xmankevin.lightspot.data.prefs.CloudInferenceDebugMode
+import com.xmankevin.lightspot.data.prefs.DebugArticleImageFailureStore
 import com.xmankevin.lightspot.data.prefs.PodcastCloudStrategyStore
 import com.xmankevin.lightspot.data.prefs.DebugRefreshPreview
 import com.xmankevin.lightspot.data.prefs.DebugRefreshPreviewStore
@@ -82,6 +84,14 @@ internal fun rememberDebugPullScript(): DebugPullScript {
         auto = auto.toCapsulePreview(),
         fakeAutoToken = token,
     )
+}
+
+/** 调试页开关打开时，正文图片一律按加载失败显示。 */
+@Composable
+internal fun rememberDebugForceArticleImageFailure(): Boolean {
+    val context = LocalContext.current.applicationContext
+    val forced by DebugArticleImageFailureStore.state(context).collectAsStateWithLifecycle()
+    return forced
 }
 
 internal suspend fun debugResumeSwitchReplacesRefresh(): Boolean {

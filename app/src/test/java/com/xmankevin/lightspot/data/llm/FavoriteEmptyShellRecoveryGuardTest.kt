@@ -1,5 +1,6 @@
 package com.xmankevin.lightspot.data.llm
 
+import com.xmankevin.lightspot.test.guard.KotlinAst
 import com.xmankevin.lightspot.test.guard.hasText
 import com.xmankevin.lightspot.test.guard.hasCode
 import com.xmankevin.lightspot.test.guard.readCode
@@ -108,10 +109,16 @@ class FavoriteEmptyShellRecoveryGuardTest {
             .readCode()
         assertTrue(runner.hasCode("isFavoriteInstructionEchoRaw"))
         assertTrue(
-            "强制 Hexagon/OpenCL 遇 instruction-echo/空壳须放行一次 CPU，不得永久 skip",
-            runner.hasText("allow CPU once for instruction-echo/empty-shell under forced tier"),
+            "解析出标签后仍须拦住提示词回声，不得报成功",
+            KotlinAst.functionTail(runner, "treatFavoriteOneLineParseSuccess").hasCode("isFavoriteInstructionEchoRaw"),
         )
-        assertTrue(runner.hasCode("unusableForcedOutput"))
+        val generate = KotlinAst.functionTail(runner, "generateFavoriteOneLineSummaryAndTags")
+        assertFalse(
+            "强制档不得卸载后去走会被拒绝的 CPU 加载",
+            generate.hasText("allow CPU once for instruction-echo/empty-shell under forced tier"),
+        )
+        assertTrue(generate.hasCode("ForcedBackendStrictLoadPolicy.allowsCpuParseRetry(fl)"))
+        assertTrue(generate.hasCode("favoriteRetryPromptAfterEcho("))
         val repair = mainJava
             .resolve("com/xmankevin/lightspot/data/llm/favoritesummary/FavoriteJsonRepair.kt")
             .readCode()

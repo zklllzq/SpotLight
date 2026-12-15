@@ -35,6 +35,8 @@ import com.xmankevin.lightspot.ui.adaptive.insetStartUnderNavigationRail
 import com.xmankevin.lightspot.ui.theme.contentAreaBackground
 import com.xmankevin.lightspot.ui.unified.LocalFluxGrowSettled
 import com.xmankevin.lightspot.ui.unified.hdr.HdrGlassSampleSiblingHost
+import com.xmankevin.lightspot.ui.unified.hdr.LocalHdrGlassSampleOwner
+import com.xmankevin.lightspot.ui.unified.hdr.reportHdrSampleBackdropOrigin
 import com.xmankevin.lightspot.ui.unified.hdr.HdrGlassSampleSlotRegistry
 import com.xmankevin.lightspot.ui.unified.hdr.LocalHdrGlassSampleSlotRegistry
 import com.kyant.backdrop.backdrops.layerBackdrop
@@ -233,7 +235,10 @@ fun TopBarFrostedBackdropHost(
     // 优先用页级 registry（AdaptiveScaffold / Portrait Host），使层外回顶玻璃能 withHdrGlassSampleBackdrops
     val hdrSlotRegistry = LocalHdrGlassSampleSlotRegistry.current
         ?: remember { HdrGlassSampleSlotRegistry() }
+    // 本页记号：页内 HDR 图登记时带上，页底替身只画本页的图（登记表多页共用）
+    val hdrSampleOwner = remember { Any() }
     CompositionLocalProvider(
+        LocalHdrGlassSampleOwner provides hdrSampleOwner,
         LocalTopBarBackdrop provides listBackdrop,
         LocalTopBarMenuSampleBackdrop provides pageContentBackdrop,
         LocalFrostedBackplateAlpha provides backplateAlpha,
@@ -256,6 +261,7 @@ fun TopBarFrostedBackdropHost(
             ) {
                 // HDR 采样兄弟层（挖洞树外），须在列表 layerBackdrop 之下
                 HdrGlassSampleSiblingHost(
+                    owner = hdrSampleOwner,
                     modifier = Modifier
                         .fillMaxSize()
                         .zIndex(0f),
@@ -285,6 +291,7 @@ fun TopBarFrostedBackdropHost(
                                 // 顶板伸进 Rail 时采样源必须同宽同原点，否则内容左缘会吃 pageBg 垫色竖条。
                                 .extendListViewportUnderNavigationRail(blendWithNavigationRail)
                                 .background(pageBg)
+                                .reportHdrSampleBackdropOrigin(listBackdrop)
                                 .layerBackdrop(listBackdrop),
                         ) {
                             Box(

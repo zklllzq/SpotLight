@@ -2,7 +2,6 @@ package com.xmankevin.lightspot.data.prefs
 
 import android.util.Log
 import com.xmankevin.lightspot.data.prefs.core.JsonPreferenceStore
-import com.xmankevin.lightspot.util.concurrent.sortedByLastModifiedSnapshot
 import com.xmankevin.lightspot.util.hash.sha256Hex
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -14,7 +13,6 @@ import java.io.File
 internal class ArticleBlockCacheFileStore(
     private val baseDir: File,
     private val json: Json = JsonPreferenceStore.sharedJson,
-    private val maxEntries: Int = 1600,
 ) {
     companion object {
         private const val TAG = "ArticleBlockCache"
@@ -37,7 +35,7 @@ internal class ArticleBlockCacheFileStore(
         return runCatching {
             val stored = json.decodeFromString(StoredArticleBlockCacheEntry.serializer(), file.readText())
             if (stored.link != link) return null
-            stored.entry
+            readableEntry(stored.entry)
         }.getOrNull()
     }
 
@@ -50,14 +48,14 @@ internal class ArticleBlockCacheFileStore(
             val stored = runCatching {
                 json.decodeFromString(StoredArticleBlockCacheEntry.serializer(), file.readText())
             }.getOrNull() ?: return@forEach
-            out[stored.link] = stored.entry
+            out[stored.link] = readableEntry(stored.entry)
         }
         return out
     }
 
     fun save(link: String, entry: ArticleBlockCacheEntry) {
         val dir = ensureDir() ?: return
-        val sanitized = sanitize(link, entry)
+        val sanitized = sanitize(entry)
         val payload = StoredArticleBlockCacheEntry(
             link = link,
             entry = sanitized,
@@ -68,7 +66,6 @@ internal class ArticleBlockCacheFileStore(
             file.writeText(json.encodeToString(StoredArticleBlockCacheEntry.serializer(), payload))
             file.setLastModified(payload.savedAt)
         }
-        pruneOldFilesIfNeeded(dir)
     }
 
     fun replaceAll(map: Map<String, ArticleBlockCacheEntry>) {
@@ -91,26 +88,32 @@ internal class ArticleBlockCacheFileStore(
         return deleted
     }
 
-    private fun sanitize(link: String, entry: ArticleBlockCacheEntry): ArticleBlockCacheEntry {
+    private fun readableEntry(entry: ArticleBlockCacheEntry): ArticleBlockCacheEntry {
+        val blockJson = readableBlockJson(entry.blockJson)
+        return if (blockJson == entry.blockJson) entry else entry.copy(blockJson = blockJson)
+    }
+
+    /** 旧版本曾把超长正文切到正好 50 万字符，读出来是半截 JSON。 */
+    private fun readableBlockJson(blockJson: String): String {
+        if (blockJson.isBlank() || blockJson.length > MAX_BLOCK_JSON_CHARS) return ""
+        if (blockJson.length < MAX_BLOCK_JSON_CHARS) return blockJson
+        val parsed = runCatching { json.parseToJsonElement(blockJson) }.isSuccess
+        if (!parsed) Log.w(TAG, "drop truncated blockJson on read length=${blockJson.length}")
+        return if (parsed) blockJson else ""
+    }
+
+    private fun sanitize(entry: ArticleBlockCacheEntry): ArticleBlockCacheEntry {
         val blockJson = if (entry.blockJson.length <= MAX_BLOCK_JSON_CHARS) {
             entry.blockJson
         } else {
-            Log.w(TAG, "blockJson truncated link=$link length=${entry.blockJson.length}")
-            entry.blockJson.take(MAX_BLOCK_JSON_CHARS)
+            // 从中间切开的 JSON 读回来会在解析时把进程打崩，超限直接当没有缓存。
+            Log.w(TAG, "drop oversized blockJson on save length=${entry.blockJson.length}")
+            ""
         }
         val rawBackup = entry.rawContentBackup?.let {
             if (it.length <= MAX_RAW_BACKUP_CHARS) it else it.take(MAX_RAW_BACKUP_CHARS)
         }
         return entry.copy(blockJson = blockJson, rawContentBackup = rawBackup)
-    }
-
-    private fun pruneOldFilesIfNeeded(dir: File) {
-        val files = dir.listFiles().orEmpty()
-        if (files.size <= maxEntries) return
-        val toDelete = files.asList()
-            .sortedByLastModifiedSnapshot()
-            .take(files.size - maxEntries)
-        toDelete.forEach { runCatching { it.delete() } }
     }
 
     private fun fileOf(link: String): File = File(baseDir, fileName(link))

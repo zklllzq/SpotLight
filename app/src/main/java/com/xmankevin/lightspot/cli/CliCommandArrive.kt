@@ -118,7 +118,8 @@ object CliCommandArrive {
             name == "home.evidence.browse" -> args["url"]
             name == "home.summary.tags.pick" ||
                 name == "home.search.tags.pick" -> args["tag"]
-            name == "article.gallery.open" -> args["url"]
+            name == "article.gallery.open" ||
+                name == "article.video.play" -> args["url"]
             name == "debug.hdr.verification" ||
                 name == "debug.live.verification" -> null
             name == "settings.inference.retry_background" -> args["lane"]

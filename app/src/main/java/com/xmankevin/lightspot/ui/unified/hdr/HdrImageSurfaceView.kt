@@ -2,9 +2,13 @@ package com.xmankevin.lightspot.ui.unified.hdr
 
 import android.graphics.Bitmap
 import android.os.Build
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -15,6 +19,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.Constraints
@@ -22,6 +27,9 @@ import androidx.compose.ui.viewinterop.AndroidView
 import com.xmankevin.lightspot.ui.adaptive.AdaptivePaneDragSession
 import com.xmankevin.lightspot.ui.adaptive.LocalAdaptivePaneDrag
 import com.xmankevin.lightspot.ui.adaptive.LocalPaneActive
+import com.xmankevin.lightspot.ui.unified.UnifiedContentFadeDurationMs
+import com.xmankevin.lightspot.ui.unified.glass.LocalOverlayBackdropHost
+import com.xmankevin.lightspot.ui.unified.glass.OverlayBackdropHost
 
 internal fun hdrSurfaceScaleMode(contentScale: ContentScale): HdrSurfaceScaleMode = when (contentScale) {
     ContentScale.Crop -> HdrSurfaceScaleMode.Crop
@@ -64,7 +72,30 @@ internal fun shouldAttachHdrImageSurfaceView(
     sdkInt: Int,
     /** 长出/收回没贴满时用软件图，表面不跟缩放，会画出过渡框。贴满后再挂表面。 */
     pageSettled: Boolean = true,
-): Boolean = paneActive && pageSettled && sdkInt >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
+    /**
+     * 面板或弹窗打开时页面在它们背后被缩放、模糊；独立表面不吃页面图层的模糊和缩放，
+     * 浮层玻璃采到的也是挖洞。会话期间用软件图，随页面一起糊，收起后再挂表面。
+     */
+    behindOverlay: Boolean = false,
+    /**
+     * 横屏切 TAB 时整栏横移进出。独立表面与页面图层不同步，切回时边移边挂会露出挖洞黑底、
+     * HDR 像从一侧被拉进图片框。横移期间用软件图，停稳后再挂表面并渐亮。
+     */
+    columnTraveling: Boolean = false,
+): Boolean = paneActive && pageSettled && !behindOverlay && !columnTraveling &&
+    sdkInt >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
+
+/**
+ * 卸表面前是否先停几帧等盖图上屏。表面销毁立即生效，盖图下一帧才上屏，不停就露一帧黑底。
+ * 长出 / 收回（返回上级页）同样要停：停帧期间本 View 不画，渲染线程随画盖图的同一帧撤下表面，
+ * 不会在盖图外露出未缩放的挖洞框；不停则组件当帧换成软件图，表面先销毁，返回时闪一帧黑底。
+ */
+internal fun shouldHoldHdrSurfaceForCover(
+    paneActive: Boolean,
+    pageSettled: Boolean,
+    behindOverlay: Boolean,
+    columnTraveling: Boolean,
+): Boolean = !pageSettled || behindOverlay || !paneActive || columnTraveling
 
 internal fun resolveHdrSurfaceFrozenSize(
     liveW: Int,
@@ -123,6 +154,12 @@ internal fun Modifier.hdrImageSurfaceLayoutFreeze(
  *
  * **隐藏窗格例外**：[!LocalPaneActive] 时改挂 Compose [Image] 卸掉 SurfaceView（打孔穿透），
  * 不违反可见页画质冻结。
+ *
+ * **面板 / 弹窗背后例外**（2026-12-15 用户拍板）：[OverlayBackdropHost.overlaySessionActive] 期间改挂 [Image]，
+ * 页面整体被糊、压暗，HDR 图随页面一起糊；浮层收起后重挂表面。
+ *
+ * **按压底栏 / 左栏滑块不盖图**（2026-12-15 用户：按着滑块 HDR 不能没）：外条按压整条缩放，
+ * 条内采页玻璃经 OverlayAncestorScaleBackdropEngine 乘回缩放的逆，页面原位重放，表面不被拖走。
  */
 @Composable
 fun HdrImageSurfaceView(
@@ -133,13 +170,29 @@ fun HdrImageSurfaceView(
 ) {
     val paneActive = LocalPaneActive.current
     val pageSettled = com.xmankevin.lightspot.ui.unified.LocalFluxGrowSettled.current()
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
-        shouldAttachHdrImageSurfaceView(paneActive, Build.VERSION.SDK_INT, pageSettled)
-    ) {
+    val behindOverlay = LocalOverlayBackdropHost.current?.overlaySessionActive?.value == true
+    val columnTraveling = com.xmankevin.lightspot.ui.unified.LocalFluxColumnTraveling.current
+    val attach = Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
+        shouldAttachHdrImageSurfaceView(paneActive, Build.VERSION.SDK_INT, pageSettled, behindOverlay, columnTraveling)
+    val holdReason = shouldHoldHdrSurfaceForCover(paneActive, pageSettled, behindOverlay, columnTraveling)
+    var surfaceHeld by remember(bitmap) { mutableStateOf(attach) }
+    LaunchedEffect(attach, holdReason) {
+        if (attach) {
+            surfaceHeld = true
+            return@LaunchedEffect
+        }
+        if (surfaceHeld && holdReason) {
+            repeat(HdrSurfaceDetachCoverFrames) { withFrameNanos { } }
+        }
+        surfaceHeld = false
+    }
+    val holdForCover = surfaceHeld && holdReason
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE && (attach || holdForCover)) {
         HdrImageSurfaceViewApi34(
             bitmap = bitmap,
             modifier = modifier,
             contentScale = contentScale,
+            forceCover = !attach,
         )
     } else {
         Image(
@@ -157,6 +210,8 @@ private fun HdrImageSurfaceViewApi34(
     bitmap: Bitmap,
     modifier: Modifier,
     contentScale: ContentScale,
+    /** 即将卸表面，或岛形滑块透镜在动：盖图常驻，表面撤下不画。 */
+    forceCover: Boolean,
 ) {
     val sampleKey = remember(bitmap) { Any() }
     val freezeHolder = remember { HdrSurfaceSizeFreezeHolder() }
@@ -164,9 +219,22 @@ private fun HdrImageSurfaceViewApi34(
     val paneDrag = LocalAdaptivePaneDrag.current
     var surfaceShown by remember(bitmap) { mutableStateOf(false) }
     var surfaceFirstFrameSignal by remember(bitmap) { mutableStateOf(false) }
+    val coverAlpha = remember(bitmap) { Animatable(1f) }
+    // 停帧撤下的表面若又重挂：盖图重新等新表面首帧，再渐隐。
+    LaunchedEffect(forceCover) {
+        if (!forceCover) return@LaunchedEffect
+        surfaceShown = false
+        surfaceFirstFrameSignal = false
+        coverAlpha.snapTo(1f)
+    }
     LaunchedEffect(surfaceFirstFrameSignal) {
         if (!surfaceFirstFrameSignal) return@LaunchedEffect
         withFrameNanos { }
+        // 普通图 → HDR 一律渐亮（首次加载、进屏、切回窗格、浮层收起），不一下跳亮。
+        coverAlpha.animateTo(
+            targetValue = 0f,
+            animationSpec = tween(UnifiedContentFadeDurationMs, easing = FastOutSlowInEasing),
+        )
         surfaceShown = true
     }
     ReportHdrGlassSampleSlot(
@@ -188,6 +256,7 @@ private fun HdrImageSurfaceViewApi34(
             },
             update = { view ->
                 view.onFirstFrameShown = { surfaceFirstFrameSignal = true }
+                view.setHiddenForDetach(forceCover)
                 view.setPaneDragInProgressSource(paneDrag::inProgress)
                 view.setHdrBitmap(bitmap)
                 view.setHostListScrollInProgress(listScrolling)
@@ -195,7 +264,10 @@ private fun HdrImageSurfaceViewApi34(
             onRelease = { view ->
                 view.release()
             },
+            // 盖图期间不画本 View：渲染线程发现表面节点不在树里，随画盖图的同一帧撤下表面；
+            // 页面采样层里也不再有这个节点，透镜重画页面时表面不会被摆走。
             modifier = Modifier
+                .drawWithContent { if (!forceCover) drawContent() }
                 .hdrSurfaceContentScaleLayout(
                     srcWidth = bitmap.width,
                     srcHeight = bitmap.height,
@@ -203,14 +275,19 @@ private fun HdrImageSurfaceViewApi34(
                 )
                 .hdrImageSurfaceLayoutFreeze(freezeHolder, paneDrag),
         )
-        // 挖洞表面会清掉画在它下面的像素：新表面交首帧前由同一张图盖在上面占位，首帧后撤掉。
-        if (!surfaceShown) {
+        // 挖洞表面会清掉画在它下面的像素：新表面交首帧前由同一张图盖在上面占位，首帧后渐隐撤掉。
+        if (!surfaceShown || forceCover) {
             Image(
                 bitmap = bitmap.asImageBitmap(),
                 contentDescription = null,
                 contentScale = contentScale,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer { alpha = if (forceCover) 1f else coverAlpha.value },
             )
         }
     }
 }
+
+/** 进浮层卸表面前盖图需上屏的帧数（主线程排帧到合成器呈现有 1～2 帧流水）。 */
+private const val HdrSurfaceDetachCoverFrames = 3

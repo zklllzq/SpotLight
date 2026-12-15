@@ -252,6 +252,28 @@ class BottomCapsuleIslandSamplingRegressionTest {
     }
 
     @Test
+    fun tabSelectionAmount_followsSliderLeavingTheSelectedSlot() {
+        assertEquals(1f, bottomTabSelectionAmount(0f, 0), 0.001f)
+        assertEquals(0.4f, bottomTabSelectionAmount(0.6f, 0), 0.001f)
+        assertEquals(0f, bottomTabSelectionAmount(1f, 0), 0.001f)
+        assertEquals(0.6f, bottomTabSelectionAmount(0.6f, 1), 0.001f)
+    }
+
+    @Test
+    fun tabSelection_withoutCatalogIsland_followsSelectedSlot() {
+        val noIslandBranch = KotlinAst.parse(locateSource("UnifiedBottomToolbar.kt"))
+            .collectDescendantsOfType<KtIfExpression>()
+            .singleOrNull { it.condition?.text == "!showCatalogIsland" }
+            ?.then
+            ?.text
+            .orEmpty()
+        assertTrue(
+            "没有选中岛时没人写滑块位置，底栏须自己把 dragIndex 同步到选中槽位，否则 TAB 选中色停在初始那一格",
+            noIslandBranch.hasCode("plate.dragIndex = selectedSlotIndex.toFloat()"),
+        )
+    }
+
+    @Test
     fun followFinger_isOneToOneInsideLimits_preservesGrabOffset_recordsOverscrollPastEdges() {
         val inside = bottomCapsuleIslandFollowFinger(
             startDragIndex = 1f,

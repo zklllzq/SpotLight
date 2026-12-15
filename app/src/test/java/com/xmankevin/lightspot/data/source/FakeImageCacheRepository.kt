@@ -14,6 +14,9 @@ class FakeImageCacheRepository : ImageCacheRepository {
 
     override suspend fun exists(url: String): Boolean = entries.containsKey(url)
 
+    override fun openDecodedStreamSync(url: String): InputStream? =
+        entries[url]?.let { java.util.Base64.getMimeDecoder().decode(it).inputStream() }
+
     override suspend fun get(url: String): String? = entries[url]
 
     override suspend fun getAll(limit: Int): Map<String, String> =

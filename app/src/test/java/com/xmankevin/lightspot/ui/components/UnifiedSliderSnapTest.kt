@@ -2,6 +2,7 @@ package com.xmankevin.lightspot.ui.components
 
 import com.xmankevin.lightspot.ui.unified.applyMagneticSnapToSliderSteps
 import com.xmankevin.lightspot.ui.unified.isSliderValueOnStep
+import com.xmankevin.lightspot.ui.unified.liquidSliderRejectsStaleExternal
 import com.xmankevin.lightspot.ui.unified.liquidSliderShouldAnimateExternalJump
 import com.xmankevin.lightspot.ui.unified.liquidSliderShouldFollowExternalValue
 import com.xmankevin.lightspot.ui.unified.liquidSliderValueFromFingerX
@@ -86,5 +87,12 @@ class UnifiedSliderSnapTest {
         assertFalse(liquidSliderShouldFollowExternalValue(dragging = false, displayed = 0.4f, incoming = 0.4f))
         assertTrue(liquidSliderShouldAnimateExternalJump(displayed = 0f, incoming = 0.4f))
         assertFalse(liquidSliderShouldAnimateExternalJump(displayed = 0.4f, incoming = 0.401f))
+    }
+
+    @Test
+    fun staleExternal_afterCommit_isIgnoredUntilPlaybackLeavesIt() {
+        assertTrue(liquidSliderRejectsStaleExternal(baseline = 0.45f, displayed = 0f, incoming = 0.45f, eps = 0.02f))
+        assertFalse(liquidSliderRejectsStaleExternal(baseline = 0.45f, displayed = 0f, incoming = 0f, eps = 0.02f))
+        assertFalse(liquidSliderRejectsStaleExternal(baseline = Float.NaN, displayed = 0f, incoming = 0.45f, eps = 0.02f))
     }
 }

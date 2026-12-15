@@ -15,6 +15,7 @@ import com.xmankevin.lightspot.ui.adaptive.ChildPaneRoute
 import com.xmankevin.lightspot.ui.adaptive.ChildPaneStackState
 import com.xmankevin.lightspot.ui.adaptive.TabChildContentDetector
 import com.xmankevin.lightspot.ui.adaptive.onSettingsSubPageChanged
+import com.xmankevin.lightspot.ui.adaptive.shouldDeferSettingsStackClearToOwnerPage
 import com.xmankevin.lightspot.ui.adaptive.overlayRouteOrNull
 import com.xmankevin.lightspot.ui.adaptive.reconcilePodcastTabWithCrossTabPlayingPodcast
 import com.xmankevin.lightspot.ui.adaptive.reconcilePortraitAfterLandscape
@@ -48,8 +49,17 @@ internal fun HomeTabReconcileEffects(
 ) {
             var lastSettingsSubPage by remember { mutableStateOf(openSubPage) }
             LaunchedEffect(openSubPage, selectedTab) {
-                if (selectedTab == ArticlePresentationTab.SETTINGS) {
+                if (selectedTab == ArticlePresentationTab.SETTINGS &&
+                    !shouldDeferSettingsStackClearToOwnerPage(
+                        landscapeSplit = useNavigationRail,
+                        previousSubPage = lastSettingsSubPage,
+                        currentSubPage = openSubPage,
+                        settingsChildStack = settingsChildStack,
+                    )
+                ) {
                     onSettingsSubPageChanged(lastSettingsSubPage, openSubPage, settingsChildStack, viewModel, articleSession)
+                }
+                if (selectedTab == ArticlePresentationTab.SETTINGS) {
                     lastSettingsSubPage = openSubPage
                 }
             }

@@ -6,7 +6,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -46,7 +45,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -60,7 +58,6 @@ import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.xmankevin.lightspot.ui.unified.display.displayCopyForUi
 import com.xmankevin.lightspot.util.display.DisplayTextKind
-import android.util.Log
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Job
@@ -97,20 +94,17 @@ internal val LiquidSliderExternalFollowSpec = tween<Float>(
     easing = FastOutSlowInEasing,
 )
 
-/**
- * 方案 C 滑条 thumb 跟的是 [DampedDragAnimation]，不是直接跟 [value]。
- * 外部进度（播放、seek、字幕）变化时必须把新值同步进动画；拖动中不得回写，避免抢手。
- */
 internal fun liquidSliderShouldFollowExternalValue(
     dragging: Boolean,
     displayed: Float,
     incoming: Float,
 ): Boolean = !dragging && displayed != incoming
 
-/**
- * 记忆续播 / 上下曲 / 暂停后归位：大跳走 [LiquidSliderExternalFollowSpec]；
- * 播放 400ms tick 等小步直接贴上，避免把大跳动画取消成瞬移。
- */
+/** 松手后若再吐出拖动前的进度，拇指已经离开该数则丢掉。 */
+internal fun liquidSliderRejectsStaleExternal(
+    baseline: Float, displayed: Float, incoming: Float, eps: Float,
+): Boolean = !baseline.isNaN() && abs(incoming - baseline) <= eps && abs(displayed - baseline) > eps
+
 internal const val LiquidSliderExternalJumpFraction = 0.02f
 
 internal fun liquidSliderShouldAnimateExternalJump(
@@ -119,14 +113,7 @@ internal fun liquidSliderShouldAnimateExternalJump(
     jumpFraction: Float = LiquidSliderExternalJumpFraction,
 ): Boolean = abs(incoming - displayed) >= jumpFraction
 
-/**
- * 统一滑块：主题色 thumb/active track，inactive track 半透明 onSurface。
- *
- * - 连续拖动（默认 [steps] = 0）：全程跟手，无阶梯卡顿。
- * - 离散档位（[steps] > 0）：底层仍连续跟手；接近各档位时磁吸；松手吸附到最近档。
- *
- * 播放进度、设置页整数值等场景均应使用本组件而非原生 [Slider]。
- */
+/** 统一滑块。连续档跟手；离散档磁吸后松手吸附。播放进度和设置整数都走这里。 */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun UnifiedSlider(
@@ -192,14 +179,19 @@ fun UnifiedSlider(
         )
         return
     }
+    val sliderState = remember(valueRange) {
+        SliderState(value, steps = 0, trackRange = valueRange)
+    }
+    sliderState.value = value.coerceIn(valueRange.start, valueRange.endInclusive)
     Slider(
-        value = value.coerceIn(valueRange.start, valueRange.endInclusive),
-        onValueChange = { raw ->
+        state = sliderState,
+        onValueChange = { raw: Float ->
             val next = if (discreteStepCount > 0) {
                 applyMagneticSnapToSliderSteps(raw, valueRange, discreteStepCount)
             } else {
                 raw.coerceIn(valueRange.start, valueRange.endInclusive)
             }
+            sliderState.value = next
             onValueChange(next)
             performStepSnapHapticIfNeeded(next)
         },
@@ -207,6 +199,7 @@ fun UnifiedSlider(
             if (discreteStepCount > 0) {
                 val snapped = snapSliderValueToNearestStep(value, valueRange, discreteStepCount)
                 if (snapped != value) {
+                    sliderState.value = snapped
                     onValueChange(snapped)
                 }
                 performStepSnapHapticIfNeeded(snapped)
@@ -216,9 +209,6 @@ fun UnifiedSlider(
         },
         modifier = sliderModifier,
         enabled = enabled,
-        valueRange = valueRange,
-        // 禁止交给 Material3 做阶梯量化，避免拖动「一卡一卡」不跟手；刻度绘制在 [UnifiedSliderTrack]。
-        steps = 0,
         colors = sliderColors,
         interactionSource = interactionSource,
         thumb = {
@@ -229,9 +219,9 @@ fun UnifiedSlider(
                 modifier = Modifier.onSizeChanged { measuredThumbWidthPx = it.width.toFloat() },
             )
         },
-        track = { sliderState ->
+        track = { state ->
             UnifiedSliderTrack(
-                sliderState = sliderState,
+                sliderState = state,
                 stepCount = discreteStepCount,
                 colors = sliderColors,
                 enabled = enabled,
@@ -481,6 +471,8 @@ private fun LiquidSlider(
     val latestValue = rememberUpdatedState(value)
     var dragging by remember { mutableStateOf(false) }
     var pendingChange by remember { mutableFloatStateOf(Float.NaN) }
+    var externalHold by remember { mutableFloatStateOf(Float.NaN) }
+    var gestureBaseline by remember { mutableFloatStateOf(Float.NaN) }
     var publishJob by remember { mutableStateOf<Job?>(null) }
     val trackBackdrop = rememberLayerBackdrop()
     fun publishChange(next: Float, immediate: Boolean) {
@@ -519,13 +511,21 @@ private fun LiquidSlider(
                 visibilityThreshold = ((valueRange.endInclusive - valueRange.start) * 0.001f).coerceAtLeast(0.0001f),
                 initialScale = 1f,
                 pressedScale = 1.5f,
-                onDragStarted = {},
-                onDragStopped = {},
-                onDrag = { _, _ -> },
+                onDragStarted = {}, onDragStopped = {}, onDrag = { _, _ -> },
             )
         }
         LaunchedEffect(animation) {
             snapshotFlow { latestValue.value to dragging }.collectLatest { (v, isDrag) ->
+                val span = (rangeState.value.endInclusive - rangeState.value.start).coerceAtLeast(0.001f)
+                val eps = (span * LiquidSliderExternalJumpFraction).coerceAtLeast(0.001f)
+                if (liquidSliderRejectsStaleExternal(gestureBaseline, animation.value, v, eps)) return@collectLatest
+                val hold = externalHold
+                val base = gestureBaseline
+                if (!base.isNaN() && abs(v - base) > eps && (hold.isNaN() || abs(v - hold) > eps)) {
+                    gestureBaseline = Float.NaN; externalHold = Float.NaN
+                } else if (!hold.isNaN() && abs(v - hold) > eps) {
+                    return@collectLatest
+                }
                 if (liquidSliderShouldFollowExternalValue(isDrag, animation.value, v)) {
                     if (liquidSliderShouldAnimateExternalJump(animation.value, v)) {
                         animation.animateExternalValueTo(v, LiquidSliderExternalFollowSpec)
@@ -551,7 +551,11 @@ private fun LiquidSlider(
                     if (!enabled) return@pointerInput
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
-                        val touchSlop = viewConfiguration.touchSlop
+                        down.consume()
+                        dragging = true
+                        gestureBaseline = latestValue.value
+                        animation.snapToValue(animation.value)
+                        try {
                         val innerTrackPx = size.width.toFloat() - 2f * gutterPx
                         fun applyFinger(fingerX: Float) {
                             val range = rangeState.value
@@ -571,7 +575,6 @@ private fun LiquidSlider(
                             publishChange(next, immediate = false)
                         }
                         fun finishDrag() {
-                            dragging = false
                             val range = rangeState.value
                             val stepCount = stepsState.value
                             val snapped = if (stepCount > 0) {
@@ -579,57 +582,45 @@ private fun LiquidSlider(
                             } else {
                                 animation.value.coerceIn(range.start, range.endInclusive)
                             }
+                            externalHold = snapped
                             publishChange(snapped, immediate = true)
                             animation.animateToValue(snapped)
                             finishedState.value()
-                            Log.d("LiquidSlider", "dragEnd value=$snapped")
                         }
-                        var started = false
-                        while (!started) {
-                            val event = awaitPointerEvent()
-                            val change = event.changes.firstOrNull { it.id == down.id }
-                                ?: return@awaitEachGesture
-                            if (change.changedToUpIgnoreConsumed()) {
-                                if (!change.isConsumed) {
-                                    change.consume()
-                                    val range = rangeState.value
-                                    val raw = liquidSliderValueFromFingerX(
-                                        change.position.x - gutterPx,
-                                        innerTrackPx.coerceAtLeast(1f),
-                                        range,
-                                        isLtr,
-                                    )
-                                    val next = if (stepsState.value > 0) {
-                                        snapSliderValueToNearestStep(raw, range, stepsState.value)
-                                    } else {
-                                        raw.coerceIn(range.start, range.endInclusive)
-                                    }
-                                    animation.animateToValue(next)
-                                    publishChange(next, immediate = true)
-                                    finishedState.value()
-                                    Log.d("LiquidSlider", "tap value=$next")
-                                }
-                                return@awaitEachGesture
-                            }
-                            if (change.isConsumed) return@awaitEachGesture
+                        val touchSlop = viewConfiguration.touchSlop
+                        var dragged = false
+                        dragOwningEveryEvent(down.id) { change ->
                             val dx = change.position.x - down.position.x
                             val dy = change.position.y - down.position.y
-                            if (abs(dx) >= touchSlop && abs(dx) >= abs(dy)) {
-                                change.consume()
-                                started = true
-                                dragging = true
+                            if (!dragged && (abs(dx) >= touchSlop || abs(dy) >= touchSlop)) {
+                                dragged = true
                                 animation.press()
-                                Log.d("LiquidSlider", "dragStart x=${change.position.x}")
-                                applyFinger(change.position.x)
-                            } else if (abs(dy) >= touchSlop && abs(dy) > abs(dx)) {
-                                return@awaitEachGesture
                             }
+                            if (dragged) applyFinger(change.position.x)
                         }
-                        drag(down.id) { change ->
-                            change.consume()
-                            applyFinger(change.position.x)
+                        if (dragged) {
+                            finishDrag()
+                        } else {
+                            val range = rangeState.value
+                            val raw = liquidSliderValueFromFingerX(
+                                down.position.x - gutterPx,
+                                innerTrackPx.coerceAtLeast(1f),
+                                range,
+                                isLtr,
+                            )
+                            val next = if (stepsState.value > 0) {
+                                snapSliderValueToNearestStep(raw, range, stepsState.value)
+                            } else {
+                                raw.coerceIn(range.start, range.endInclusive)
+                            }
+                            externalHold = next
+                            animation.animateToValue(next)
+                            publishChange(next, immediate = true)
+                            finishedState.value()
                         }
-                        finishDrag()
+                        } finally {
+                            dragging = false
+                        }
                     }
                 },
             contentAlignment = Alignment.CenterStart,
@@ -643,11 +634,7 @@ private fun LiquidSlider(
                     .clip(CatalogLiquidCapsuleShape)
                     .height(LiquidSliderTrackHeight),
             ) {
-                Box(
-                    Modifier
-                        .matchParentSize()
-                        .background(trackIdle),
-                )
+                Box(Modifier.matchParentSize().background(trackIdle))
                 Box(
                     Modifier
                         .matchParentSize()

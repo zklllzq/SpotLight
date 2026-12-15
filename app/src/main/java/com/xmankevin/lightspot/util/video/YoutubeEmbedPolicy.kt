@@ -4,8 +4,8 @@ import android.webkit.JavascriptInterface
 
 /**
  * YouTube 嵌入文档。
- * 播放器文档基址用文章页，没有文章页才用这条视频自己的地址。
- * 用 youtube.com 首页当基址时，嵌入播放器会报错，全屏页只剩外部打开。
+ * 播放器文档基址用文章页。文章页或回退地址落在 YouTube 自己的域名上时不用它做基址，
+ * 否则嵌入播放器报错，全屏页只剩外部打开。
  * iframe 用 www.youtube.com/embed，已登录 Cookie 能进播放器；不用 nocookie。
  */
 object YoutubeEmbedPolicy {
@@ -17,11 +17,22 @@ object YoutubeEmbedPolicy {
         return if (page.startsWith("http://") || page.startsWith("https://")) page else ""
     }
 
-    /** 文章页优先。两边都不是 http(s) 时返回空，禁止再落到 youtube.com 首页。 */
+    /** 文章页优先。YouTube 域名和无法解析的地址都返回空，禁止用嵌入地址或首页当文档基址。 */
     fun playbackDocumentBase(articlePageUrl: String?, fallbackUrl: String): String {
         val article = baseUrl(articlePageUrl)
-        if (article.isNotEmpty()) return article
-        return baseUrl(fallbackUrl)
+        if (article.isNotEmpty() && !isYoutubeDocumentHost(article)) return article
+        val fallback = baseUrl(fallbackUrl)
+        if (fallback.isNotEmpty() && !isYoutubeDocumentHost(fallback)) return fallback
+        return ""
+    }
+
+    private fun isYoutubeDocumentHost(url: String): Boolean {
+        val host = runCatching { java.net.URI(url.trim()).host?.lowercase() }.getOrNull() ?: return false
+        return host == "youtu.be" ||
+            host == "youtube.com" ||
+            host.endsWith(".youtube.com") ||
+            host == "youtube-nocookie.com" ||
+            host.endsWith(".youtube-nocookie.com")
     }
 
     fun embedPageUrl(videoId: String): String =

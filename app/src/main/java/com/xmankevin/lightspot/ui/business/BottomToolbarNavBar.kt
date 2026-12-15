@@ -28,7 +28,6 @@ fun BottomToolbarNavBar(
     ) {
         BottomToolbarTabRow(
             items = items,
-            selectedIndex = selectedIndex,
             onItemSelected = onItemSelected,
         )
     }

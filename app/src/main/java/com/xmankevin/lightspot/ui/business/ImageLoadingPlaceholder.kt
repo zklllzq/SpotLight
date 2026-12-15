@@ -13,10 +13,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 
 /**
@@ -28,7 +28,7 @@ fun ShimmerPlaceholder(
     backgroundColor: Color = MaterialTheme.colorScheme.surfaceVariant
 ) {
     val infinite = rememberInfiniteTransition(label = "shimmer")
-    val alpha by infinite.animateFloat(
+    val alpha = infinite.animateFloat(
         initialValue = 0.15f,
         targetValue = 0.4f,
         animationSpec = infiniteRepeatable(
@@ -42,10 +42,12 @@ fun ShimmerPlaceholder(
             .fillMaxSize()
             .background(backgroundColor)
     ) {
+        // 透明度只在自己的层里读。占位常挂在长正文里，组合期读会每帧把整篇正文重画。
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.White.copy(alpha = alpha))
+                .graphicsLayer { this.alpha = alpha.value }
+                .background(Color.White)
         )
     }
 }
@@ -82,8 +84,9 @@ fun ImageLoadingPlaceholder(
                 .padding(16.dp),
             contentAlignment = Alignment.Center
         ) {
+            // 转圈每帧重画，放进自己的层，不把外面的正文一起标脏。
             CircularProgressIndicator(
-                modifier = Modifier.size(32.dp),
+                modifier = Modifier.size(32.dp).graphicsLayer(),
                 strokeWidth = 2.dp,
                 color = loadingIndicatorColor ?: MaterialTheme.colorScheme.primary
             )

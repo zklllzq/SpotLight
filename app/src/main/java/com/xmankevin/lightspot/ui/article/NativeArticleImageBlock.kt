@@ -1,11 +1,13 @@
 package com.xmankevin.lightspot.ui.article
 
 import com.xmankevin.lightspot.data.article.ArticleFullscreenGalleryAnchorKeys
+import com.xmankevin.lightspot.debugpack.rememberDebugForceArticleImageFailure
 import com.xmankevin.lightspot.data.article.ArticleImageRatioCache
 import com.xmankevin.lightspot.data.article.ArticleFullscreenGalleryAnchorRegistry
 import com.xmankevin.lightspot.data.article.ArticleImageBlockLayout
 import com.xmankevin.lightspot.data.article.ArticleOpaqueCropCache
 import com.xmankevin.lightspot.data.article.ImageBlockHdBitmapCache
+import com.xmankevin.lightspot.data.image.ArticleImageNoGainmapStore
 import com.xmankevin.lightspot.cli.cliHit
 import android.util.Log
 import coil3.SingletonImageLoader
@@ -72,6 +74,9 @@ import com.xmankevin.lightspot.BuildConfig
 import com.xmankevin.lightspot.data.image.scheduleImageCachePersist
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import com.xmankevin.lightspot.ui.article.video.launchFullscreenActivity
+import com.xmankevin.lightspot.util.video.VideoSource
+import com.xmankevin.lightspot.util.video.VideoSourceResolver
 import androidx.compose.ui.platform.LocalDensity
 import com.xmankevin.lightspot.ui.business.UnifiedImage
 import com.xmankevin.lightspot.data.image.ArticleImageUrls
@@ -126,6 +131,7 @@ internal fun updateImageAspectRatioIfNeeded(
 /** 窗口锚点非 Snapshot；[onGloballyPositioned] 禁止写 mutableState 以免栏宽每帧重组正文图。 */
 internal class ArticleImageWindowBoundsHolder {
     var bounds: IntRect = IntRect.Zero
+    var anchorRatio: Float? = null
 }
 
 @Composable
@@ -134,7 +140,6 @@ internal fun ImageBlockView(
     modifier: Modifier = Modifier,
     onImageClick: ((String, IntRect) -> Unit)? = null,
     onLinkClick: ((String) -> Unit)? = null,
-    cachedArticles: Map<String, FeedItem>? = null,
     articleLink: String? = null,
     currentArticle: FeedItem? = null,
     onImageDecoded: (() -> Unit)? = null,
@@ -190,8 +195,9 @@ internal fun ImageBlockView(
     }
     var remoteSvgDecodeFailed by remember(block.url) { mutableStateOf(false) }
     val imageFailures = LocalArticleImageFailures.current
-    var imageFailed by remember(block.url, imageFailures) {
-        mutableStateOf(imageFailures?.isFailed(block.url) == true)
+    val debugForceFailure = rememberDebugForceArticleImageFailure()
+    var imageFailed by remember(block.url, imageFailures, debugForceFailure) {
+        mutableStateOf(debugForceFailure || imageFailures?.isFailed(block.url) == true)
     }
     // 整篇是一个选区项，块级图不会被 Lazy 卸掉。视口外不挂解码和 HDR 表面。
     val bandOrientation = LocalConfiguration.current.orientation
@@ -226,6 +232,20 @@ internal fun ImageBlockView(
             ArticleImageCacheKeys.preview(block.url, paneWidthPx)
         }
         val hasReliableHtmlRatio = ArticleImageBlockLayout.hasReliableHtmlAspectRatio(block)
+        // 原图已在磁盘缓存时，解码前先按文件头定尺寸；还没下载的等解码回调，比例口径与解码一致。
+        LaunchedEffect(block.url, hasReliableHtmlRatio, debugForceFailure) {
+            if (debugForceFailure || hasReliableHtmlRatio || ArticleImageUrls.isLikelyGifUrl(block.url)) return@LaunchedEffect
+            if (resolvedAspectRatio.isFinite() && ArticleImageNoGainmapStore.isPlainStill(block.url)) {
+                return@LaunchedEffect
+            }
+            val size = ArticleImageNoGainmapStore.sniffInlineHeader(imageContext, block.url)
+                ?: return@LaunchedEffect
+            updateImageAspectRatioIfNeeded(
+                block,
+                resolvedAspectRatio,
+                ArticleImageBlockLayout.aspectRatioFromDecoded(block, size.first, size.second),
+            ) { resolvedAspectRatio = it }
+        }
         val preferredReferer = UrlOriginUtil.urlOrigin(currentArticle?.link)
         val media = LocalArticleMedia.current
         val repositoryCached = ArticleImagePipeline.exists(media, block.url)
@@ -245,7 +265,8 @@ internal fun ImageBlockView(
         if (canRenderImage) {
             SideEffect { imageChromeMounted = true }
         }
-        LaunchedEffect(block.url) {
+        LaunchedEffect(block.url, debugForceFailure) {
+            if (debugForceFailure) return@LaunchedEffect
             ArticleImagePipeline.warmIfCached(media, imageContext, block.url)
             offlineCoilWarmReady = true
         }
@@ -256,8 +277,8 @@ internal fun ImageBlockView(
                 "image_skip_flash url=${block.url} ratioCached=${cachedRatio != null}",
             )
         }
-        LaunchedEffect(block.url, mediaDecodeAllowed, paneWidthPx, currentArticle?.link) {
-            if (!mediaDecodeAllowed || isLikelyGif || !isRemoteSvg) return@LaunchedEffect
+        LaunchedEffect(block.url, mediaDecodeAllowed, paneWidthPx, currentArticle?.link, debugForceFailure) {
+            if (debugForceFailure || !mediaDecodeAllowed || isLikelyGif || !isRemoteSvg) return@LaunchedEffect
             remoteSvgDecodeFailed = false
             hdBitmap?.takeIf { !it.isRecycled }?.let { existing ->
                 if (!isRemoteSvg || (
@@ -417,7 +438,31 @@ internal fun ImageBlockView(
             } else {
                 Modifier.fillMaxWidth()
             }
-            if (imageFailed) {
+            val failedAsVideo = remember(block.url, imageFailed) {
+                if (imageFailed) {
+                    VideoSourceResolver.resolve(block.url)
+                        .takeUnless { it is VideoSource.Unsupported }
+                } else {
+                    null
+                }
+            }
+            if (failedAsVideo != null) {
+                ArticleImageExternalOpen(
+                    label = "播放",
+                    detail = "这段媒体在应用内播放",
+                    icon = Icons.Default.PlayArrow,
+                    cliId = "article.video.play.${block.url}",
+                    onClick = {
+                        launchFullscreenActivity(
+                            context = imageContext,
+                            blockId = blockId ?: block.url,
+                            source = failedAsVideo,
+                            coverUrl = null,
+                            articlePageUrl = articleLink ?: currentArticle?.link,
+                        )
+                    },
+                )
+            } else if (imageFailed) {
                 ArticleImageExternalOpen(
                     onClick = { onLinkClick?.invoke(block.url) },
                 )
@@ -434,7 +479,12 @@ internal fun ImageBlockView(
                     .cliHit("article.gallery.open.${block.url}")
                     .onGloballyPositioned { coordinates ->
                         val bounds = coordinates.boundsInWindow().roundToIntRect()
+                        // 位置没变但比例刚定下来时也要登记落点，所以位置和比例一起比。
+                        if (imageBoundsHolder.bounds == bounds && imageBoundsHolder.anchorRatio == safeAspectRatio) {
+                            return@onGloballyPositioned
+                        }
                         imageBoundsHolder.bounds = bounds
+                        imageBoundsHolder.anchorRatio = safeAspectRatio
                         val ratioForAnchor = safeAspectRatio ?: return@onGloballyPositioned
                         ArticleFullscreenGalleryAnchorRegistry.update(
                             ArticleFullscreenGalleryAnchorKeys.remoteImage(block.url),
@@ -580,7 +630,6 @@ internal fun ImageBlockView(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 4.dp),
                     onLinkClick = onLinkClick,
-                    cachedArticles = cachedArticles,
                     articleLink = articleLink,
                 )
             } ?: block.caption?.takeIf { it.isNotBlank() }?.let { cap ->
@@ -597,7 +646,13 @@ internal fun ImageBlockView(
 }
 
 @Composable
-private fun ArticleImageExternalOpen(onClick: () -> Unit) {
+private fun ArticleImageExternalOpen(
+    onClick: () -> Unit,
+    label: String = "外部打开",
+    detail: String = "此图片无法在应用内显示",
+    icon: androidx.compose.ui.graphics.vector.ImageVector = Icons.AutoMirrored.Filled.OpenInNew,
+    cliId: String? = null,
+) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -610,20 +665,21 @@ private fun ArticleImageExternalOpen(onClick: () -> Unit) {
         ) {
             UnifiedCircleButton(
                 onClick = onClick,
-                icon = Icons.AutoMirrored.Filled.OpenInNew,
-                contentDescription = "外部打开",
+                icon = icon,
+                contentDescription = label,
+                cliId = cliId,
             )
         }
         Spacer(modifier = Modifier.height(10.dp))
         DisplayText(
-            text = "外部打开",
+            text = label,
             kind = DisplayTextKind.Title,
             style = MaterialTheme.typography.titleSmall,
             textAlign = TextAlign.Center,
         )
         Spacer(modifier = Modifier.height(4.dp))
         DisplayText(
-            text = "此图片无法在应用内显示",
+            text = detail,
             kind = DisplayTextKind.Description,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,

@@ -32,6 +32,9 @@ internal fun DebugSettingsPage(
 @Composable
 internal fun rememberDebugPullScript(): DebugPullScript = DebugPullScript.Live
 
+@Composable
+internal fun rememberDebugForceArticleImageFailure(): Boolean = false
+
 internal suspend fun debugResumeSwitchReplacesRefresh(): Boolean = false
 
 internal suspend fun debugTimedAutoRefreshReplacesNetwork(): Boolean = false

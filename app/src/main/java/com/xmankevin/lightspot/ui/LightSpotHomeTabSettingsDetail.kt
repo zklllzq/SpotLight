@@ -6,8 +6,17 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberUpdatedState
+import com.xmankevin.lightspot.ui.adaptive.settingsL2PageKey
+import com.xmankevin.lightspot.ui.article.rememberArticleSessionViewModel
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.xmankevin.lightspot.core.motion.childPaneEntersFromBelow
@@ -20,6 +29,8 @@ import com.xmankevin.lightspot.ui.adaptive.ChildPaneStackState
 import com.xmankevin.lightspot.ui.adaptive.LandscapeChildPaneStackAnimatedOverlay
 import com.xmankevin.lightspot.ui.adaptive.PaneNavDirection
 import com.xmankevin.lightspot.ui.adaptive.overlayRouteOrNull
+import com.xmankevin.lightspot.ui.adaptive.clearWithSideEffects
+import com.xmankevin.lightspot.ui.unified.LocalFluxColumnTraveling
 import com.xmankevin.lightspot.ui.adaptive.SettingsL2PageStore
 import com.xmankevin.lightspot.ui.adaptive.rememberLandscapeSettingsL2Callbacks
 import com.xmankevin.lightspot.ui.screens.HomeViewModel
@@ -67,8 +78,7 @@ internal fun LandscapeSettingsDetailContent(
 ) {
     // ai_search_result 与 inference_tasks 共用同一外层内容键（避免外层重复淡切）。
     // STOP_2 S4：设置 L2 子页改为 Push/Pop 横向 slide，与竖屏 L2 进入动画对齐。
-    val settingsSubPageTarget =
-        if (activeSubPage == "ai_search_result") "inference_tasks" else activeSubPage
+    val settingsSubPageTarget = settingsL2PageKey(activeSubPage)
     val settingsSwitch = remember { SettingsPaneSwitchStore() }
     val settingsSubPageDirection = remember(settingsSubPageTarget) {
         settingsSwitch.direction(settingsSubPageTarget)
@@ -86,9 +96,21 @@ internal fun LandscapeSettingsDetailContent(
         podcastEntries = podcastEntries,
         onExpandPodcastFullScreen = onExpandPodcastFullScreen,
     )
+    val settingsPodcastCover =
+        podcastCoversSettings && settingsSubPageTarget != null
+    val overlayRoute = settingsChildStack.overlayRouteOrNull()
+    // 子栏（L3 及更深）归属压上去时所在的子页，画在那一页里。父栏换入口时整页连同子栏按入口上下离场，
+    // 离场播完后清栈，再回原子页显示子页本身。关闭子栏时归属保留到收回动画播完。
+    val stackOwnerLatch = remember { mutableStateOf<String?>(null) }
+    val stackOwner = resolveSettingsChildStackOwner(
+        latched = stackOwnerLatch.value,
+        target = settingsSubPageTarget,
+        overlayOpen = overlayRoute != null,
+    )
+    SideEffect { stackOwnerLatch.value = stackOwner }
     // 空页面也是父级：常驻在子页下面，上面压着子页 / 子栏时同样缩小压暗，跟手返回时按进度退回。
     val settingsLampDepth = (if (settingsSubPageTarget != null) 1 else 0) +
-        (if (settingsChildStack.overlayRouteOrNull() != null) 1 else 0) +
+        (if (overlayRoute != null) 1 else 0) +
         (if (podcastCoversSettings) 1 else 0)
     FluxColumnLamp(
         FluxLampKind.Shelf,
@@ -96,8 +118,47 @@ internal fun LandscapeSettingsDetailContent(
             .fluxCovered(covered = settingsLampDepth > 0, pad = true, depth = settingsLampDepth.coerceAtLeast(1))
             .background(MaterialTheme.colorScheme.background),
     )
-    val settingsPodcastCover =
-        podcastCoversSettings && settingsSubPageTarget != null
+    val currentTarget by rememberUpdatedState(settingsSubPageTarget)
+    val stackArticleSession = rememberArticleSessionViewModel()
+    // 换走后归属页还没离场完就又点回来：回来显示子页本身，子栏就地收回。
+    val stackReleasePending = remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(settingsSubPageTarget) {
+        val owner = stackOwnerLatch.value
+        val pending = stackReleasePending.value
+        when {
+            owner != null && settingsSubPageTarget != owner && settingsChildStack.overlayRouteOrNull() != null ->
+                stackReleasePending.value = owner
+            pending != null && pending == settingsSubPageTarget -> {
+                stackReleasePending.value = null
+                if (settingsChildStack.overlayRouteOrNull() != null) {
+                    settingsChildStack.clearWithSideEffects(viewModel, stackArticleSession)
+                }
+            }
+            else -> stackReleasePending.value = null
+        }
+    }
+    val childStackOverlay: @Composable (Boolean) -> Unit = { backHandling ->
+        LandscapeChildPaneStackAnimatedOverlay(
+            visible = overlayRoute != null,
+            stack = settingsChildStack,
+            viewModel = viewModel,
+            podcastViewModel = podcastViewModel,
+            playbackState = playbackState,
+            podcastEntries = podcastEntries,
+            context = context,
+            scope = scope,
+            isDark = isDark,
+            articlePresentationTab = ArticlePresentationTab.SETTINGS,
+            childPaneScrollStates = settingsChildPaneScrollStates,
+            backHandlingEnabled = backHandling,
+            onOpenAiSearchFromHome = {
+                setOpenSubPage("ai_search_result")
+            },
+            playPodcastWithProgress = playPodcastWithProgress,
+            onExpandPodcastFullScreen = onExpandPodcastFullScreen,
+            label = "settingsLandscapeChildOverlay",
+        )
+    }
     Box(Modifier.fluxCovered(covered = settingsPodcastCover, pad = true)) {
         AdaptivePaneAnimatedContent(
             targetState = settingsSubPageTarget,
@@ -112,15 +173,10 @@ internal fun LandscapeSettingsDetailContent(
                     } else {
                         Modifier
                     },
-                )
-                .fluxCovered(
-                    covered = settingsSubPageTarget != null &&
-                        settingsChildStack.overlayRouteOrNull() != null,
-                    pad = true,
                 ),
             label = "settingsSubPageTransition",
             backEnabled = settingsTabSelected &&
-                settingsChildStack.overlayRouteOrNull() == null &&
+                overlayRoute == null &&
                 openSubPage != "ai_search_result",
             onBackCommit = { setOpenSubPage(null) },
             replaceTravels = true,
@@ -128,32 +184,55 @@ internal fun LandscapeSettingsDetailContent(
             anchorKeyOf = { it as? String },
         ) { subPage ->
             if (subPage is String) {
-                settingsL2Pages.page(subPage)(landscapeL2Callbacks, activeSubPage, isDark)
+                val ownsStack = subPage == stackOwner
+                val leaving = subPage != settingsSubPageTarget
+                // 离场页在换页位移里，HDR 表面同样不挂（与换栏横移同一口径）。
+                CompositionLocalProvider(
+                    LocalFluxColumnTraveling provides (LocalFluxColumnTraveling.current || leaving),
+                ) {
+                    Box(Modifier.fillMaxSize()) {
+                        Box(
+                            Modifier
+                                .fillMaxSize()
+                                .fluxCovered(covered = ownsStack && overlayRoute != null, pad = true),
+                        ) {
+                            settingsL2Pages.page(subPage)(landscapeL2Callbacks, activeSubPage, isDark)
+                        }
+                        if (ownsStack) {
+                            childStackOverlay(settingsTabSelected && !leaving)
+                            DisposableEffect(Unit) {
+                                onDispose {
+                                    if (currentTarget != subPage && settingsChildStack.overlayRouteOrNull() != null) {
+                                        settingsChildStack.clearWithSideEffects(viewModel, stackArticleSession)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
             } else {
                 Box(Modifier.fillMaxSize())
             }
         }
-        LandscapeChildPaneStackAnimatedOverlay(
-            visible = settingsChildStack.overlayRouteOrNull() != null,
-            stack = settingsChildStack,
-            viewModel = viewModel,
-            podcastViewModel = podcastViewModel,
-            playbackState = playbackState,
-            podcastEntries = podcastEntries,
-            context = context,
-            scope = scope,
-            isDark = isDark,
-            articlePresentationTab = ArticlePresentationTab.SETTINGS,
-            childPaneScrollStates = settingsChildPaneScrollStates,
-            backHandlingEnabled = settingsTabSelected,
-            onOpenAiSearchFromHome = {
-                setOpenSubPage("ai_search_result")
-            },
-            playPodcastWithProgress = playPodcastWithProgress,
-            onExpandPodcastFullScreen = onExpandPodcastFullScreen,
-            label = "settingsLandscapeChildOverlay",
-        )
+        // 没有子页可归属（如恢复时只剩子栈）：照旧叠在整栏上面。
+        if (stackOwner == null && overlayRoute != null) {
+            childStackOverlay(settingsTabSelected)
+        }
     }
+}
+
+/**
+ * 横屏设置子栏归属的子页：子栏开着时锁定在压上去那一页；关着时只在仍停在那一页时保留（收回动画播完），
+ * 换到别的子页即清空，下次在哪页压上去就归哪页。
+ */
+internal fun resolveSettingsChildStackOwner(
+    latched: String?,
+    target: String?,
+    overlayOpen: Boolean,
+): String? = when {
+    overlayOpen -> latched ?: target
+    latched != null && latched == target -> latched
+    else -> null
 }
 
 /**

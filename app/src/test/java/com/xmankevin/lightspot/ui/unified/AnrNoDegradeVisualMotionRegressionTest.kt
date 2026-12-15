@@ -187,7 +187,7 @@ class AnrNoDegradeVisualMotionRegressionTest {
         val menu = locateSource("UnifiedMenu.kt").readCode()
         assertFalse("菜单透明度禁止 by 组合读", menu.hasCode("val hostAlpha by animateFloatAsState"))
         assertFalse("菜单缩放禁止 by 组合读", menu.hasCode("val panelScale by animateFloatAsState"))
-        assertTrue("菜单弹出缩放与透明度保持", menu.hasCode("scaleX = panelScale.value") && menu.hasCode("alpha = hostAlpha.value"))
+        assertTrue("菜单弹出缩放与透明度保持", menu.hasCode("scaleX = panelScale.value") && menu.hasCode("val fade = hostAlpha.value") && menu.hasCode("alpha = fade"))
         val dialog = locateSource("UnifiedDialogOverlay.kt").readCode()
         assertFalse("弹窗遮罩禁止组合读", dialog.hasCode(".background(Color.Black.copy(alpha = scrim.value))"))
         assertTrue(dialog.hasCode("drawRect(Color.Black.copy(alpha = scrim.value))"))

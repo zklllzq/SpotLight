@@ -17,12 +17,18 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.TextFieldDecorator
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -99,26 +105,69 @@ private fun UnifiedTextFieldEditableSlot(
 }
 
 /**
- * String 适配：只在正文变化时回写父级，选区/光标变化不触发父级重组，避免选择柄闪灭。
+ * String 适配：正文放在 [TextFieldState]，光标留在状态里。
+ * 只在正文变化时回写父级，选区/光标变化不触发父级重组，避免选择柄闪灭。
+ * 父级改写回传值（裁剪、替换）会同步回输入框；父级若不更新 value（直接拒收）不会重组，输入框仍显示所输内容。
  */
 @Composable
 private fun rememberSyncedTextFieldValue(
     value: String,
     onValueChange: (String) -> Unit,
-): Pair<TextFieldValue, (TextFieldValue) -> Unit> {
-    var internal by remember { mutableStateOf(TextFieldValue(value)) }
-    val shown = internal.copy(text = value)
+): TextFieldState {
+    val state = remember { TextFieldState(value) }
+    var echoed by remember { mutableStateOf(value) }
+    val latestExternal = rememberUpdatedState(value)
+    val latestOnChange = rememberUpdatedState(onValueChange)
+    LaunchedEffect(state) {
+        snapshotFlow { state.text.toString() }.collect { text ->
+            if (latestExternal.value != text && echoed != text) {
+                echoed = text
+                latestOnChange.value(text)
+            }
+        }
+    }
     SideEffect {
-        if (shown != internal) {
-            internal = shown
+        if (value != echoed) {
+            echoed = value
+            state.edit {
+                replace(0, length, value)
+                if (selection.end > length) selection = androidx.compose.ui.text.TextRange(length)
+            }
         }
     }
-    return shown to { next ->
-        internal = next
-        if (value != next.text) {
-            onValueChange(next.text)
+    return state
+}
+
+/**
+ * 调用方仍交 [TextFieldValue]（含外部把光标拨到末尾）。内核用 [TextFieldState] 持有正文和光标。
+ */
+@Composable
+internal fun rememberTextFieldStateFromValue(
+    value: TextFieldValue,
+    onValueChange: (TextFieldValue) -> Unit,
+): TextFieldState {
+    val state = remember { TextFieldState(value.text, value.selection) }
+    var echoed by remember { mutableStateOf(value) }
+    val latestOnChange = rememberUpdatedState(onValueChange)
+    LaunchedEffect(state) {
+        snapshotFlow { state.text.toString() to state.selection }.collect { (text, selection) ->
+            val next = TextFieldValue(text, selection)
+            if (next.text != echoed.text || next.selection != echoed.selection) {
+                echoed = next
+                latestOnChange.value(next)
+            }
         }
     }
+    SideEffect {
+        if (value.text != echoed.text || value.selection != echoed.selection) {
+            echoed = value
+            state.edit {
+                if (asCharSequence().toString() != value.text) replace(0, length, value.text)
+                selection = value.selection
+            }
+        }
+    }
+    return state
 }
 
 /**
@@ -129,8 +178,7 @@ private fun rememberSyncedTextFieldValue(
  */
 @Composable
 internal fun UnifiedTextFieldInput(
-    value: TextFieldValue,
-    onValueChange: (TextFieldValue) -> Unit,
+    state: TextFieldState,
     modifier: Modifier = Modifier,
     singleLine: Boolean = true,
     textStyle: TextStyle,
@@ -143,22 +191,26 @@ internal fun UnifiedTextFieldInput(
     val handleColor = unifiedTextFieldHandleColorFromCursorBrush(cursorBrush)
         ?: MaterialTheme.colorScheme.primary
     BasicTextField(
-        value = value,
-        onValueChange = onValueChange,
+        state = state,
         modifier = modifier,
-        singleLine = singleLine,
         textStyle = textStyle,
         cursorBrush = cursorBrush,
+        lineLimits = if (singleLine) {
+            TextFieldLineLimits.SingleLine
+        } else {
+            TextFieldLineLimits.MultiLine()
+        },
         interactionSource = interactionSource,
-        onTextLayout = { textLayout = it },
-        decorationBox = { innerTextField ->
+        onTextLayout = { textLayout = it() },
+        decorator = TextFieldDecorator { innerTextField ->
             decorationBox {
                 UnifiedTextFieldEditableSlot(singleLine = singleLine) {
                     Box {
                         innerTextField()
                         UnifiedTextFieldInLayerHandles(
-                            value = value,
-                            onValueChange = onValueChange,
+                            text = state.text,
+                            selection = state.selection,
+                            onSelectionChange = { range -> state.edit { selection = range } },
                             layoutResult = textLayout,
                             visible = focused,
                             color = handleColor,
@@ -245,9 +297,9 @@ fun UnifiedSearchField(
     compactToolbar: Boolean = true,
     cliId: String? = null,
 ) {
+    val state = rememberTextFieldStateFromValue(value, onValueChange)
     CompactAlignedTextField(
-        value = value,
-        onValueChange = onValueChange,
+        state = state,
         modifier = modifier.unifiedHitIf(cliId),
         label = null,
         placeholder = placeholder,
@@ -283,10 +335,9 @@ fun UnifiedSearchField(
     elevated: Boolean = false,
     cliId: String? = null,
 ) {
-    val (fieldValue, onFieldValueChange) = rememberSyncedTextFieldValue(value, onValueChange)
+    val state = rememberSyncedTextFieldValue(value, onValueChange)
     CompactAlignedTextField(
-        value = fieldValue,
-        onValueChange = onFieldValueChange,
+        state = state,
         modifier = modifier.unifiedHitIf(cliId),
         label = null,
         placeholder = placeholder,
@@ -314,8 +365,7 @@ fun UnifiedSearchField(
  */
 @Composable
 private fun CompactAlignedTextField(
-    value: TextFieldValue,
-    onValueChange: (TextFieldValue) -> Unit,
+    state: TextFieldState,
     modifier: Modifier,
     label: String?,
     placeholder: String,
@@ -386,8 +436,7 @@ private fun CompactAlignedTextField(
             borderColor = resolvedBorder,
         ) {
             UnifiedTextFieldInput(
-                value = value,
-                onValueChange = onValueChange,
+                state = state,
                 modifier = Modifier
                     .fillMaxWidth()
                     .then(fieldHeightModifier),
@@ -441,7 +490,7 @@ private fun CompactAlignedTextField(
                                 ),
                             contentAlignment = Alignment.CenterStart,
                         ) {
-                            if (value.text.isEmpty() && placeholder.isNotEmpty()) {
+                            if (state.text.isEmpty() && placeholder.isNotEmpty()) {
                                 Text(
                                     text = displayCopyForUi(placeholder, DisplayTextKind.Description),
                                     style = textStyle,
@@ -488,9 +537,9 @@ fun UnifiedFormField(
     topBarAligned: Boolean = true,
     cliId: String? = null,
 ) {
+    val state = rememberTextFieldStateFromValue(value, onValueChange)
     CompactAlignedTextField(
-        value = value,
-        onValueChange = onValueChange,
+        state = state,
         modifier = modifier.unifiedHitIf(cliId),
         label = label,
         placeholder = placeholder,
@@ -536,10 +585,9 @@ fun UnifiedFormField(
     topBarAligned: Boolean = true,
     cliId: String? = null,
 ) {
-    val (fieldValue, onFieldValueChange) = rememberSyncedTextFieldValue(value, onValueChange)
+    val state = rememberSyncedTextFieldValue(value, onValueChange)
     CompactAlignedTextField(
-        value = fieldValue,
-        onValueChange = onFieldValueChange,
+        state = state,
         modifier = modifier.unifiedHitIf(cliId),
         label = label,
         placeholder = placeholder,

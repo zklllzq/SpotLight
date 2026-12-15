@@ -32,7 +32,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.dp
 import com.xmankevin.lightspot.data.model.ArticleBlock
-import com.xmankevin.lightspot.data.model.FeedItem
 import com.xmankevin.lightspot.data.model.TableCell
 import com.xmankevin.lightspot.data.model.TableRow
 import androidx.compose.foundation.lazy.LazyItemScope
@@ -299,7 +298,6 @@ fun ArticleTableBlockView(
     block: ArticleBlock.TableBlock,
     modifier: Modifier = Modifier,
     onLinkClick: ((String) -> Unit)? = null,
-    cachedArticles: Map<String, FeedItem>? = null,
     articleLink: String? = null,
     horizontalScrollState: ScrollState? = null,
     onImageClick: ((String, IntRect) -> Unit)? = null,
@@ -315,7 +313,6 @@ fun ArticleTableBlockView(
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
                 onLinkClick = onLinkClick,
-                cachedArticles = cachedArticles,
                 articleLink = articleLink,
                 onImageClick = onImageClick,
             )
@@ -328,7 +325,6 @@ fun ArticleTableBlockView(
                 borderWidth = borderWidth,
                 drawSectionTopBorder = true,
                 onLinkClick = onLinkClick,
-                cachedArticles = cachedArticles,
                 articleLink = articleLink,
                 onImageClick = onImageClick,
             )
@@ -343,7 +339,6 @@ fun LazyListScope.articleTableBlockItems(
     modifier: Modifier,
     horizontalScrollState: ScrollState,
     onLinkClick: ((String) -> Unit)?,
-    cachedArticles: Map<String, FeedItem>?,
     articleLink: String? = null,
     listMotion: ListItemMotionSpecs,
     suppressBodyListMotion: Boolean = false,
@@ -379,7 +374,6 @@ fun LazyListScope.articleTableBlockItems(
                     textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
                     onLinkClick = onLinkClick,
-                    cachedArticles = cachedArticles,
                     articleLink = articleLink,
                     onImageClick = onImageClick,
                 )
@@ -404,7 +398,6 @@ fun LazyListScope.articleTableBlockItems(
                     drawSectionTopBorder = true,
                     fixedColWidths = sharedColWidths,
                     onLinkClick = onLinkClick,
-                    cachedArticles = cachedArticles,
                     articleLink = articleLink,
                     onImageClick = onImageClick,
                 )
@@ -429,7 +422,6 @@ fun LazyListScope.articleTableBlockItems(
                     drawSectionTopBorder = introRows.isEmpty() && block.caption == null,
                     fixedColWidths = sharedColWidths,
                     onLinkClick = onLinkClick,
-                    cachedArticles = cachedArticles,
                     articleLink = articleLink,
                     onImageClick = onImageClick,
                 )
@@ -454,7 +446,6 @@ fun LazyListScope.articleTableBlockItems(
                     drawSectionTopBorder = introRows.isEmpty() && columnHeaderRows.isEmpty() && block.caption == null,
                     fixedColWidths = sharedColWidths,
                     onLinkClick = onLinkClick,
-                    cachedArticles = cachedArticles,
                     articleLink = articleLink,
                     onImageClick = onImageClick,
                 )
@@ -472,7 +463,6 @@ private fun TableGridLayout(
     drawSectionTopBorder: Boolean,
     fixedColWidths: IntArray? = null,
     onLinkClick: ((String) -> Unit)?,
-    cachedArticles: Map<String, FeedItem>?,
     articleLink: String? = null,
     onImageClick: ((String, IntRect) -> Unit)? = null,
 ) {
@@ -510,7 +500,6 @@ private fun TableGridLayout(
             textMeasurer = textMeasurer,
             density = density,
             onLinkClick = onLinkClick,
-            cachedArticles = cachedArticles,
             articleLink = articleLink,
             onImageClick = onImageClick,
     )
@@ -531,7 +520,6 @@ private fun TableGridLayoutContent(
     textMeasurer: TextMeasurer,
     density: Density,
     onLinkClick: ((String) -> Unit)?,
-    cachedArticles: Map<String, FeedItem>?,
     articleLink: String? = null,
     onImageClick: ((String, IntRect) -> Unit)? = null,
 ) {
@@ -593,7 +581,6 @@ private fun TableGridLayoutContent(
                             baseStyle = cellStyle,
                             textAlign = textAlign,
                             onLinkClick = onLinkClick,
-                            cachedArticles = cachedArticles,
                             articleLink = articleLink,
                     onImageClick = onImageClick,
                         )

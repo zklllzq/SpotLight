@@ -27,6 +27,7 @@ import com.xmankevin.lightspot.ui.adaptive.LocalListExtendsUnderNavigationRail
 import com.xmankevin.lightspot.ui.theme.contentAreaBackground
 import com.xmankevin.lightspot.ui.unified.hdr.HdrGlassSampleSlotRegistry
 import com.xmankevin.lightspot.ui.unified.hdr.LocalHdrGlassSampleSlotRegistry
+import com.xmankevin.lightspot.ui.unified.hdr.reportHdrSampleBackdropOrigin
 
 import com.xmankevin.lightspot.ui.unified.chrome.LayerBackdropFloatingChromeCoordinator
 import com.xmankevin.lightspot.ui.unified.chrome.LayerBackdropFloatingChromeHost
@@ -95,6 +96,7 @@ fun AdaptiveScaffold(
                         .fillMaxSize()
                         .graphicsLayer { clip = false }
                         .background(backgroundColor)
+                        .reportHdrSampleBackdropOrigin(pageBackdrop)
                         .layerBackdrop(pageBackdrop),
                 ) {
                     Box(

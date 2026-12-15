@@ -10,6 +10,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -126,6 +127,10 @@ fun adaptiveTabSelectedColor(): Color = GlassReadableForeground.boost(
 /** 预选中色相对选中色的 alpha（未提交选中的隐喻）。 */
 private const val AdaptiveTabPreviewedAlpha = 0.58f
 
+/** 滑块离开槽位时选中色同步退去。1 = 滑块正在这一格，0 = 已经离开一整格。 */
+fun bottomTabSelectionAmount(dragIndex: Float, index: Int): Float =
+    (1f - kotlin.math.abs(dragIndex - index.toFloat())).coerceIn(0f, 1f)
+
 /**
  * 统一底部栏与横屏左栏 TAB 前景色：
  * 未选中亮 100% 黑 / 暗 100% 白；选中为 tertiary；预选中为 tertiary × [AdaptiveTabPreviewedAlpha]。
@@ -134,10 +139,17 @@ private const val AdaptiveTabPreviewedAlpha = 0.58f
 fun rememberAdaptiveTabItemColors(
     isSelected: Boolean,
     isPreviewed: Boolean = false,
+    /** 非空时颜色直接跟滑块位置，不再另做 160ms 补间，点击和拖动同一套。 */
+    selectionAmount: Float? = null,
 ): AdaptiveTabItemColors {
     val unselected = if (isSystemInDarkTheme()) Color.White else Color.Black
     val selected = adaptiveTabSelectedColor()
     val previewed = selected.copy(alpha = AdaptiveTabPreviewedAlpha)
+    if (selectionAmount != null) {
+        val amount = selectionAmount.coerceIn(0f, 1f)
+        val tracked = if (isPreviewed && amount <= 0.001f) previewed else lerp(unselected, selected, amount)
+        return AdaptiveTabItemColors(tracked, tracked)
+    }
     val target = when {
         isSelected -> selected
         isPreviewed -> previewed

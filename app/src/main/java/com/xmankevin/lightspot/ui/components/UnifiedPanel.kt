@@ -107,7 +107,7 @@ import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.material3.Text
 import androidx.compose.material3.SheetState
 import androidx.compose.material3.SheetValue
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.material3.Icon
 import kotlinx.coroutines.Dispatchers
 import com.xmankevin.lightspot.ui.unified.DisplayText
@@ -129,6 +129,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.CompositionLocalProvider
@@ -347,8 +348,9 @@ fun UnifiedPanel(
     content: @Composable ColumnScope.() -> Unit
 ) {
     var suppressHideForHandleExpand by remember { mutableStateOf(false) }
-    val sheetState = rememberModalBottomSheetState(
-        skipPartiallyExpanded = true,
+    val sheetState = rememberBottomSheetState(
+        initialValue = SheetValue.Hidden,
+        enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
         confirmValueChange = { newValue ->
             if (newValue == SheetValue.Hidden && suppressHideForHandleExpand) {
                 suppressHideForHandleExpand = false
@@ -362,6 +364,7 @@ fun UnifiedPanel(
     var sheetInComposition by remember { mutableStateOf(visible) }
     var isDismissing by remember { mutableStateOf(false) }
     val offsetRangeTracker = remember { UnifiedPanelOffsetRangeTracker() }
+    val openFraction = remember { UnifiedPanelOpenFractionGate() }
     val windowDimApplier = remember { UnifiedPanelWindowDimApplier() }
     val openHeightGate = remember { PanelOpenHeightGate() }
     var panelOpening by remember { mutableStateOf(true) }
@@ -403,32 +406,44 @@ fun UnifiedPanel(
                 offsetRangeTracker.reset()
                 offsetRangeTracker.observe(containerHeightPx)
             }
-            if (BuildConfig.DEBUG) Log.d(UNIFIED_PANEL_LOG_TAG, "LaunchedEffect(visible): show path, delay(16) then sheetState.show()")
+            if (BuildConfig.DEBUG) Log.d(UNIFIED_PANEL_LOG_TAG, "LaunchedEffect(visible): show path, wait decor then sheetState.expand()")
             panelOpening = true
-            openHeightGate.arm()
-            // 等内容到位（无待定异步内容）且高度连续两帧不变再展开；拉起期间外壳高度锁住，锚点不随异步内容改目标。
-            val contentSettled = withTimeoutOrNull(UnifiedPanelOpenContentWaitMs) {
-                snapshotFlow { openHeightGate.ready && !openHeightGate.hasPendingContent }.first { it }
-            }
-            if (contentSettled == null) {
-                Log.i(
-                    UNIFIED_PANEL_LOG_TAG,
-                    "open wait timeout ${UnifiedPanelOpenContentWaitMs}ms " +
-                        "pending=${openHeightGate.hasPendingContent} heightStable=${openHeightGate.ready}",
-                )
-            }
-            openHeightGate.beginShow()
+            var expandFinished = false
             try {
-                // 一帧后再 show()，保证 ModalBottomSheet 已入树再播展开动画；16ms 减少迟滞感
-                delay(16)
+                // 窗口先以 0×0 挂上。先等真实尺寸，再锁内容高度。锁早了只会锁住上沿那一截，
+                // 动画先把上沿送到位再停住，解锁后才继续拉起。
+                withTimeoutOrNull(500) {
+                    snapshotFlow { windowDimApplier.decorLaidOut }.first { it }
+                }
+                windowDimApplier.revealIfStillHidden()
+                withFrameNanos { }
+                openHeightGate.arm()
+                val contentSettled = withTimeoutOrNull(UnifiedPanelOpenContentWaitMs) {
+                    snapshotFlow { openHeightGate.ready && !openHeightGate.hasPendingContent }.first { it }
+                }
+                if (contentSettled == null) {
+                    Log.i(
+                        UNIFIED_PANEL_LOG_TAG,
+                        "open wait timeout ${UnifiedPanelOpenContentWaitMs}ms " +
+                            "pending=${openHeightGate.hasPendingContent} heightStable=${openHeightGate.ready}",
+                    )
+                }
+                openHeightGate.beginShow()
                 sheetState.applyUnifiedPanelSymmetricMotionSpecs()
-                sheetState.show()
-                if (BuildConfig.DEBUG) Log.d(UNIFIED_PANEL_LOG_TAG, "LaunchedEffect(visible): sheetState.show() completed")
+                // show() 在半高锚点存在时会停在半高。内容高的面板要直接拉到完全展开。
+                sheetState.expand()
+                expandFinished = true
+                if (BuildConfig.DEBUG) Log.d(UNIFIED_PANEL_LOG_TAG, "LaunchedEffect(visible): sheetState.expand() completed")
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
-                if (BuildConfig.DEBUG) Log.d(UNIFIED_PANEL_LOG_TAG, "LaunchedEffect(visible): sheetState.show() exception=${e.message}")
+                expandFinished = true
+                if (BuildConfig.DEBUG) Log.d(UNIFIED_PANEL_LOG_TAG, "LaunchedEffect(visible): sheetState.expand() exception=${e.message}")
             } finally {
-                openHeightGate.endShow()
-                panelOpening = false
+                if (expandFinished) {
+                    openHeightGate.endShow()
+                    panelOpening = false
+                }
             }
         } else {
             // 收起时只调 sheetState.hide()，fraction 完全由 snapshotFlow 驱动，遮罩与面板同长同曲线
@@ -486,6 +501,15 @@ fun UnifiedPanel(
         snapshotFlow {
             Triple(sheetState.isVisible, sheetState.isAnimationRunning, sheetState.targetValue)
         }.collect { (isVisible, isAnimationRunning, targetValue) ->
+            if (
+                panelOpening &&
+                isVisible &&
+                !isAnimationRunning &&
+                targetValue == SheetValue.Expanded
+            ) {
+                openHeightGate.endShow()
+                panelOpening = false
+            }
             if (isDismissing) return@collect
             if (isVisible || targetValue != SheetValue.Hidden) {
                 sawExpandedOrExpanding = true
@@ -516,7 +540,7 @@ fun UnifiedPanel(
                 offsetRangeTracker.reset()
                 try {
                     sheetState.applyUnifiedPanelSymmetricMotionSpecs()
-                    sheetState.show()
+                    sheetState.expand()
                 } catch (e: Exception) {
                     if (e is CancellationException) throw e
                 }
@@ -533,12 +557,19 @@ fun UnifiedPanel(
             fraction to sink
         }.collect { (normalizedFraction, sink) ->
             // 仅更新非 Snapshot 追踪器 + 回调；禁止写 Compose State（避免每帧重组 glass）
-            val offset = runCatching { sheetState.requireOffset() }.getOrElse { containerHeightPx }
-            offsetRangeTracker.observe(offset)
+            val offset = runCatching { sheetState.requireOffset() }.getOrElse { Float.NaN }
+            offsetRangeTracker.observe(if (offset.isNaN()) containerHeightPx else offset)
+            val shown = openFraction.displayed(
+                offsetPx = offset,
+                expandedAnchorPx = UnifiedPanelSheetInternals.anchorPosition(sheetState, SheetValue.Expanded),
+                hiddenAnchorPx = UnifiedPanelSheetInternals.anchorPosition(sheetState, SheetValue.Hidden),
+                containerHeightPx = containerHeightPx,
+                rawFraction = normalizedFraction,
+            )
             // 页上的暗色遮罩保持面板自己的 dim。弹窗不另铺一层；面板像素按同一进度沉到这层下面。
-            windowDimApplier.apply(unifiedPanelScrimAlpha(normalizedFraction))
+            windowDimApplier.apply(unifiedPanelScrimAlpha(shown))
             windowDimApplier.applyUnderBackdrop(sink)
-            latestOnSheetFractionChange?.invoke(normalizedFraction)
+            latestOnSheetFractionChange?.invoke(shown)
         }
     }
 
@@ -681,7 +712,22 @@ fun UnifiedPanel(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .wrapContentHeight()
-                                    .graphicsLayer { clip = false },
+                                    .graphicsLayer {
+                                        clip = false
+                                        // 顶端误放的第一帧不画。到达收起位之后保持可见，拉起不再藏。
+                                        alpha = openFraction.contentAlpha(
+                                            offsetPx = runCatching { sheetState.requireOffset() }.getOrElse { Float.NaN },
+                                            expandedAnchorPx = UnifiedPanelSheetInternals.anchorPosition(
+                                                sheetState,
+                                                SheetValue.Expanded,
+                                            ),
+                                            hiddenAnchorPx = UnifiedPanelSheetInternals.anchorPosition(
+                                                sheetState,
+                                                SheetValue.Hidden,
+                                            ),
+                                            containerHeightPx = containerHeightPx,
+                                        )
+                                    },
                             ) {
                                 if (usePanelGlass) {
                                     UnifiedOverlayGlassBackground(

@@ -258,7 +258,7 @@ object CliProductSurface {
         "home.anomaly.evidence.fold.",
         "home.anomaly.evidence.",
         "home.evidence.browse.",
-        "article.gallery.open.",
+        "article.gallery.open.", "article.video.play.",
         "settings.question.delete.",
         "settings.not_interested.remove.",
         "settings.inference.filter.date.option.",
@@ -284,7 +284,7 @@ object CliProductSurface {
         "podcast.player.speed.option.",
     )
 
-    private val debugSettingsRows = setOf("settings.more.pull_preview", "settings.more.auto_preview", "settings.more.resume_rehearsal", "settings.podcast.cloud_inference")
+    private val debugSettingsRows = setOf("settings.more.pull_preview", "settings.more.auto_preview", "settings.more.resume_rehearsal", "settings.more.article_image_failure", "settings.podcast.cloud_inference")
 
     fun settingsPageFor(command: String): String? = when {
         command == "nav.settings.back" -> null
@@ -327,7 +327,6 @@ object CliProductSurface {
     }
 
     val tabCommands: Set<String> = tabRoutes.values.toSet()
-
     val articleCommands: Set<String> = commands.filter { it.id.startsWith("article.") }.map { it.id }.toSet()
 
     val panelCommands: Set<String> = commands.filter { it.id.startsWith("panel.") }.map { it.id }.toSet()
@@ -392,6 +391,7 @@ object CliProductSurface {
         cmd("home.summary.tags", "摘要选标签", "摘要选标签"),
         cmd("article.gallery.live", "实况播放", "实况播放", needsContent = true),
         cmd("article.gallery.save", "保存画廊图片", "保存画廊图片", needsContent = true),
+        cmd("article.video.play", "正文里图片取不到、地址是视频时点播放进全屏视频", "右栏正文里图片取不到、地址是视频时点播放进全屏视频", needsContent = true),
         cmd("article.video.close", "关闭视频", "关闭视频", needsContent = true),
         cmd("article.file.browse", "文件类文章用浏览器打开", "文件类文章用浏览器打开", needsContent = true),
         cmd("article.pdf.scrub", "PDF 按当前版实际页高拖滑块到 --percent 处（含补译和续页）", "右栏 PDF 按当前版实际页高拖滑块到 --percent 处（含补译和续页）", needsContent = true),

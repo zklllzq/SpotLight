@@ -10,6 +10,8 @@ import androidx.compose.runtime.MutableFloatState
 import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -70,6 +72,24 @@ internal fun Modifier.homeTabPadParent(columns: HomeTabColumnsStore, tab: Int): 
             fade = columns.tabFade(tab),
             underNavigationRail = LocalListExtendsUnderNavigationRail.current,
         )
+
+/**
+ * 换栏还没停稳：位移没精确回到 0，或淡入淡出没走完。换栏曲线带回弹，按阈值判会在冲过 0 点时短暂判成停稳；
+ * 淡变期间栏目画进离屏缓冲，独立表面的位置跟着错。HDR 表面只在停稳后挂（[LocalFluxColumnTraveling]）。
+ * 三个栏目的父栏、右栏都走这一个判断（父栏配父栏淡变，右栏配右栏淡变）。
+ */
+internal fun isFluxColumnTraveling(offset: Float, fade: Float): Boolean = offset != 0f || fade < 1f
+
+/** [isFluxColumnTraveling] 的组合期版本：只在真假翻转时通知，不逐帧重组。 */
+@Composable
+internal fun rememberFluxColumnTraveling(offset: () -> Float, fade: () -> Float): Boolean {
+    val offsetLatest = rememberUpdatedState(offset)
+    val fadeLatest = rememberUpdatedState(fade)
+    val traveling by remember {
+        derivedStateOf { isFluxColumnTraveling(offsetLatest.value(), fadeLatest.value()) }
+    }
+    return traveling
+}
 
 /** 双栏右栏内容的淡入淡出。上下位移由外层 [fluxPadChildTravel] 负责。 */
 internal fun Modifier.homeTabPadChild(columns: HomeTabColumnsStore, tab: Int): Modifier =

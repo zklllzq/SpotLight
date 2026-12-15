@@ -3,7 +3,6 @@ package com.xmankevin.lightspot.data.article
 import android.content.Context
 import android.util.Log
 import com.xmankevin.lightspot.data.model.FeedItem
-import com.xmankevin.lightspot.util.concurrent.sortedByLastModifiedSnapshot
 import com.xmankevin.lightspot.util.hash.sha256Hex
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -29,8 +28,6 @@ class ArticleDetailSnapshotRepository(
         private const val TAG = "ArticleDetailSnapshot"
         private const val MAX_TRANSLATION_BODY_CHARS = 48_000
         private const val MAX_PREVIEW_SCRIPT_CHARS = 800
-        /** 快照目录文件数上限（与 [com.xmankevin.lightspot.data.prefs.ArticleBlockCacheFileStore] 同量级，略低）。 */
-        const val MAX_SNAPSHOT_FILES = 1200
 
         private const val UI_PROTECTED_RETRY_DELAY_MS = 500L
         private const val MAX_UI_PROTECTED_RETRIES = 12
@@ -107,13 +104,13 @@ class ArticleDetailSnapshotRepository(
     }
 
     /**
-     * 快照目录边界裁剪：删除超龄（非收藏）与超量（按 mtime 最旧、非收藏）快照，外加清理残留的临时写文件。
-     * 收藏 link 的快照始终保留。由冷启动 [com.xmankevin.lightspot.util.cleanup.CacheCleaner] 调用。
+     * 快照目录按天数裁剪：删除超龄的非收藏快照，并清理残留临时写文件。
+     * 不按文件个数删除。收藏 link 的快照始终保留。
+     * 由冷启动 [com.xmankevin.lightspot.util.cleanup.CacheCleaner] 调用。
      * @return 实际删除的文件数。
      */
     suspend fun prune(
         favoriteLinks: Set<String>,
-        maxEntries: Int = MAX_SNAPSHOT_FILES,
         maxAgeDays: Int = 7,
     ): Int = withContext(Dispatchers.IO) {
         val dir = baseDir
@@ -128,29 +125,11 @@ class ArticleDetailSnapshotRepository(
         }
         val favoriteNames = favoriteLinks.mapTo(HashSet(favoriteLinks.size)) { fileNameForLink(it) }
         val jsonFiles = dir.listFiles().orEmpty().filter { it.isFile && it.name.endsWith(".json") }
-        // 1. 超龄非收藏删除
-        val survivors = ArrayList<File>(jsonFiles.size)
         for (f in jsonFiles) {
-            if (f.name in favoriteNames) {
-                survivors.add(f)
-            } else if (f.lastModified() < cutoff) {
-                if (runCatching { f.delete() }.getOrDefault(false)) deleted++
-            } else {
-                survivors.add(f)
-            }
+            if (f.name in favoriteNames) continue
+            if (f.lastModified() < cutoff && runCatching { f.delete() }.getOrDefault(false)) deleted++
         }
-        // 2. 超量：非收藏中按 mtime 最旧淘汰，直到 survivors <= maxEntries
-        if (survivors.size > maxEntries) {
-            val overflow = survivors.size - maxEntries
-            val nonFavOldest = survivors
-                .filter { it.name !in favoriteNames }
-                .sortedByLastModifiedSnapshot()
-                .take(overflow)
-            for (f in nonFavOldest) {
-                if (runCatching { f.delete() }.getOrDefault(false)) deleted++
-            }
-        }
-        if (deleted > 0) Log.i(TAG, "prune: deleted=$deleted maxEntries=$maxEntries maxAgeDays=$maxAgeDays")
+        if (deleted > 0) Log.i(TAG, "prune: deleted=$deleted maxAgeDays=$maxAgeDays")
         deleted
     }
 

@@ -84,6 +84,30 @@ class ImageCacheDataStore(private val context: Context) {
         return File(cacheDir, hashKey(url)).isFile
     }
 
+    /**
+     * 跳过首行 URL，按流 Base64 解码出原字节；不整份读入内存。只在 IO 线程调用。
+     */
+    fun openDecodedStreamSync(url: String): InputStream? {
+        if (url.isBlank()) return null
+        val file = File(cacheDir, hashKey(url))
+        if (!file.isFile || file.length() <= 0L) return null
+        val input = file.inputStream().buffered()
+        return try {
+            while (true) {
+                val b = input.read()
+                if (b == -1) {
+                    input.close()
+                    return null
+                }
+                if (b == '\n'.code) break
+            }
+            java.util.Base64.getMimeDecoder().wrap(input)
+        } catch (_: Exception) {
+            runCatching { input.close() }
+            null
+        }
+    }
+
     /** 仅检查本地缓存是否存在，不读取数据，用于导出时低开销分类 */
     suspend fun exists(url: String): Boolean = withContext(Dispatchers.IO) {
         ensureMigrated()

@@ -135,4 +135,56 @@ class UnifiedPanelHandleGestureGuardTest {
         assertEquals(0f, hidden, 0.001f)
     }
 
+    @Test
+    fun openFraction_topPlacementDoesNotFlashFullThenFollowsRise() {
+        val fraction = UnifiedPanelOpenFractionGate()
+        val expanded = 400f
+        val hidden = 3000f
+        val container = 3200f
+        assertEquals(
+            0f,
+            fraction.displayed(0f, expanded, hidden, container, rawFraction = 1f),
+            0.001f,
+        )
+        assertEquals(
+            0f,
+            fraction.contentAlpha(0f, expanded, hidden, container),
+            0.001f,
+        )
+        assertEquals(
+            0f,
+            fraction.displayed(hidden, expanded, hidden, container, rawFraction = 0f),
+            0.001f,
+        )
+        assertEquals(
+            0.5f,
+            fraction.displayed(1700f, expanded, hidden, container, rawFraction = 0.5f),
+            0.001f,
+        )
+        assertEquals(
+            1f,
+            fraction.displayed(expanded, expanded, hidden, container, rawFraction = 1f),
+            0.001f,
+        )
+        assertEquals(1f, fraction.contentAlpha(expanded, expanded, hidden, container), 0.001f)
+    }
+
+    @Test
+    fun decorReady_requiresRealSmallestWidth() {
+        assertFalse(unifiedPanelDecorReadyToShow(0, 0, 0))
+        assertFalse(unifiedPanelDecorReadyToShow(1440, 3168, 0))
+        assertTrue(unifiedPanelDecorReadyToShow(1440, 3168, 411))
+    }
+
+    @Test
+    fun openFraction_missingAnchorsStayClosed() {
+        val fraction = UnifiedPanelOpenFractionGate()
+        assertEquals(
+            0f,
+            fraction.displayed(Float.NaN, Float.NaN, Float.NaN, 2000f, rawFraction = 1f),
+            0.001f,
+        )
+        assertEquals(0f, fraction.contentAlpha(Float.NaN, Float.NaN, Float.NaN, 2000f), 0.001f)
+    }
+
 }

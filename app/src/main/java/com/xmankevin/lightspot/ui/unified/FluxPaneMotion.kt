@@ -114,6 +114,26 @@ fun rememberFluxPaneCorners(pad: Boolean): SystemDisplayCornerRadii {
     return if (pad) screen.copy(topStart = 0.dp, bottomStart = 0.dp) else screen
 }
 
+/**
+ * 整页层长满后的四角，[FluxGrowPage] 与 [fluxPaneRole] 共用：栏目平移时置零。圆角离开屏幕角跟着栏走，
+ * 角外透明处露出底下的黑底；子栈页挂在子页层里面，外层还裁着圆角，里层置零也挡不住。
+ */
+@Composable
+internal fun rememberFluxSettledCorners(pad: Boolean): SystemDisplayCornerRadii {
+    val paneCorners = rememberFluxPaneCorners(pad = pad)
+    return if (LocalFluxColumnTraveling.current) SystemDisplayCornerRadii(0.dp, 0.dp, 0.dp, 0.dp) else paneCorners
+}
+
+/**
+ * 长满后此刻是否按圆角裁切，[FluxGrowPage] 与 [fluxPaneRole] 共用。弹窗 / 面板背后整页先被裁成屏幕圆角
+ * 再缩小模糊，透明的角会被糊成一圈粗圆弧；会话期间按整块矩形缩小模糊。右栏圆角只在贴屏一侧，由屏幕本身的圆角盖住。
+ */
+@Composable
+internal fun rememberFluxSettledCornerClip(): () -> Boolean {
+    val host = com.xmankevin.lightspot.ui.unified.glass.LocalOverlayBackdropHost.current ?: return { true }
+    return remember(host) { { !host.overlaySessionActive.value } }
+}
+
 /** 本层在窗口里的位置，供长出 / 收回换算。 */
 @Stable
 class FluxLayerBoundsStore {
@@ -145,6 +165,8 @@ fun Modifier.fluxGrowGeometry(
     endCorners: SystemDisplayCornerRadii? = null,
     /** [endCorners] 此刻要乘的比例（外壳缩小时页面的角离开屏幕角，收尾圆角跟着收）。 */
     endCornerScale: () -> Float = { 1f },
+    /** 长满后此刻是否按 [endCorners] 裁切；只在图层阶段读。 */
+    endCornerClip: () -> Boolean = { true },
     /** 只有收回时跟着卡片走。打开过程中父栏滚动不带动这层。 */
     followLiveAnchor: () -> Boolean = { false },
 ): Modifier = this
@@ -166,7 +188,7 @@ fun Modifier.fluxGrowGeometry(
         if (p >= 0.9999f) {
             shadowElevation = 0f
             val corners = endCorners
-            if (corners != null) {
+            if (corners != null && endCornerClip()) {
                 clip = true
                 val scale = endCornerScale().coerceIn(0f, 1f)
                 shape = FluxGrowClip(
@@ -279,6 +301,18 @@ class FluxGrowCoordinator internal constructor(open: Boolean) {
     val bounds = FluxLayerBoundsStore()
 
     internal fun currentSource(): FluxGrowSource? = source
+
+    /** 右栏整组换 L2 时新进来的层：落点照常登记（收回仍回被点的入口），本身在位，由行程带进来。 */
+    internal suspend fun openInPlace() {
+        trackLiveAnchor = false
+        glassDissolve = false
+        boundKey = FluxGrowOriginStore.openedAnchorKey
+        FluxGrowOriginStore.bindLayerAnchor(anchorIdentity, boundKey)
+        source = FluxGrowOriginStore.take() ?: openedAnchorSource(boundKey)
+        progress.snapTo(1f)
+        alpha.snapTo(1f)
+        contentAlpha.snapTo(1f)
+    }
 
     internal suspend fun open() = coroutineScope {
         trackLiveAnchor = false
@@ -402,6 +436,7 @@ fun Modifier.fluxGrowLayer(
     state: FluxGrowCoordinator,
     endCorners: SystemDisplayCornerRadii? = null,
     endCornerScale: () -> Float = { 1f },
+    endCornerClip: () -> Boolean = { true },
 ): Modifier = fluxGrowGeometry(
     bounds = state.bounds,
     source = { state.currentSource() },
@@ -420,6 +455,7 @@ fun Modifier.fluxGrowLayer(
     },
     endCorners = endCorners,
     endCornerScale = endCornerScale,
+    endCornerClip = endCornerClip,
     followLiveAnchor = { state.trackLiveAnchor },
 )
 
@@ -542,9 +578,12 @@ fun FluxGrowPage(
     fallbackAnchorKey: String? = null,
     /** 收回后段，画在收缩形状中心。参数是图标占这块的比例，结束时和真播放器一样大。 */
     closingGlyph: (@Composable (iconFraction: Float) -> Unit)? = null,
+    /** 右栏整组换 L2 时这层是新进来的那层：不从入口长出，在位按 [fluxPaneGroupMember] 的行程进来。 */
+    enterByTravel: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     var rendered by remember { mutableStateOf(visible) }
+    val latestEnterByTravel = androidx.compose.runtime.rememberUpdatedState(enterByTravel)
     val grow = remember {
         FluxGrowCoordinator(open = visible && !startClosed && (skipEnter || !FluxGrowOriginStore.isFresh())).also {
             it.anchorIdentity = anchorIdentity
@@ -580,6 +619,8 @@ fun FluxGrowPage(
                 grow.progress.snapTo(1f)
                 grow.alpha.snapTo(1f)
                 grow.contentAlpha.snapTo(1f)
+            } else if (latestEnterByTravel.value) {
+                grow.openInPlace()
             } else if (
                 grow.alpha.value < 0.999f ||
                 grow.progress.value < 0.999f ||
@@ -626,12 +667,9 @@ fun FluxGrowPage(
     }
     val backKey = rememberFluxBackLayerKey(visible && backEnabled && onBack != null)
     val commit = rememberStableCallback { onBack?.invoke() }
-    val paneCorners = forcedCorners ?: rememberFluxPaneCorners(pad = pad)
-    val corners = if (forcedCorners == null && LocalFluxColumnTraveling.current) {
-        SystemDisplayCornerRadii(0.dp, 0.dp, 0.dp, 0.dp)
-    } else {
-        paneCorners
-    }
+    val settledCorners = rememberFluxSettledCorners(pad = pad)
+    val corners = forcedCorners ?: settledCorners
+    val settledCornerClip = rememberFluxSettledCornerClip()
     val fading = !visible && rendered
     if (fading) {
         DisposableEffect(grow) { onDispose { ReturnContentFadeStore.release(grow) } }
@@ -678,6 +716,7 @@ fun FluxGrowPage(
                         } else {
                             coverRing?.let { ring -> { ring.endCornerScale() } } ?: { 1f }
                         },
+                        endCornerClip = settledCornerClip,
                     )
                     .drawBehind {
                         val entry = grow.currentSource()?.fill?.takeUnless { it == Color.Unspecified } ?: cardColor
@@ -944,7 +983,8 @@ fun Modifier.fluxPaneRole(
     }
     val coverScale = FluxFrameMotionPolicy.coveredScale()
     val coverDim = 1f - FluxFrameMotionPolicy.coveredBrightness()
-    val corners = rememberFluxPaneCorners(pad)
+    val corners = rememberFluxSettledCorners(pad)
+    val settledCornerClip = rememberFluxSettledCornerClip()
     val coverProgress = {
         val back = if (transition.targetState == EnterExitState.Visible) FluxBackGestureCoordinator.progress.coerceIn(0f, 1f) else 0f
         cover * (1f - back)
@@ -975,6 +1015,7 @@ fun Modifier.fluxPaneRole(
             progress = { grow },
             alpha = { alpha },
             endCorners = corners,
+            endCornerClip = settledCornerClip,
             followLiveAnchor = { transition.targetState == EnterExitState.PostExit },
         )
 }

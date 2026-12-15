@@ -29,7 +29,8 @@ class V14719UnplannedDepPinGuardTest {
         assertFalse("Haze 已产品移除，catalog 不得再钉 haze", toml.contains("""haze = """))
         val app = appBuildGradle().readCode()
         assertFalse("app 不得再依赖 libs.haze", app.contains("libs.haze"))
-        assertTrue("Backdrop 须为 2.0.1", toml.contains("""backdrop = "2.0.1""""))
+        assertTrue("Backdrop 须为 2.0.2", toml.contains("""backdrop = "2.0.2""""))
+        assertFalse("不得退回 Backdrop 2.0.1", toml.contains("""backdrop = "2.0.1""""))
         assertFalse("不得退回 Backdrop 2.0.0", toml.contains("""backdrop = "2.0.0""""))
     }
 
@@ -41,16 +42,16 @@ class V14719UnplannedDepPinGuardTest {
             toml.contains("""datastore-preferences = "1.3.0""""),
         )
         assertTrue(
-            "批次 A：lifecycle-runtime-ktx 须为 2.11.0",
-            toml.contains("""lifecycle-runtime-ktx = "2.11.0""""),
+            "批次 A：lifecycle-runtime-ktx 须为 2.11.1",
+            toml.contains("""lifecycle-runtime-ktx = "2.11.1""""),
         )
         assertTrue(
-            "批次 A：lifecycle-viewmodel-compose 须为 2.11.0",
-            toml.contains("""lifecycle-viewmodel-compose = "2.11.0""""),
+            "批次 A：lifecycle-viewmodel-compose 须为 2.11.1",
+            toml.contains("""lifecycle-viewmodel-compose = "2.11.1""""),
         )
         assertTrue(
-            "批次 A：lifecycle-runtime-compose 须为 2.11.0",
-            toml.contains("""lifecycle-runtime-compose = "2.11.0""""),
+            "批次 A：lifecycle-runtime-compose 须为 2.11.1",
+            toml.contains("""lifecycle-runtime-compose = "2.11.1""""),
         )
         assertTrue("批次 A：core-ktx 须为 1.19.1", toml.contains("""core-ktx = "1.19.1""""))
         assertTrue(

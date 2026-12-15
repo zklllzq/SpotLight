@@ -333,7 +333,11 @@ object ArticleBlockJson {
     /** 读盘原始块列表，不执行 EmbedWebBlock → EventCardBlock 升级（供迁移判等）。 */
     internal fun fromJsonWithoutUpgrade(json: String): List<ArticleBlock> {
         if (json.isBlank()) return emptyList()
-        return ArticleBlockJsonEngine.decodeList(LightSpotJsonEngine.shared.parseToJsonElement(json))
+        return try {
+            ArticleBlockJsonEngine.decodeList(LightSpotJsonEngine.shared.parseToJsonElement(json))
+        } catch (_: SerializationException) {
+            emptyList()
+        }
     }
 
     fun fromJson(json: String): List<ArticleBlock> =

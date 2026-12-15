@@ -72,6 +72,9 @@ import com.xmankevin.lightspot.ui.screens.home.InboxTriageUiState
 /** 首页搜索「查看全部结果」入口卡。搜索结果页从它长出、收回它。 */
 internal const val AI_SEARCH_MORE_ANCHOR = "ai_search_more"
 
+/** 分组「查看更多」卡的入口键。打开分组页从它长出，大屏右栏换 L2 按它的位置定方向。 */
+internal fun heapMoreAnchorKey(heapId: String): String = "heap_more_$heapId"
+
 internal fun homeHeapIndexEntries(
     heaps: List<HomeTopicVisibleHeap>,
     followedTitles: Set<String>,
@@ -535,7 +538,7 @@ internal fun LazyListScope.homeScreenSearchEmptyHeapsAndFeed(
                                             val moreMotion = feedMotionForKey("heap_more_${heap.heapId}")
                                             UnifiedCard(
                                                 onClick = { onOpenTopicHeap(heap.heapId) },
-                                                anchorKey = "heap_more_${heap.heapId}",
+                                                anchorKey = heapMoreAnchorKey(heap.heapId),
                                                 modifier = Modifier
                                                     .fillMaxWidth()
                                                     .padding(horizontal = 16.dp, vertical = 12.dp)

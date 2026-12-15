@@ -1,5 +1,6 @@
 package com.xmankevin.lightspot.ui.screens
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -7,6 +8,7 @@ import com.xmankevin.lightspot.AppContainer
 import com.xmankevin.lightspot.data.llm.engine.LlmEngineOperations
 import com.xmankevin.lightspot.data.prefs.AiCapability
 import com.xmankevin.lightspot.data.prefs.CloudInferenceDebugMode
+import com.xmankevin.lightspot.data.prefs.DebugArticleImageFailureStore
 import com.xmankevin.lightspot.data.prefs.DebugRefreshPreview
 import com.xmankevin.lightspot.data.prefs.DebugRefreshPreviewStore
 import com.xmankevin.lightspot.data.prefs.OnDeviceLlmDataStore
@@ -24,6 +26,7 @@ internal class DebugSettingsViewModel private constructor(
     private val llmEngine: LlmEngineOperations,
     private val podcastStrategy: PodcastCloudStrategyStore,
     private val onDeviceLlmDataStore: OnDeviceLlmDataStore,
+    private val appContext: Context,
 ) : ViewModel() {
 
     val debugPullPreview: StateFlow<DebugRefreshPreview> =
@@ -45,6 +48,12 @@ internal class DebugSettingsViewModel private constructor(
 
     fun setDebugResumeRehearsal(enabled: Boolean) {
         viewModelScope.launch { store.setResumeRehearsal(enabled) }
+    }
+
+    val articleImageForceFailure: StateFlow<Boolean> = DebugArticleImageFailureStore.state(appContext)
+
+    fun setArticleImageForceFailure(enabled: Boolean) {
+        DebugArticleImageFailureStore.set(appContext, enabled)
     }
 
     val cloudInferenceDebugMode: StateFlow<CloudInferenceDebugMode> =
@@ -79,6 +88,7 @@ internal class DebugSettingsViewModel private constructor(
                         llmEngine = LlmEngineOperations(AppContainer.llmTaskRouter),
                         podcastStrategy = PodcastCloudStrategyStore(AppContainer.appContext),
                         onDeviceLlmDataStore = AppContainer.onDeviceLlmDataStore,
+                        appContext = AppContainer.appContext,
                     ) as T
             }
     }

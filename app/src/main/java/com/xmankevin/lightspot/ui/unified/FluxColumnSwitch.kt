@@ -37,6 +37,8 @@ fun <T> FluxColumnSwitch(
     targetState: T,
     contentKey: (T) -> Any?,
     modifier: Modifier = Modifier,
+    /** 右栏整组换 L2 时，这次换页按两个 L2 入口的上下方向走，不按本层两页各自的入口。 */
+    group: FluxPaneGroupLeaveCoordinator? = null,
     content: @Composable (T) -> Unit,
 ) {
     val key = contentKey(targetState)
@@ -51,7 +53,10 @@ fun <T> FluxColumnSwitch(
     if (shownKey != key) {
         val previousY = (shownKey as? String)?.let { EntryAnchorStore.centerY(it) }
         val nextY = (key as? String)?.let { EntryAnchorStore.centerY(it) }
-        if (previousY != null && nextY != null) {
+        val groupFromBelow = group?.consumeDirection()
+        if (groupFromBelow != null) {
+            fromBelow = groupFromBelow
+        } else if (previousY != null && nextY != null) {
             fromBelow = com.xmankevin.lightspot.core.motion.childPaneEntersFromBelow(previousY, nextY)
         }
         leaving = FluxColumnLeaving(shown)
@@ -110,12 +115,16 @@ fun <T> FluxColumnSwitch(
     }
 }
 
-/** 和切栏目同一套：56dp、缩放到 0.96、透明度跟着行程走。 */
-private fun Modifier.fluxColumnTravel(shift: Float): Modifier = graphicsLayer {
-    val pose = FluxFrameMotionPolicy.tabPose(shift, vertical = true)
+private fun Modifier.fluxColumnTravel(shift: Float): Modifier = fluxColumnTravelBy { shift }
+
+/** 和切栏目同一套：56dp、缩放到 0.96、透明度跟着行程走。[shift] 在绘制时读，行程不触发重组。 */
+internal fun Modifier.fluxColumnTravelBy(shift: () -> Float): Modifier = graphicsLayer {
+    val s = shift()
+    if (s == 0f) return@graphicsLayer
+    val pose = FluxFrameMotionPolicy.tabPose(s, vertical = true)
     translationY = pose.travelDp.dp.toPx()
     scaleX = pose.scale
     scaleY = pose.scale
     // 行程越大越淡。旧页离开时必须渐隐，不能只平移。
-    this.alpha = (1f - kotlin.math.abs(shift)).coerceIn(0f, 1f)
+    this.alpha = (1f - kotlin.math.abs(s)).coerceIn(0f, 1f)
 }

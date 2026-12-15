@@ -225,8 +225,15 @@ class ArticleBodyFixesPolicyTest {
             YoutubeEmbedPolicy.playbackDocumentBase("https://example.com/post", "https://youtu.be/abc"),
         )
         assertEquals(
-            "https://youtu.be/abc",
+            "",
             YoutubeEmbedPolicy.playbackDocumentBase(null, "https://youtu.be/abc"),
+        )
+        assertEquals(
+            "",
+            YoutubeEmbedPolicy.playbackDocumentBase(
+                "https://www.youtube.com/embed/abc?feature=oembed",
+                "https://www.youtube.com/embed/abc?feature=oembed",
+            ),
         )
         assertEquals("", YoutubeEmbedPolicy.playbackDocumentBase(null, "not a url"))
         val html = YoutubeEmbedPolicy.iframeHtml("abc", "https://example.com/post")

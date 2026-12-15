@@ -2,6 +2,12 @@ package com.xmankevin.lightspot.ui
 
 import com.xmankevin.lightspot.data.article.homePaneArticle
 import com.xmankevin.lightspot.ui.unified.FluxGrowPage
+import com.xmankevin.lightspot.ui.unified.FluxColumnSwitch
+import com.xmankevin.lightspot.ui.unified.FluxPaneGroupLeaveCoordinator
+import com.xmankevin.lightspot.ui.unified.fluxCovered
+import com.xmankevin.lightspot.ui.unified.fluxPaneGroupMember
+import com.xmankevin.lightspot.ui.unified.chrome.ProvideLayerBackdropFloatingChrome
+import com.xmankevin.lightspot.ui.adaptive.clipToPaneHorizontally
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.background
@@ -142,6 +148,58 @@ internal fun PortraitHomeNewsL2Overlay(
                 HomeNewsL2Route.AiSearch -> slots.aiSearch()
                 is HomeNewsL2Route.TopicHeap -> slots.topicHeap(shown.heapId)
                 HomeNewsL2Route.None -> Unit
+            }
+        }
+    }
+}
+
+/**
+ * 横屏资讯右栏的查看更多 / 搜索结果层：与设置子页同一个长出层，收回入口。
+ * 本栏不裁水平方向，收回才能落到左栏的按钮上；内容自己收在栏内。
+ * 分组页换分组页、换搜索结果页和正文换篇同一套行程；右栏整组换 L2 时随 [group] 离场或在位进来。
+ */
+@Composable
+internal fun LandscapeHomeNewsL2PaneLayer(
+    visible: Boolean,
+    route: HomeNewsL2Route,
+    slots: HomeNewsL2Slots,
+    group: FluxPaneGroupLeaveCoordinator,
+    coveredByArticle: Boolean,
+    backEnabled: Boolean,
+    floatingChromeActive: Boolean,
+    onBack: () -> Unit,
+) {
+    FluxGrowPage(
+        visible = visible,
+        modifier = Modifier
+            .fluxPaneGroupMember(group, HOME_NEWS_L2_LAYER, visible)
+            .fluxCovered(covered = coveredByArticle, pad = true),
+        pad = true,
+        backEnabled = backEnabled,
+        onBack = onBack,
+        anchorIdentity = HOME_NEWS_L2_LAYER,
+        enterByTravel = group.isIncoming(HOME_NEWS_L2_LAYER),
+    ) {
+        ProvideLayerBackdropFloatingChrome(active = floatingChromeActive) {
+            FluxColumnSwitch(
+                targetState = route,
+                contentKey = ::homeNewsL2EntryKey,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clipToPaneHorizontally(),
+                group = group,
+            ) { shown ->
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.surface),
+                ) {
+                    when (shown) {
+                        HomeNewsL2Route.AiSearch -> slots.aiSearch()
+                        is HomeNewsL2Route.TopicHeap -> slots.topicHeap(shown.heapId)
+                        HomeNewsL2Route.None -> Unit
+                    }
+                }
             }
         }
     }

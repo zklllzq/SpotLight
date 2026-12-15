@@ -41,8 +41,11 @@ internal fun repairFavoriteFullwidthFieldSplit(raw: String): String {
  * 严格解析与 salvage 都会把标签尾巴吞进摘要。先把字段边界还原成正常 `","标签":`
  * （含摘要闭合引号 + 逗号 + 下一字段 key，缺闭合引号会把逗号留在摘要里）。
  */
-internal fun repairEscapedFavoriteFieldBoundary(raw: String): String =
-    raw.replace(Regex("""\\",\\"(标签|tags|关键词)\\"\s*:"""), """","$1":""")
+internal fun repairEscapedFavoriteFieldBoundary(raw: String): String {
+    val withComma = raw.replace(Regex("""\\",\\"(标签|tags|关键词)\\"\s*:"""), """","$1":""")
+    // 句号后直接接 \"标签\":，没有逗号。前面已有逗号的不改，避免把 ","\"标签\" 修成 ","","标签"。
+    return withComma.replace(Regex("""(?<!,)\\"(标签|tags|关键词)\\"\s*:"""), """","$1":""")
+}
 
 internal fun sanitizeFavoriteJsonCandidate(jsonStr: String): String =
     // 先修字段边界与引号再修结构符：结构符扫描依赖正确的字符串边界，顺序不可颠倒。
@@ -121,8 +124,8 @@ internal const val QUERY_EXPANSION_TIMEOUT_MS = 30_000L
  * 此类输出再同会话/同档 full reload 收益极低，且二次 ~4s load 会卡返回手势。
  */
 /**
- * Hexagon 等端侧偶发只回 prompt 占位（`{摘要描述}` / 指令原文），不是文章 JSON。
- * 与空壳同类：同档再跑收益极低；调用方可用作 CPU 最后兜底条件。
+ * Hexagon 等端侧偶发只回 prompt 占位（`{摘要描述}` / 格式示例 / 指令原文），不是文章 JSON。
+ * 不得当成空壳：空壳会跳过强制档重装，而强制档又不准改走 CPU，两次生成机会都会没掉。
  */
 internal fun isFavoriteInstructionEchoRaw(raw: String): Boolean {
     val t = raw.trim()
@@ -132,13 +135,29 @@ internal fun isFavoriteInstructionEchoRaw(raw: String): Boolean {
     if (t.contains("提取核心事实") && (t.contains("按重要性排序") || t.contains("已为您生成符合要求"))) {
         return true
     }
+    // 模型把提示词里的写法要求、隐藏标签说明、示例标签或格式样例原样吐出。
+    if (t.contains("体现正文信息增量") || t.contains("在关注主题中隐藏")) return true
+    if (t.contains("提取标题、摘要、标签") || t.contains("最终输出为 JSON") || t.contains("一个清晰、结构化的总结")) {
+        return true
+    }
+    if (Regex("""关键词[12](?!\d)""").containsMatchIn(t)) return true
+    if (Regex("""标签[12](?!\d)""").containsMatchIn(t)) return true
+    if (Regex("""["'](?:摘要|summary)["']\s*:\s*["'][.…]+["']""", RegexOption.IGNORE_CASE).containsMatchIn(t)) {
+        return true
+    }
     return false
+}
+
+/** 上一次是占位回声时，重装仍用原提示，并补一句禁止再抄示例。 */
+internal fun favoriteRetryPromptAfterEcho(userPrompt: String, previousRaw: String): String {
+    if (!isFavoriteInstructionEchoRaw(previousRaw)) return userPrompt
+    return userPrompt +
+        "\n上一次输出是格式示例或提示词原文，作废。这一次摘要必须写成正文的中文总结，标签必须是正文里的具体主题，禁止省略号、方括号说明和格式示例。"
 }
 
 internal fun isFavoriteEmptyShellOrRefusalRaw(raw: String): Boolean {
     val t = raw.trim()
     if (t.isEmpty()) return true
-    if (isFavoriteInstructionEchoRaw(t)) return true
     if (t.contains("未收到待分析") || t.contains("未收到有效输入") || t.contains("缺少具体的正文")) {
         return true
     }
@@ -221,6 +240,8 @@ internal fun clipSalvagedFavoriteSummary(summary: String): String {
         ",\"标签\":",
         ",\"tags\":",
         ",\"关键词\":",
+        "。\\\"标签\\\"",
+        "\\\"标签\\\":",
     )
     for (m in cutMarkers) {
         val i = s.indexOf(m)

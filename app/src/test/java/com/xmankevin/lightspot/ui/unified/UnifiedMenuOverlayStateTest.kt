@@ -240,11 +240,29 @@ class UnifiedMenuOverlayStateTest {
         assertFalse(shouldSkipRedundantUnifiedMenuPublish(null, next))
     }
 
+    /** 根级菜单层读不到页内 HDR 槽，只能靠 entry 带过去；换了页的槽不能当重复发布跳过。 */
+    @Test
+    fun publish_carriesPageHdrSlotRegistry() {
+        val state = UnifiedMenuOverlayState()
+        val owner = Any()
+        val registry = com.xmankevin.lightspot.ui.unified.hdr.HdrGlassSampleSlotRegistry()
+        state.publish(testMenuEntry(owner = owner, anchor = IntRect(0, 0, 100, 40)))
+        state.publish(testMenuEntry(owner = owner, anchor = IntRect(0, 0, 100, 40)).copy(hdrSlotRegistry = registry))
+        assertTrue(state.entry?.hdrSlotRegistry === registry)
+    }
+
     @Test
     fun shouldResetCallerSubmenuWhenPrimaryCollapsed() {
         assertTrue(shouldResetCallerSubmenuExpanded(primaryExpanded = false, submenuExpanded = true))
         assertFalse(shouldResetCallerSubmenuExpanded(primaryExpanded = true, submenuExpanded = true))
         assertFalse(shouldResetCallerSubmenuExpanded(primaryExpanded = false, submenuExpanded = false))
+    }
+
+    @Test
+    fun menuMotionHold_followsAnimatorScale() {
+        assertEquals(320L, menuMotionHoldMs(320L, 1f))
+        assertEquals(1600L, menuMotionHoldMs(320L, 5f))
+        assertEquals(0L, menuMotionHoldMs(320L, 0f))
     }
 
     @Test

@@ -1,8 +1,6 @@
 package com.xmankevin.lightspot.ui.screens
 
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -20,8 +18,6 @@ import com.xmankevin.lightspot.data.article.ArticleFullscreenGalleryCoordinator
 import com.xmankevin.lightspot.data.article.ArticleFullscreenGallerySessionData
 import com.xmankevin.lightspot.ui.article.ArticleImageCornerRadius
 import com.xmankevin.lightspot.ui.article.toIntRect
-import kotlinx.coroutines.delay
-
 /**
  * 文章 link 变化时是否应立即关闭全屏看图。
  *
@@ -93,32 +89,25 @@ fun ArticleFullscreenGalleryHost(
     val displaySession = retainedSession
 
     var heroTarget by remember { mutableFloatStateOf(0f) }
-    val heroProgress by animateFloatAsState(
-        targetValue = heroTarget,
-        animationSpec = tween(
-            durationMillis = if (heroTarget >= 1f) {
-                ArticleFullscreenGalleryEnterMs
-            } else {
-                ArticleFullscreenGalleryExitMs
-            },
-            easing = FastOutSlowInEasing,
-        ),
-        label = "articleFullscreenGalleryHero",
-    )
+    val heroAnimation = remember { Animatable(0f) }
+    val heroProgress = heroAnimation.value
 
     LaunchedEffect(session) {
         if (session != null) {
             heroTarget = 1f
+            heroAnimation.animateTo(1f, articleFullscreenGalleryHeroSpec(ArticleFullscreenGalleryEnterMs))
         } else if (controller.dismissSignal == 0) {
             heroTarget = 0f
+            heroAnimation.snapTo(0f)
             retainedSession = null
         }
     }
 
+    // 退场跑完才拆全屏层：按墙钟等时长会在动画首帧晚到时截掉落定的尾段，大图没落到正文图上就被换掉。
     LaunchedEffect(controller.dismissSignal) {
         if (controller.dismissSignal == 0) return@LaunchedEffect
         heroTarget = 0f
-        delay(ArticleFullscreenGalleryExitMs.toLong())
+        heroAnimation.animateTo(0f, articleFullscreenGalleryHeroSpec(ArticleFullscreenGalleryExitMs))
         controller.clearSessionAfterExit()
         retainedSession = null
     }

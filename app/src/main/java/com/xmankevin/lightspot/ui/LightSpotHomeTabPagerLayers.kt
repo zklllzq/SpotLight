@@ -102,6 +102,9 @@ import com.xmankevin.lightspot.ui.article.rememberArticleSessionViewModel
 import com.xmankevin.lightspot.ui.unified.EntryAnchorStore
 import com.xmankevin.lightspot.ui.unified.FluxColumnLamp
 import com.xmankevin.lightspot.ui.unified.FluxColumnSwitch
+import com.xmankevin.lightspot.ui.unified.FluxPaneGroupLeaveHost
+import com.xmankevin.lightspot.ui.unified.fluxPaneGroupMember
+import com.xmankevin.lightspot.ui.screens.PODCAST_FULL_LAYER
 import com.xmankevin.lightspot.ui.unified.FluxGrowOriginStore
 import com.xmankevin.lightspot.ui.unified.FluxGrowPage
 import com.xmankevin.lightspot.ui.unified.FluxLampKind
@@ -335,6 +338,11 @@ internal fun LightSpotHomeTabPagerLayers(
                 val selectedTabRef by rememberUpdatedState(selectedTab)
                 val listBottomPaddingRef by rememberUpdatedState(listBottomPadding)
                 val onSelectedTabChangeRef by rememberUpdatedState(onSelectedTabChange)
+                val homePaneContext = rememberHomePaneGroupCoordinator(
+                    podcastExpandedHere = expandedPodcastEntry != null && expandedPodcastSourceTab == 0,
+                    collapsePodcast = onCollapsePodcast,
+                )
+                val homePaneGroup = homePaneContext.group
                 val homeContent = remember {
                     movableContentOf {
                         val useNavRail = useNavRailRef
@@ -351,7 +359,7 @@ internal fun LightSpotHomeTabPagerLayers(
                             onOpenArticle = { item, isDark ->
                                 openHomeArticleFromList(
                                     item, isDark, useNavRailRef,
-                                    navVm, viewModel, articleSession, scope,
+                                    navVm, articleSession, scope, homePaneContext,
                                 )
                             },
                             onOpenPodcastTab = {
@@ -368,12 +376,12 @@ internal fun LightSpotHomeTabPagerLayers(
                             showFavoriteSummaryToasts = if (useNavRail) false else !showArticleOverlayRef,
                             onOpenAiSearchResult = {
                                 openHomeNewsL2ClosingArticle(
-                                    HomeNewsL2Route.AiSearch, useNavRail, selectedArticle != null, navVm, articleSession, scope,
+                                    HomeNewsL2Route.AiSearch, useNavRail, selectedArticle != null, navVm, articleSession, homePaneContext,
                                 )
                             },
                             onOpenTopicHeap = { heapId ->
                                 openHomeNewsL2ClosingArticle(
-                                    HomeNewsL2Route.TopicHeap(heapId), useNavRail, selectedArticle != null, navVm, articleSession, scope,
+                                    HomeNewsL2Route.TopicHeap(heapId), useNavRail, selectedArticle != null, navVm, articleSession, homePaneContext,
                                 )
                             },
                             searchCoveredByUpperLayer = showArticleOverlayRef,
@@ -396,7 +404,7 @@ internal fun LightSpotHomeTabPagerLayers(
                     val homePaneStore = remember { HomePaneArticleStore() }
                     val homePane = homePaneStore.resolve(sessionState.article)
                     val selectedArticle = homePane.selected
-                    val articleCovering = homePane.covering
+                    val articleCovering = homePane.covering && !homePaneGroup.isLeaving(HOME_ARTICLE_LAYER)
                     val allPodcasts = podcastUiState.allPodcasts
                     val currentLink = selectedArticle?.link
                     val isArticleClosing = homePane.closing
@@ -471,7 +479,14 @@ internal fun LightSpotHomeTabPagerLayers(
                             }).homeTabPadParent(tabColumns, 0)
                                 .reportEntryListViewport(EntryAnchorStore.LIST_HOME),
                         ) {
-                            parentHost()
+                            CompositionLocalProvider(
+                                LocalFluxColumnTraveling provides rememberFluxColumnTraveling(
+                                    offset = { tabColumns.offset(0) },
+                                    fade = { tabColumns.tabFade(0).value },
+                                ),
+                            ) {
+                                parentHost()
+                            }
                         }
 
                         // 铰链避让 / 安全间距（分栏线 overlay 绘制，不占 Row 宽度）
@@ -500,14 +515,22 @@ internal fun LightSpotHomeTabPagerLayers(
                         ) {
                             // 右栏残留时整栏未选中，命中不能跟着左栏一起撤。
                             CompositionLocalProvider(
-                                LocalFluxColumnTraveling provides
-                                    (kotlin.math.abs(tabColumns.offset(0)) > 0.02f),
+                                LocalFluxColumnTraveling provides rememberFluxColumnTraveling(
+                                    offset = { tabColumns.offset(0) },
+                                    fade = { tabColumns.rightFade(0).value },
+                                ),
                                 LocalCliHitLive provides true,
                             ) {
                             val panePodcastExpanded = expandedPodcastEntry != null &&
                                 selectedTab == 0 &&
                                 expandedPodcastSourceTab == 0
-                            CollapsePodcastWhenArticleChanges(panePodcastExpanded, currentLink, onCollapsePodcast)
+                            FluxPaneGroupLeaveHost(homePaneGroup)
+                            CollapsePodcastWhenArticleChanges(
+                                panePodcastExpanded,
+                                currentLink,
+                                onCollapsePodcast,
+                                leavesWithGroup = { homePaneGroup.isLeaving(PODCAST_FULL_LAYER) },
+                            )
                             UnifiedBackHandler(enabled = panePodcastExpanded) {
                                 onCollapsePodcast()
                             }
@@ -535,43 +558,26 @@ internal fun LightSpotHomeTabPagerLayers(
                                 lastNonNullArticle = selectedArticle
                             }
 
-                            // 查看更多 / AI 搜索结果：与设置子页同一个长出层，收回入口。
-                            // 本栏不裁水平方向，收回才能落到左栏的按钮上；内容自己收在栏内。
-                            FluxGrowPage(
+                            LandscapeHomeNewsL2PaneLayer(
                                 visible = homeNewsL2Visible,
-                                modifier = Modifier.fluxCovered(covered = articleCovering, pad = true),
-                                pad = true,
+                                route = homeNewsL2Content,
+                                slots = homeNewsL2Slots,
+                                group = homePaneGroup,
+                                coveredByArticle = articleCovering,
                                 backEnabled = homeNewsL2Visible && selectedTab == 0 && !articleCovering,
+                                floatingChromeActive = selectedTab == 0 && homeNewsL2Visible && selectedArticle == null,
                                 onBack = { navVm.closeHomeNewsL2() },
-                                anchorIdentity = HOME_NEWS_L2_LAYER,
-                            ) {
-                                ProvideLayerBackdropFloatingChrome(
-                                    active = selectedTab == 0 &&
-                                        homeNewsL2Visible &&
-                                        selectedArticle == null,
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxSize()
-                                            .clipToPaneHorizontally()
-                                            .background(androidx.compose.material3.MaterialTheme.colorScheme.surface),
-                                    ) {
-                                        when (val route = homeNewsL2Content) {
-                                            HomeNewsL2Route.AiSearch -> homeNewsL2Slots.aiSearch()
-                                            is HomeNewsL2Route.TopicHeap -> homeNewsL2Slots.topicHeap(route.heapId)
-                                            HomeNewsL2Route.None -> {}
-                                        }
-                                    }
-                                }
-                            }
+                            )
 
                             // 与播客 / 设置右栏子级同一个长出层：从卡片长出、收回卡片，收回播完才卸。
                             // 播客全页盖在这篇上面时，这篇要缩小并压暗，和别的子级盖住父级同一套。
                             Box(
-                                Modifier.fluxCovered(
-                                    covered = expandedPodcastEntry != null && expandedPodcastSourceTab == 0,
-                                    pad = true,
-                                ),
+                                Modifier
+                                    .fluxPaneGroupMember(homePaneGroup, HOME_ARTICLE_LAYER, articlePaneAnimTarget)
+                                    .fluxCovered(
+                                        covered = expandedPodcastEntry != null && expandedPodcastSourceTab == 0,
+                                        pad = true,
+                                    ),
                             ) {
                             FluxGrowPage(
                                 visible = articlePaneAnimTarget,
@@ -580,6 +586,7 @@ internal fun LightSpotHomeTabPagerLayers(
                                 onBack = { closeHomePaneArticle() },
                                 sourceRefreshKey = currentLink,
                                 anchorIdentity = HOME_ARTICLE_LAYER,
+                                enterByTravel = homePaneGroup.isIncoming(HOME_ARTICLE_LAYER),
                                 onCloseFinished = {
                                     homePaneStore.onCloseFinished { articleSession.onArticleCloseAnimationFinished() }
                                 },
@@ -600,6 +607,7 @@ internal fun LightSpotHomeTabPagerLayers(
                                         modifier = Modifier
                                             .fillMaxSize()
                                             .clipToPaneHorizontally(),
+                                        group = homePaneGroup,
                                     ) { switchedArticle ->
                                     val switchedListState = rememberPaneArticleListState(
                                         switchedArticle.link, currentLink, homePaneArticleListState,
@@ -636,6 +644,11 @@ internal fun LightSpotHomeTabPagerLayers(
                                 // 不裁在本栏里：迷你播放器在父栏，收起要能一路飞过去，前段才不会被栏边切掉。
                                 visible = expandedPodcastEntry != null &&
                                     expandedPodcastSourceTab == 0,
+                                modifier = Modifier.fluxPaneGroupMember(
+                                    homePaneGroup,
+                                    PODCAST_FULL_LAYER,
+                                    open = expandedPodcastEntry != null && expandedPodcastSourceTab == 0,
+                                ),
                                 entry = expandedPodcastEntry,
                                 trackQueue = emptyList(),
                                 playQueueCandidates = emptyList(),
@@ -908,6 +921,10 @@ internal fun LightSpotHomeTabPagerLayers(
                                 ) {
                                     CompositionLocalProvider(
                                         LocalSettingsChildOverlayActive provides false,
+                                        LocalFluxColumnTraveling provides rememberFluxColumnTraveling(
+                                            offset = { tabColumns.offset(2) },
+                                            fade = { tabColumns.tabFade(2).value },
+                                        ),
                                     ) {
                                         settingsContent()
                                     }
@@ -941,8 +958,10 @@ internal fun LightSpotHomeTabPagerLayers(
                                 ) {
                                 // 右栏残留时整栏未选中，返回钮还在窗口里，命中不能跟着左栏一起撤。
                                 CompositionLocalProvider(
-                                    LocalFluxColumnTraveling provides
-                                        (kotlin.math.abs(tabColumns.offset(2)) > 0.02f),
+                                    LocalFluxColumnTraveling provides rememberFluxColumnTraveling(
+                                        offset = { tabColumns.offset(2) },
+                                        fade = { tabColumns.rightFade(2).value },
+                                    ),
                                     LocalCliHitLive provides true,
                                 ) {
                                 val articlePodcastLinks by viewModel.articlePodcastLinksState.collectAsStateWithLifecycle()

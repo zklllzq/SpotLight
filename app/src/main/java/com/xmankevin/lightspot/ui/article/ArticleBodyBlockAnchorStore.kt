@@ -4,7 +4,9 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.LayoutCoordinates
-import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.node.LayoutAwareModifierNode
+import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.platform.InspectorInfo
 
 /**
  * 正文整项内每个块的布局坐标，用来把阅读位置记成「第几块 + 块内比例」。
@@ -66,7 +68,46 @@ internal object ArticleBodyBlockAnchorStore {
 }
 
 internal fun Modifier.articleBodyAnchorBody(listState: LazyListState, link: String?): Modifier =
-    onPlaced { ArticleBodyBlockAnchorStore.bodyPlaced(listState, link, it) }
+    this then ArticleBodyAnchorElement(listState, link, BODY_ANCHOR_INDEX)
 
+/**
+ * 修饰符按「列表状态 + 文章 + 块序」判等：正文整项每补一批块都会重跑，判等不变的块才能跳过重组；
+ * 换成每次新建回调的 `onPlaced { }`，已加载的每一块都会从头重组一遍。
+ */
 internal fun Modifier.articleBodyAnchorBlock(listState: LazyListState, link: String?, index: Int): Modifier =
-    onPlaced { ArticleBodyBlockAnchorStore.blockPlaced(listState, link, index, it) }
+    this then ArticleBodyAnchorElement(listState, link, index)
+
+private const val BODY_ANCHOR_INDEX = -1
+
+private data class ArticleBodyAnchorElement(
+    val listState: LazyListState,
+    val link: String?,
+    val index: Int,
+) : ModifierNodeElement<ArticleBodyAnchorEngine>() {
+    override fun create() = ArticleBodyAnchorEngine(listState, link, index)
+
+    override fun update(node: ArticleBodyAnchorEngine) {
+        node.listState = listState
+        node.link = link
+        node.index = index
+    }
+
+    override fun InspectorInfo.inspectableProperties() {
+        name = "articleBodyAnchor"
+        properties["index"] = index
+    }
+}
+
+private class ArticleBodyAnchorEngine(
+    var listState: LazyListState,
+    var link: String?,
+    var index: Int,
+) : Modifier.Node(), LayoutAwareModifierNode {
+    override fun onPlaced(coordinates: LayoutCoordinates) {
+        if (index == BODY_ANCHOR_INDEX) {
+            ArticleBodyBlockAnchorStore.bodyPlaced(listState, link, coordinates)
+        } else {
+            ArticleBodyBlockAnchorStore.blockPlaced(listState, link, index, coordinates)
+        }
+    }
+}

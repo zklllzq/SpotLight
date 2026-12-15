@@ -494,7 +494,7 @@ fun rememberUnifiedInteractiveChromeState(): UnifiedInteractiveChromeState {
 }
 
 /**
- * 驱动按压缩放：按下 tween 蓄力、按压 spring 跟随蓄力、松手 spring 回弹。
+ * 驱动按压缩放：按下时缩放一段 spring 直奔 [pressedScaleMax]，蓄力 tween 并行只供光晕；松手两者同时 spring 回落。
  * 结果写进 [UnifiedInteractiveChromeState.currentAnimatedPressScale]，调用方不在组合里读。
  * 每个 state 只由一个 OuterTransform（或自绘形变的组件本身）调用一次。
  */
@@ -505,35 +505,40 @@ fun UnifiedInteractiveChromeState.AnimateInteractiveChromePressScale(
     pressedScaleMax: Float = UnifiedInteractiveChromePressedScaleMax,
 ) {
     val enabledState = rememberUpdatedState(enabled)
-    LaunchedEffect(this, pressedScaleMin, pressedScaleMax) {
-        launch {
-            snapshotFlow { enabledState.value && isFingerDown }.collectLatest { isPressing ->
-                pressForceAnim.animateTo(
-                    targetValue = if (isPressing) 1f else 0f,
-                    animationSpec = if (isPressing) {
+    val animatorDurationScale = rememberAnimatorDurationScale()
+    LaunchedEffect(this, pressedScaleMin, pressedScaleMax, animatorDurationScale) {
+        // 只在按下/松开时各开一段弹簧。蓄力值每帧都变，若拿它当 animateTo 的目标，
+        // 每帧取消会把速度清零，缩放要等蓄力停住才看得见。
+        snapshotFlow { enabledState.value && isFingerDown }.collectLatest { isPressing ->
+            if (animatorDurationScale <= 0f) {
+                pressForceAnim.snapTo(if (isPressing) 1f else 0f)
+                pressScaleAnim.snapTo(if (isPressing) pressedScaleMax else 1f)
+                return@collectLatest
+            }
+            if (!isPressing) {
+                // 缩放回弹和蓄力回落同时开始。先等蓄力弹簧走完再缩，松手会空一拍。
+                coroutineScope {
+                    launch { pressForceAnim.animateTo(0f, UnifiedInteractiveChromeReleaseSpring) }
+                    launch { pressScaleAnim.animateTo(1f, UnifiedInteractiveChromeReleaseSpring) }
+                }
+                return@collectLatest
+            }
+            coroutineScope {
+                launch {
+                    pressForceAnim.snapTo(0f)
+                    pressForceAnim.animateTo(
+                        1f,
                         tween(
                             durationMillis = UnifiedInteractiveChromePressForceRampMs,
                             easing = LinearOutSlowInEasing,
-                        )
-                    } else {
-                        UnifiedInteractiveChromeReleaseSpring
-                    },
+                        ),
+                    )
+                }
+                pressScaleAnim.animateTo(
+                    lerp(pressedScaleMin, pressedScaleMax, 1f),
+                    UnifiedInteractiveChromePressSpring,
                 )
             }
-        }
-        snapshotFlow {
-            val isPressing = enabledState.value && isFingerDown
-            val target = if (isPressing) {
-                lerp(pressedScaleMin, pressedScaleMax, pressForceAnim.value)
-            } else {
-                1f
-            }
-            isPressing to target
-        }.collectLatest { (isPressing, targetScale) ->
-            pressScaleAnim.animateTo(
-                targetValue = targetScale,
-                animationSpec = if (isPressing) UnifiedInteractiveChromePressSpring else UnifiedInteractiveChromeReleaseSpring,
-            )
         }
     }
 }

@@ -16,6 +16,7 @@ import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.xmankevin.lightspot.ui.theme.contentAreaBackground
 import com.xmankevin.lightspot.ui.unified.hdr.HdrGlassSampleSlotRegistry
 import com.xmankevin.lightspot.ui.unified.hdr.LocalHdrGlassSampleSlotRegistry
+import com.xmankevin.lightspot.ui.unified.hdr.reportHdrSampleBackdropOrigin
 
 import com.xmankevin.lightspot.ui.unified.chrome.LocalAdaptiveShellChromeState
 import com.xmankevin.lightspot.ui.unified.chrome.LocalFloatingChromePortalEnabled
@@ -103,7 +104,9 @@ fun PortraitForegroundPageCaptureHost(
                         .then(if (active) Modifier.graphicsLayer { clip = false } else Modifier)
                         .then(
                             if (pageBackdrop != null) {
-                                Modifier.layerBackdrop(pageBackdrop)
+                                Modifier
+                                    .reportHdrSampleBackdropOrigin(pageBackdrop)
+                                    .layerBackdrop(pageBackdrop)
                             } else {
                                 Modifier
                             },

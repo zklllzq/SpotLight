@@ -38,6 +38,11 @@ internal object UnifiedPanelNoFocusWindowGate {
         val params = view.layoutParams as? WindowManager.LayoutParams ?: return
         if (!unifiedPanelGateClaimsWindowType(params.type)) return
         params.flags = params.flags or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+        params.format = android.graphics.PixelFormat.TRANSLUCENT
+        params.alpha = 0f
+        view.alpha = 0f
+        view.visibility = View.INVISIBLE
+        view.setBackgroundColor(android.graphics.Color.TRANSPARENT)
         pending.removeFirst()
         Log.d(UNIFIED_PANEL_LOG_TAG, "panel window added non-focusable flags=0x${Integer.toHexString(params.flags)}")
     }

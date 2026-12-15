@@ -71,6 +71,8 @@ internal fun LiquidGlassBackgroundLayer(
      * 禁止外层 OuterTransform 包住本层（会拖页内 HDR Surface）。
      */
     layerBlock: (GraphicsLayerScope.() -> Unit)? = null,
+    /** 浮层背板被外层缩放包住时传入（见 [OverlayAncestorScaleBackdropEngine]）。 */
+    ancestorTransformHost: OverlayAncestorTransformStore? = null,
 ) {
     @Suppress("UNUSED_PARAMETER")
     val ignoredBottomFade = progressiveBottomFade
@@ -89,7 +91,7 @@ internal fun LiquidGlassBackgroundLayer(
         sanitizeBackdropAgainstSelfSample(backdrop)
     }
     val nestedMaterialFallback = remember(barColor) { SolutionCMaterialBackdrop(barColor) }
-    val resolvedBackdrop = when {
+    val hdrAugmentedBackdrop = when {
         // skipNested 只禁嵌套 LayerBackdrop，须仍合并 HDR 挖洞槽，否则卡内 HDR 静图角标采空
         skipNested && sanitizedExplicit != null -> withHdrGlassSampleBackdrops(sanitizedExplicit)
         skipNested -> withHdrGlassSampleBackdrops(nestedMaterialFallback)
@@ -113,6 +115,13 @@ internal fun LiquidGlassBackgroundLayer(
             useFrostedBackdropChain = useFrostedBackdropChain,
             allowInsidePageSource = allowInsidePageSource || preferTopBarBackdrop,
         )
+    }
+    val resolvedBackdrop = if (hdrAugmentedBackdrop != null && ancestorTransformHost != null) {
+        remember(hdrAugmentedBackdrop, ancestorTransformHost) {
+            OverlayAncestorScaleBackdropEngine(hdrAugmentedBackdrop, ancestorTransformHost)
+        }
+    } else {
+        hdrAugmentedBackdrop
     }
     val cBackend = resolveIndependentOverlayBlurBackend(
         pageOrExplicitBackdrop = resolvedBackdrop != null,

@@ -185,6 +185,43 @@ class HdrGlSurfaceSafetyTest {
         assertFalse(shouldAttachHdrImageSurfaceView(paneActive = false, sdkInt = 34))
         assertTrue(shouldAttachHdrImageSurfaceView(paneActive = true, sdkInt = 34))
         assertFalse(shouldAttachHdrImageSurfaceView(paneActive = true, sdkInt = 33))
+        assertFalse(
+            "面板 / 弹窗背后：页面整体被糊，HDR 图须改软件图随页面一起糊",
+            shouldAttachHdrImageSurfaceView(paneActive = true, sdkInt = 34, behindOverlay = true),
+        )
+        assertFalse(
+            "横屏切 TAB 整栏横移期间：表面不跟横移，须软件图，停稳再挂",
+            shouldAttachHdrImageSurfaceView(paneActive = true, sdkInt = 34, columnTraveling = true),
+        )
+        assertTrue(
+            "横移状态须读栏目横移信号",
+            imageSrc.hasCode("LocalFluxColumnTraveling.current"),
+        )
+        assertTrue(
+            "切走 TAB / 横移 / 进浮层 / 返回上级页收回卸表面：都先停帧等盖图上屏，否则表面先销毁、闪一帧黑底",
+            shouldHoldHdrSurfaceForCover(paneActive = false, pageSettled = true, behindOverlay = false, columnTraveling = false) &&
+                shouldHoldHdrSurfaceForCover(paneActive = true, pageSettled = true, behindOverlay = false, columnTraveling = true) &&
+                shouldHoldHdrSurfaceForCover(paneActive = true, pageSettled = true, behindOverlay = true, columnTraveling = false) &&
+                shouldHoldHdrSurfaceForCover(paneActive = true, pageSettled = false, behindOverlay = false, columnTraveling = false),
+        )
+        assertFalse(
+            "贴满且在场时不停帧（本来就挂着表面）",
+            shouldHoldHdrSurfaceForCover(paneActive = true, pageSettled = true, behindOverlay = false, columnTraveling = false),
+        )
+        assertTrue(
+            "停帧期间本 View 不画，表面随盖图同一帧撤下，收回时不露未缩放挖洞框",
+            imageSrc.hasCode("drawWithContent { if (!forceCover) drawContent() }"),
+        )
+        assertTrue(
+            "背后状态须读浮层会话门闩",
+            imageSrc.hasCode("LocalOverlayBackdropHost.current?.overlaySessionActive?.value == true"),
+        )
+        assertTrue(
+            "进浮层：盖图上屏后再卸表面（否则露一帧黑底）；每次挂表面：首帧后盖图渐隐（否则亮度跳变）",
+            imageSrc.hasCode("repeat(HdrSurfaceDetachCoverFrames)") &&
+                imageSrc.hasCode("forceCover = !attach") &&
+                imageSrc.hasCode("coverAlpha.animateTo("),
+        )
         assertTrue(
             "HDR 图须本地 UltraHdr 直挂；禁止 softRemount/门控改画质；禁止根级 Overlay；竖屏不得无条件 freeze+scale",
             imageSrc.hasCode("UltraHdrGLSurfaceView") &&

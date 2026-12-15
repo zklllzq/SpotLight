@@ -29,6 +29,7 @@ import com.xmankevin.lightspot.ui.adaptive.resolveExpandedPodcastEntryForPlaybac
 import com.xmankevin.lightspot.ui.adaptive.shouldFullScreenSkipDrivePlayer
 import com.xmankevin.lightspot.ui.unified.FluxGrowOriginStore
 import com.xmankevin.lightspot.ui.unified.FluxGrowPage
+import com.xmankevin.lightspot.ui.unified.FluxPaneGroupLeaveCoordinator
 import com.xmankevin.lightspot.ui.unified.MiniPlayerBeadGlyph
 import com.xmankevin.lightspot.ui.unified.PODCAST_MINI_ANCHOR_KEY
 import com.xmankevin.lightspot.core.motion.FluxFrameMotionPolicy
@@ -40,6 +41,9 @@ import java.io.File
  * 全屏页切到相邻条目时写回壳层「展开中的播客」。只由 MainActivity 用 [com.xmankevin.lightspot.LightSpotAppChrome.showExpandedPodcastEntry] 提供；
  * 不在本层另记一份，否则横竖屏换宿主后会退回最初展开的那条。
  */
+/** 播客全页层身份：转屏取回入口、大屏右栏整组换 L2 都按它认这一层。 */
+internal const val PODCAST_FULL_LAYER = "podcast_full"
+
 internal val LocalPodcastFullScreenShowEntry = staticCompositionLocalOf<(PodcastEntry) -> Unit> {
     error("LocalPodcastFullScreenShowEntry")
 }
@@ -84,6 +88,10 @@ internal fun PodcastFullScreenSlideLayer(
     backHandlingEnabled: Boolean = true,
     /** 是否向 shell 注册顶栏采样；横屏父级仍可见时须 false。 */
     reportShellChrome: Boolean = backHandlingEnabled,
+    /** 大屏右栏整组换 L2：本层是新进来的那层时在位出现，由外层行程带进来。 */
+    enterByTravel: Boolean = false,
+    /** 大屏右栏整组换 L2 时，全页里换条目按两个 L2 入口的方向走。 */
+    group: FluxPaneGroupLeaveCoordinator? = null,
 ) {
     val scope = rememberCoroutineScope()
     val showEntry = LocalPodcastFullScreenShowEntry.current
@@ -124,7 +132,7 @@ internal fun PodcastFullScreenSlideLayer(
         Modifier.clip(com.xmankevin.lightspot.ui.unified.systemDisplayCornerShape(portraitCorners))
     }
     // 转屏会换一棵全页。本层的 remember 记不住上一方向打开的那张卡，要沿用进程里那一层的入口。
-    val carriedAnchor = FluxGrowOriginStore.layerAnchor("podcast_full")
+    val carriedAnchor = FluxGrowOriginStore.layerAnchor(PODCAST_FULL_LAYER)
     var growKey by rememberSaveable { mutableStateOf<String?>(null) }
     if (
         visible && (
@@ -156,7 +164,8 @@ internal fun PodcastFullScreenSlideLayer(
             closeMatchesOpen = true,
             dissolveToMiniPlayer = FluxGrowOriginStore.podcastMiniArmed ||
                 growKey == PODCAST_MINI_ANCHOR_KEY,
-            anchorIdentity = "podcast_full",
+            anchorIdentity = PODCAST_FULL_LAYER,
+            enterByTravel = enterByTravel,
             fallbackAnchorKey = growKey,
             endFadeEarly = playbackState.currentPodcastId == null,
             forcedCorners = if (padPane) null else portraitCorners,
@@ -182,6 +191,7 @@ internal fun PodcastFullScreenSlideLayer(
                 targetState = displayEntry,
                 contentKey = { it?.id },
                 modifier = Modifier.fillMaxSize(),
+                group = group,
             ) { switchedEntry ->
             PodcastFullScreenLayerBody(
                 displayEntry = switchedEntry,
@@ -204,10 +214,14 @@ internal fun PodcastFullScreenSlideLayer(
     AnimatedVisibility(
         visible = visible,
         modifier = layerModifier,
-        enter = slideInVertically(
-            initialOffsetY = { it },
-            animationSpec = tween(FluxFrameMotionPolicy.PODCAST_GROW_MS),
-        ) + fadeIn(tween(FluxFrameMotionPolicy.PODCAST_GROW_MS)),
+        enter = if (enterByTravel) {
+            androidx.compose.animation.EnterTransition.None
+        } else {
+            slideInVertically(
+                initialOffsetY = { it },
+                animationSpec = tween(FluxFrameMotionPolicy.PODCAST_GROW_MS),
+            ) + fadeIn(tween(FluxFrameMotionPolicy.PODCAST_GROW_MS))
+        },
         exit = slideOutVertically(
             targetOffsetY = { it },
             animationSpec = tween(FluxFrameMotionPolicy.PODCAST_GROW_MS),

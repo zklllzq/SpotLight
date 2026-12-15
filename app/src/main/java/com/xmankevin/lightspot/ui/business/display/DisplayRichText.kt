@@ -56,7 +56,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.graphicsLayer
-import com.xmankevin.lightspot.data.model.FeedItem
 import com.xmankevin.lightspot.data.model.SpanSegment
 import com.xmankevin.lightspot.data.image.scheduleImageCachePersist
 import com.xmankevin.lightspot.ui.business.ImageLoadingPlaceholder
@@ -68,7 +67,6 @@ import com.xmankevin.lightspot.data.image.ArticleImageUrls
 import com.xmankevin.lightspot.ui.unified.observe.registerDisplay
 import com.xmankevin.lightspot.util.display.DisplayTextKind
 import com.xmankevin.lightspot.util.network.UrlOriginUtil
-import com.xmankevin.lightspot.util.video.VideoUrlParser
 import com.xmankevin.lightspot.util.display.DisplayCopyGateway
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
@@ -92,7 +90,6 @@ fun DisplayRichText(
     color: Color = MaterialTheme.colorScheme.onSurface,
     textAlign: TextAlign? = null,
     onLinkClick: ((String) -> Unit)? = null,
-    cachedArticles: Map<String, FeedItem>? = null,
     articleLink: String? = null,
     onTooltipOverlayShown: ((String?) -> Unit)? = null,
     onImageClick: ((String, IntRect) -> Unit)? = null,
@@ -106,7 +103,6 @@ fun DisplayRichText(
             DisplayCopyGateway.formatSpansForDisplay(spans, kind)
         }
     }
-    val cachedArticleLinks = cachedArticles?.keys ?: emptySet()
     val highlightBg = MaterialTheme.colorScheme.tertiaryContainer
     val codeBg = MaterialTheme.colorScheme.surfaceVariant
     val externalLinkColor = MaterialTheme.colorScheme.primary
@@ -115,7 +111,6 @@ fun DisplayRichText(
         baseStyle,
         highlightBg,
         codeBg,
-        cachedArticleLinks,
         externalLinkColor,
     ) {
         buildSpansAnnotatedString(
@@ -123,7 +118,6 @@ fun DisplayRichText(
             baseStyle,
             highlightBg,
             codeBg,
-            cachedArticleLinks,
             externalLinkColor,
         )
     }
@@ -330,7 +324,6 @@ private fun buildSpansAnnotatedString(
     baseStyle: androidx.compose.ui.text.TextStyle,
     highlightBg: Color,
     codeBg: Color,
-    cachedArticleLinks: Set<String>,
     externalLinkColor: Color,
 ): Triple<AnnotatedString, List<Pair<String, String>>, List<Pair<String, String>>> {
     val emojiPlaceholders = mutableListOf<Pair<String, String>>()
@@ -396,16 +389,10 @@ private fun buildSpansAnnotatedString(
                     }
                     if (span.link != null) {
                         pushStringAnnotation(tag = "URL", annotation = span.link)
-                        val isExternalLink = !VideoUrlParser.isVideoUrl(span.link) &&
-                            span.link !in cachedArticleLinks
-                        val linkStyle = if (isExternalLink) {
-                            style.copy(
-                                color = externalLinkColor,
-                                textDecoration = TextDecoration.Underline,
-                            )
-                        } else {
-                            style
-                        }
+                        val linkStyle = style.copy(
+                            color = externalLinkColor,
+                            textDecoration = TextDecoration.Underline,
+                        )
                         appendTextWithEmojiAsInline(linkStyle)
                         pop()
                     } else if (span.tooltip != null) {
@@ -465,24 +452,23 @@ private fun isEmojiCodePoint(codePoint: Int): Boolean = when {
     else -> false
 }
 
-private fun String.toEmojiRuns(): List<Pair<String, Boolean>> {
+/** 只记每段起止、每段截一次：逐字拼接是平方级，长段落开篇与补块时会卡在分配和复制上。 */
+internal fun String.toEmojiRuns(): List<Pair<String, Boolean>> {
     if (isEmpty()) return emptyList()
-    return runCatching {
-        val list = mutableListOf<Pair<String, Boolean>>()
-        var i = 0
-        while (i < length) {
-            val cp = codePointAt(i)
-            val isEmoji = isEmojiCodePoint(cp)
-            val charCount = Character.charCount(cp)
-            val run = substring(i, i + charCount)
-            val last = list.lastOrNull()
-            if (last != null && last.second == isEmoji) {
-                list[list.lastIndex] = (last.first + run) to isEmoji
-            } else {
-                list.add(run to isEmoji)
-            }
-            i += charCount
+    val list = ArrayList<Pair<String, Boolean>>(1)
+    var runStart = 0
+    var runIsEmoji = isEmojiCodePoint(codePointAt(0))
+    var i = 0
+    while (i < length) {
+        val cp = codePointAt(i)
+        val isEmoji = isEmojiCodePoint(cp)
+        if (isEmoji != runIsEmoji) {
+            list.add(substring(runStart, i) to runIsEmoji)
+            runStart = i
+            runIsEmoji = isEmoji
         }
-        list
-    }.getOrElse { listOf(this to false) }
+        i += Character.charCount(cp)
+    }
+    list.add(substring(runStart) to runIsEmoji)
+    return list
 }

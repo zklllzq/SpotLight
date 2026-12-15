@@ -44,6 +44,7 @@ import coil3.request.crossfade
 import coil3.size.Dimension
 import coil3.size.Size
 import com.xmankevin.lightspot.R
+import com.xmankevin.lightspot.data.image.ImageNoRefererRetryPolicy
 import com.xmankevin.lightspot.data.image.scheduleImageCachePersistFromCoil
 /** 抽样步长与最大边长，控制透明检测性能 */
 private const val SAMPLE_STEP = 8
@@ -51,8 +52,6 @@ private const val MAX_SAMPLE_SIZE = 80
 /** 透明像素占比超过此阈值则视为“近乎全透明”，显示占位图 */
 private const val TRANSPARENT_RATIO_THRESHOLD = 0.9f
 private const val FAST_SCROLL_CACHE_SUFFIX = "_fastscroll"
-private const val NO_REFERER_RETRY_SUFFIX = "_noref"
-
 /**
  * 跨 LazyColumn item dispose 的 painter 缓存：item 被 dispose 时 remember 释放 lastSuccessPainter，
  * 重新进入视口 painter 重建（painterHash 变）Empty→Success 期间渲染空帧=闪。
@@ -132,10 +131,10 @@ fun resolveUnifiedImageCacheKeys(
     val baseMemoryKey = memoryCacheKeyOverride ?: "img_$model"
     val baseDiskKey = diskCacheKeyOverride ?: baseMemoryKey
     val speedSuffix = if (isFastScrolling) FAST_SCROLL_CACHE_SUFFIX else ""
-    val retrySuffix = if (retriedWithoutReferer) NO_REFERER_RETRY_SUFFIX else ""
+    val retry: (String) -> String = { if (retriedWithoutReferer) ImageNoRefererRetryPolicy.retryKey(it) else it }
     return UnifiedImageCacheKeys(
-        memoryKey = baseMemoryKey + speedSuffix + retrySuffix,
-        diskKey = baseDiskKey + speedSuffix + retrySuffix
+        memoryKey = retry(baseMemoryKey + speedSuffix),
+        diskKey = retry(baseDiskKey + speedSuffix)
     )
 }
 
@@ -293,7 +292,6 @@ fun UnifiedImage(
                 )
             )
         }
-        var retried by remember(model) { mutableStateOf(false) }
         LaunchedEffect(model, enableDataUriCache, resolveMemoryCacheDataUri) {
             if (!enableDataUriCache) return@LaunchedEffect
             val dataUri = resolveMemoryCacheDataUri?.invoke(model)
@@ -302,6 +300,13 @@ fun UnifiedImage(
             }
         }
         val context = LocalContext.current
+        var retried by remember(model, diskCacheKeyOverride) {
+            mutableStateOf(
+                ImageNoRefererRetryPolicy.shouldStartWithoutReferer(diskCacheKeyOverride) { key ->
+                    peekUnifiedImageCacheHit(context, key, key)
+                },
+            )
+        }
         val opaqueCropScope = rememberCoroutineScope()
         val isFastScrolling = LocalFastScrolling.current
         // 显式 cacheKeyOverride（如视频封面）用固定 cacheKey + 固定 size，不参与 isFastScrolling 切换，

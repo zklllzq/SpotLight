@@ -248,7 +248,8 @@ fun VideoBlockView(
                                     context = context,
                                     blockId = blockId,
                                     source = videoSource,
-                                    coverUrl = coverUrl
+                                    coverUrl = coverUrl,
+                                    articlePageUrl = articleLink,
                                 )
                             }
                         )
@@ -271,7 +272,8 @@ fun VideoBlockView(
                                 context = context,
                                 blockId = blockId,
                                 source = videoSource,
-                                coverUrl = coverUrl
+                                coverUrl = coverUrl,
+                                articlePageUrl = articleLink,
                             )
                         }
                     )
@@ -615,7 +617,8 @@ private fun DiantvEmbedCoverLauncher(
                 context = context,
                 blockId = blockId,
                 source = source,
-                coverUrl = coverUrl
+                coverUrl = coverUrl,
+                articlePageUrl = articleLink,
             )
         }
     )

@@ -98,6 +98,22 @@ internal val SubmenuGapDp = 8.dp
 internal val SubmenuMinWidthForPlacementDp = 200.dp
 
 /**
+ * 二级菜单可用高度（px）：与触发项顶对齐，从触发项顶到底边距；面板按它限高、内部滚动，
+ * 不再整块被钳制往上推离触发项。触发项贴近底部时至少给半个可用高，余下仍由钳制往上让。
+ */
+internal fun submenuRoomBelowTrigger(
+    triggerTop: Int,
+    windowHeight: Int,
+    marginPx: Int,
+    bottomMarginPx: Int,
+): Int {
+    val bottom = windowHeight - maxOf(marginPx, bottomMarginPx)
+    val below = bottom - triggerTop
+    val halfUsable = (bottom - marginPx) / 2
+    return maxOf(below, halfUsable).coerceAtLeast(0)
+}
+
+/**
  * 二级菜单位置：根据锚点与可用空间智能选择左侧或右侧弹出，优先末端外侧，超出则改另一侧，垂直顶对齐并限制在屏幕内。
  */
 internal class SubmenuPopupPositionProvider(
