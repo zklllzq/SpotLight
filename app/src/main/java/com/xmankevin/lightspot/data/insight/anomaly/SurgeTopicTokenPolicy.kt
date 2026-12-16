@@ -1,17 +1,25 @@
 package com.xmankevin.lightspot.data.insight.anomaly
 
+import com.xmankevin.lightspot.data.insight.triage.isEventPhraseTopic
+
 /**
- * 骤增话题只收能当一个词读的片段。
+ * 骤增话题从标题里切片段。
+ * 能当组标题的必须是事件短语；人名和单个词只留给检索，不上报成话题。
  * 不从长标题里硬切三个字；纯符号、单字、短外文碎片不上报。
  */
 object SurgeTopicTokenPolicy {
-    /** 已经落成骤增组标题的词。只丢掉口语起势，长话题和反转组标题不在这里判掉。 */
+    /** 已经落成骤增组标题的词。人名、单个词、口语起势都撤掉。 */
     fun isTopicToken(token: String): Boolean {
         val text = token.trim()
         if (text.isEmpty()) return false
+        if (!isEventPhraseTopic(text)) return false
         if (text in CJK_LEAD_IN) return false
         return text.lowercase() !in ENGLISH_STOP
     }
+
+    /** 标题里能当骤增组名的事件短语。检索仍用 [tokensInTitle]。 */
+    fun eventPhrasesInTitle(title: String): List<String> =
+        tokensInTitle(title).filter { isEventPhraseTopic(it) }
 
     fun tokensInTitle(title: String): List<String> {
         if (title.isBlank()) return emptyList()

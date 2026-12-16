@@ -59,18 +59,3 @@ openspec/changes/**/baselines/**
 # >>> req-to-deliver (OKF RAG local index — regenerable; do not commit)
 openspec/knowledge/.rag/
 # <<< req-to-deliver
-
-# Public SpotLight export — local-only paths
-/openspec/
-/.cursor/
-/.agents/
-/.codex/
-/docs/
-/UPGRADE.md
-/.req-deliver-state.json
-/.export.log
-
-# Extra public exclusions
-/jadx-tmp/
-/tmp_*.txt
-/tools/perf/bin/

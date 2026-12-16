@@ -216,7 +216,12 @@ internal fun evidenceChainNodes(
         compareByDescending<EvidenceChainNode> { it.sortMillis ?: Long.MIN_VALUE }
             .thenBy { it.key },
     )
-    return nodes.mapIndexed { index, node ->
+    val unique = ArrayList<EvidenceChainNode>(nodes.size)
+    val seenKeys = HashSet<String>(nodes.size)
+    for (node in nodes) {
+        if (seenKeys.add(node.key)) unique.add(node)
+    }
+    return unique.mapIndexed { index, node ->
         node.copy(emphasizeDot = index == 0)
     }
 }

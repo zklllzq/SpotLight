@@ -40,6 +40,22 @@ class SurgeTopicTokenPolicyTest {
     }
 
     @Test
+    fun eventPhraseDropsPersonNameAndSingleWord() {
+        assertEquals(emptyList<String>(), SurgeTopicTokenPolicy.eventPhrasesInTitle("芯片"))
+        assertEquals(emptyList<String>(), SurgeTopicTokenPolicy.eventPhrasesInTitle("华为"))
+        assertEquals(emptyList<String>(), SurgeTopicTokenPolicy.eventPhrasesInTitle("马斯克"))
+        assertEquals(emptyList<String>(), SurgeTopicTokenPolicy.eventPhrasesInTitle("OpenAI"))
+        assertEquals(emptyList<String>(), SurgeTopicTokenPolicy.eventPhrasesInTitle("泽连斯基"))
+        assertEquals(listOf("泽连斯基访美"), SurgeTopicTokenPolicy.eventPhrasesInTitle("泽连斯基访美"))
+        assertEquals(listOf("特斯拉机器人量产"), SurgeTopicTokenPolicy.eventPhrasesInTitle("马斯克：特斯拉机器人量产"))
+        assertEquals(listOf("今日芯片涨价"), SurgeTopicTokenPolicy.eventPhrasesInTitle("今日芯片涨价"))
+        assertFalse(SurgeTopicTokenPolicy.isTopicToken("芯片"))
+        assertFalse(SurgeTopicTokenPolicy.isTopicToken("泽连斯基"))
+        assertTrue(SurgeTopicTokenPolicy.isTopicToken("美联储降息"))
+        assertTrue(SurgeTopicTokenPolicy.isTopicToken("华为三折叠"))
+    }
+
+    @Test
     fun dropsEnglishFunctionWords() {
         val tokens = SurgeTopicTokenPolicy.tokensInTitle("After the launch of Claude")
         assertFalse(tokens.any { it.equals("After", ignoreCase = true) })

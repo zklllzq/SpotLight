@@ -60,8 +60,9 @@ internal const val CardListSoftHoldMs = CardListSoftStaggerMaxMs + CardListSoftE
 internal const val EvidenceChainCardMotionKeyPrefix = "anomaly_card."
 internal const val EvidenceChainPreviewCount = 3
 
-internal fun evidenceChainCardMotionKey(nodeKey: String): String =
-    EvidenceChainCardMotionKeyPrefix + nodeKey
+/** 同一篇可以出现在两组证据链里，key 必须带上组，否则 LazyColumn 启动即崩。 */
+internal fun evidenceChainCardMotionKey(heapId: String, nodeKey: String): String =
+    EvidenceChainCardMotionKeyPrefix + heapId + "." + nodeKey
 
 internal enum class CardListSoftMotionScene {
     /** 静止：不播位移。 */

@@ -260,8 +260,8 @@ android {
         applicationId = "com.xmankevin.lightspot"
         minSdk = 31
         targetSdk = 37
-        versionCode = 15101
-        versionName = "1.5.1.01"
+        versionCode = 15102
+        versionName = "1.5.1.02"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "VOLC_ENGINE_TTS_RESOURCE_ID", "\"$volcEngineTtsResourceId\"")
         buildConfigField("String", "VOLC_ENGINE_TTS_APP_KEY", "\"$volcEngineTtsAppKey\"")

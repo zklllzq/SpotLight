@@ -22,6 +22,37 @@ class EvidenceChainStepsTest {
         .toEpochMilli()
 
     @Test
+    fun duplicateLinkKeepsTheNewerCardOnce() {
+        val nodes = evidenceChainNodes(
+            evidence = listOf(
+                AnomalyAlert.EvidenceSource(
+                    "tmtpost.com",
+                    "旧标题",
+                    "https://www.tmtpost.com/8242573.html",
+                    1,
+                ),
+            ),
+            timeline = listOf(
+                AnomalyAlert.TimelinePoint(
+                    "昨天",
+                    "昨天的报道",
+                    "tmtpost.com",
+                    "https://www.tmtpost.com/8242573.html",
+                ),
+                AnomalyAlert.TimelinePoint(
+                    "今天",
+                    "今天的报道",
+                    "tmtpost.com",
+                    "https://www.tmtpost.com/8242573.html",
+                ),
+            ),
+            nowMillis = noon,
+        )
+        assertEquals(listOf("今天的报道"), nodes.map { it.title })
+        assertEquals(listOf("https://www.tmtpost.com/8242573.html"), nodes.map { it.key })
+    }
+
+    @Test
     fun newestFirstAndOnlyTheFirstDotUsesThemeColor() {
         val nodes = evidenceChainNodes(
             evidence = listOf(

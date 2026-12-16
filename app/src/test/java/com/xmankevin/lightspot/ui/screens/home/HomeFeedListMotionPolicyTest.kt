@@ -289,7 +289,7 @@ class HomeFeedListMotionPolicyTest {
             listOf(
                 "summary_section",
                 "header_heap_a",
-                "anomaly_card.https://news.cn/a",
+                "anomaly_card.a.https://news.cn/a",
             ),
             keys(withChain),
         )
@@ -315,7 +315,7 @@ class HomeFeedListMotionPolicyTest {
             isAnomaly = true,
         )
         assertEquals(
-            listOf(evidenceChainCardMotionKey("https://a")),
+            listOf(evidenceChainCardMotionKey("anomaly_sig", "https://a")),
             anomaly.evidenceChainCardMotionKeys(0L),
         )
         val before = listOf(
@@ -327,7 +327,7 @@ class HomeFeedListMotionPolicyTest {
         val after = listOf(
             "summary_section",
             "header_heap_a",
-            evidenceChainCardMotionKey("https://a"),
+            evidenceChainCardMotionKey("anomaly_sig", "https://a"),
             "header_heap_b",
             "feed_https://b",
         )
@@ -344,7 +344,7 @@ class HomeFeedListMotionPolicyTest {
         assertEquals(CardListSoftMotionScene.SpringReflow, scene)
         val entered = cardListSoftSpecsForKey(
             scene = scene,
-            lazyKey = evidenceChainCardMotionKey("https://a"),
+            lazyKey = evidenceChainCardMotionKey("anomaly_sig", "https://a"),
             newEnterKeys = enter,
             leavingKeys = leave,
             stayKeys = emptySet(),
@@ -366,12 +366,12 @@ class HomeFeedListMotionPolicyTest {
         )
         assertEquals(CardListSoftSpringPlacement, stayed.placementSpec)
         val reordered = listOf(
-            evidenceChainCardMotionKey("https://b"),
-            evidenceChainCardMotionKey("https://a"),
+            evidenceChainCardMotionKey("anomaly_sig", "https://b"),
+            evidenceChainCardMotionKey("anomaly_sig", "https://a"),
         )
         val reorderedFrom = listOf(
-            evidenceChainCardMotionKey("https://a"),
-            evidenceChainCardMotionKey("https://b"),
+            evidenceChainCardMotionKey("anomaly_sig", "https://a"),
+            evidenceChainCardMotionKey("anomaly_sig", "https://b"),
         )
         assertTrue(cardListSoftKeysIndicateOrderReflow(reorderedFrom, reordered))
         val reorderScene = resolveCardListSoftMotionScene(
@@ -383,7 +383,7 @@ class HomeFeedListMotionPolicyTest {
         )
         val shifted = cardListSoftSpecsForKey(
             scene = reorderScene,
-            lazyKey = evidenceChainCardMotionKey("https://a"),
+            lazyKey = evidenceChainCardMotionKey("anomaly_sig", "https://a"),
             newEnterKeys = emptySet(),
             leavingKeys = emptySet(),
             stayKeys = reordered.toSet(),
@@ -394,21 +394,21 @@ class HomeFeedListMotionPolicyTest {
         assertEquals(CardListSoftSpringPlacement, shifted.placementSpec)
         val removed = cardListSoftSpecsForKey(
             scene = CardListSoftMotionScene.SpringReflow,
-            lazyKey = evidenceChainCardMotionKey("https://a"),
+            lazyKey = evidenceChainCardMotionKey("anomaly_sig", "https://a"),
             newEnterKeys = emptySet(),
-            leavingKeys = setOf(evidenceChainCardMotionKey("https://a")),
+            leavingKeys = setOf(evidenceChainCardMotionKey("anomaly_sig", "https://a")),
             stayKeys = emptySet(),
             followContentHeight = false,
             enterRankByKey = emptyMap(),
             frozen = false,
         )
         assertEquals(CardListSoftLeaveScale, removed.exitScale)
-        assertTrue(cardListSoftContentKey(evidenceChainCardMotionKey("https://a")))
+        assertTrue(cardListSoftContentKey(evidenceChainCardMotionKey("anomaly_sig", "https://a")))
         val offscreen = cardListSoftOffscreenStayEnterKeys(
-            stayKeys = setOf("feed_https://b", evidenceChainCardMotionKey("https://a")),
+            stayKeys = setOf("feed_https://b", evidenceChainCardMotionKey("anomaly_sig", "https://a")),
             onScreenKeys = setOf("feed_https://b"),
         )
-        assertEquals(setOf(evidenceChainCardMotionKey("https://a")), offscreen)
+        assertEquals(setOf(evidenceChainCardMotionKey("anomaly_sig", "https://a")), offscreen)
     }
 
     @Test
@@ -438,7 +438,7 @@ class HomeFeedListMotionPolicyTest {
             heaps = listOf(anomaly),
         ).toSet()
         assertFalse(ai.contains("anomaly_web_anomaly_sig"))
-        assertTrue(ai.contains(evidenceChainCardMotionKey("https://a")))
+        assertTrue(ai.contains(evidenceChainCardMotionKey("anomaly_sig", "https://a")))
         assertFalse(ai.contains("feed_https://a"))
         assertFalse(ai.any { it.startsWith("feed_anomaly_") })
         val search = homeFeedLazyKeysForMotion(
@@ -491,7 +491,7 @@ class HomeFeedListMotionPolicyTest {
             heaps = listOf(anomaly, topic),
         )
         assertFalse(keys.contains("anomaly_web_anomaly_sig"))
-        assertTrue(keys.contains(evidenceChainCardMotionKey("https://a")))
+        assertTrue(keys.contains(evidenceChainCardMotionKey("anomaly_sig", "https://a")))
         assertTrue(keys.contains("feed_https://a"))
         assertFalse(keys.contains("feed_dup_https://a"))
         assertTrue(keys.contains("spacer_heap_chip"))

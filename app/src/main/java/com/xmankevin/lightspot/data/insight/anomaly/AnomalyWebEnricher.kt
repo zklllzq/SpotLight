@@ -109,7 +109,13 @@ class AnomalyWebEnricher(
             Log.w(TAG, "enrich_empty query=${query.take(40)}")
             return keepPriorOrFail(alert)
         }
-        val related = result.filter { AnomalyEvidenceTextPolicy.matches(query, it) }
+        val related = result.filter { hit ->
+            if (alert.kind == AnomalyAlert.Kind.DEBUNK) {
+                AnomalyEvidenceTextPolicy.matchesDebunkClaim(query, hit)
+            } else {
+                AnomalyEvidenceTextPolicy.matches(query, hit)
+            }
+        }
         if (related.isEmpty()) {
             Log.w(TAG, "enrich_no_hit query=${query.take(40)} raw=${result.size}")
             return keepPriorOrFail(alert)

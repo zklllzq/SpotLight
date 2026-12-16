@@ -448,7 +448,7 @@ class InboxTriageHeapCoordinatorTest {
             feedItems = listOf(ev1, item("https://named")),
         )
         val surge = heaps.first { it.isAnomaly }
-        assertEquals("「美联储降息」话题骤增", surge.title)
+        assertEquals("本批出现「美联储降息」话题骤增", surge.title)
         assertTrue(surge.isAnomaly)
     }
 
@@ -522,7 +522,7 @@ class InboxTriageHeapCoordinatorTest {
         val fresh = dated("https://fresh", offsetMs = -3L * 60L * 60L * 1000L)
         val previous = listOf(
             AnomalyAlert(
-                text = "「芯片」话题骤增",
+                text = "「芯片出口管制」话题骤增",
                 kind = AnomalyAlert.Kind.SURGE,
                 evidenceLinks = listOf(fresh.link),
                 signature = "sig-keep",
@@ -567,6 +567,46 @@ class InboxTriageHeapCoordinatorTest {
     }
 
     @Test
+    fun mergeAnomalyAlerts_fullRerunDropsPreviousGroups() {
+        val oldItem = dated("https://old", offsetMs = -2L * 60L * 60L * 1000L)
+        val fresh = dated("https://fresh", offsetMs = -30L * 60L * 1000L)
+        val previous = listOf(
+            AnomalyAlert(
+                text = "「芯片出口管制」话题骤增",
+                kind = AnomalyAlert.Kind.SURGE,
+                evidenceLinks = listOf(oldItem.link),
+                signature = "sig-old",
+            ),
+        )
+        val incoming = listOf(
+            AnomalyAlert(
+                text = "「美联储降息」话题骤增",
+                kind = AnomalyAlert.Kind.SURGE,
+                evidenceLinks = listOf(fresh.link),
+                signature = "sig-new",
+            ),
+        )
+        val merged = mergeInboxTriageAnomalyAlerts(
+            previous = previous,
+            incoming = incoming,
+            feedItems = listOf(oldItem, fresh),
+            readSignatures = emptySet(),
+            nowMs = fixedNowMs,
+            replaceAll = true,
+        )
+        assertEquals(listOf("sig-new"), merged.map { it.signature })
+        val cleared = mergeInboxTriageAnomalyAlerts(
+            previous = previous,
+            incoming = emptyList(),
+            feedItems = listOf(oldItem),
+            readSignatures = emptySet(),
+            nowMs = fixedNowMs,
+            replaceAll = true,
+        )
+        assertTrue(cleared.isEmpty())
+    }
+
+    @Test
     fun mergeAnomalyAlerts_newBatchDoesNotEvictOlderGroups() {
         val oldA = dated("https://old-a", offsetMs = -2L * 60L * 60L * 1000L)
         val oldB = dated("https://old-b", offsetMs = -3L * 60L * 60L * 1000L)
@@ -587,7 +627,7 @@ class InboxTriageHeapCoordinatorTest {
         )
         val incoming = listOf(
             AnomalyAlert(
-                text = "「芯片」话题骤增",
+                text = "「芯片出口管制」话题骤增",
                 kind = AnomalyAlert.Kind.SURGE,
                 evidenceLinks = listOf(fresh.link),
                 signature = "sig-surge",
@@ -753,7 +793,7 @@ class InboxTriageHeapCoordinatorTest {
             pubDate = epochMillisToRfc822PubDate(fixedNowMs - 2 * 3_600_000L),
         )
         val alert = AnomalyAlert(
-            text = "「芯片」话题骤增",
+            text = "「芯片出口管制」话题骤增",
             kind = AnomalyAlert.Kind.SURGE,
             evidenceLinks = listOf(local.link),
             signature = "sig-local",

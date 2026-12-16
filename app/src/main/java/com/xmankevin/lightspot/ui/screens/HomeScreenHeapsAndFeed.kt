@@ -541,7 +541,8 @@ internal fun LazyListScope.homeScreenSearchEmptyHeapsAndFeed(
                                                 anchorKey = heapMoreAnchorKey(heap.heapId),
                                                 modifier = Modifier
                                                     .fillMaxWidth()
-                                                    .padding(horizontal = 16.dp, vertical = 12.dp)
+                                                    .padding(horizontal = 16.dp)
+                                                    .padding(top = 12.dp)
                                                     .cliHit("home.heap.more.${heap.heapId}")
                                                     .animateItem(
                                                         placementSpec = moreMotion.placementSpec,
@@ -667,7 +668,8 @@ internal fun LazyListScope.homeScreenSearchEmptyHeapsAndFeed(
                                             feedItem.link == splitPaneSelectedArticleLink,
                                     )
                             }
-                            // 超过 3 个 AI 语义结果时才展示「查看更多」，进入独立全量结果页；与资讯卡片间距一致（12.dp）
+                            // 超过 3 个 AI 语义结果时才展示「查看更多」，进入独立全量结果页。
+                            // 与资讯卡相同：只在上方留 12.dp。下方组间距由组标签间隔承担，不再在卡底另加一截。
                             if (searchState.isSearchMode && isAiSection && items.size > 3) {
                                 item(key = "ai_search_more", contentType = "ai_search_more") {
                                     val moreMotion = feedMotionForKey("ai_search_more")
@@ -676,7 +678,8 @@ internal fun LazyListScope.homeScreenSearchEmptyHeapsAndFeed(
                                         anchorKey = AI_SEARCH_MORE_ANCHOR,
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .padding(horizontal = 16.dp, vertical = 12.dp)
+                                            .padding(horizontal = 16.dp)
+                                            .padding(top = 12.dp)
                                             .cliHit("home.search.more_results")
                                             .animateItem(placementSpec = moreMotion.placementSpec, fadeInSpec = moreMotion.fadeInSpec, fadeOutSpec = moreMotion.fadeOutSpec),
                                         groupPosition = UnifiedCardGroupPosition.Single

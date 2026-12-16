@@ -65,6 +65,8 @@ class InboxTriageTopicCatalogTest {
         assertFalse(prompt.contains("目录宜少"))
         assertTrue(prompt.contains("大约 ${inboxTriageCatalogTargetSize(1)} 个专题"))
         assertTrue(prompt.contains("不超过${InboxTriageHeapTitleMaxChars}个汉字"))
+        assertTrue(prompt.contains("事件短语"))
+        assertTrue(prompt.contains("禁止只写一个人名或一个词"))
         assertTrue(prompt.contains("禁止只列两三个大口袋"))
         assertTrue(prompt.contains("禁止只编篇数最多的旧连载而把新事件漏掉"))
         assertFalse(prompt.contains("禁止把过期旧闻、连载旧稿列成专题"))
@@ -188,6 +190,23 @@ class InboxTriageTopicCatalogTest {
     }
 
     @Test
+    fun parseCatalog_rejectsBareNameAndSingleWord() {
+        val catalog = parseInboxTriageTopicCatalog(
+            """
+            musk|马斯克
+            chip|芯片
+            brand|华为
+            openai|OpenAI
+            name|泽连斯基
+            visit|泽连斯基访美
+            cut|美联储降息
+            fold|华为三折叠
+            """.trimIndent(),
+        )
+        assertEquals(listOf("泽连斯基访美", "美联储降息", "华为三折叠"), catalog.map { it.title })
+    }
+
+    @Test
     fun collapseCatalog_keepsDistinctNames_doesNotPrefixMerge() {
         val collapsed = collapseInboxTriageTopicCatalog(
             listOf(
@@ -276,15 +295,15 @@ class InboxTriageTopicCatalogTest {
                 0 to InboxTriageAssignment("NOW", null, "美联储降息"),
                 1 to InboxTriageAssignment("LATER", null, "美联储降息"),
                 2 to InboxTriageAssignment("SKIP", null, "美联储降息"),
-                3 to InboxTriageAssignment("NOW", null, "碎专题"),
-                4 to InboxTriageAssignment("LATER", null, "碎专题"),
+                3 to InboxTriageAssignment("NOW", null, "碎专题开庭"),
+                4 to InboxTriageAssignment("LATER", null, "碎专题开庭"),
             ),
             seedCatalog = emptyList(),
         )
         assertEquals(2, records.size)
         val byTitle = records.associateBy { it.title }
         assertEquals(3, byTitle.getValue("美联储降息").members.size)
-        assertEquals(2, byTitle.getValue("碎专题").members.size)
+        assertEquals(2, byTitle.getValue("碎专题开庭").members.size)
     }
 
     @Test

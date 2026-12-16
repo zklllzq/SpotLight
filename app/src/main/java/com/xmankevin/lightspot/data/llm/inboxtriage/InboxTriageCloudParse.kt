@@ -15,7 +15,7 @@ internal const val CLOUD_INBOX_TRIAGE_PARALLELISM = 5
 /** 云端 / 端侧分类共用系统提示（端侧再拼 [LlmTaskRouter.NO_THINK]）。 */
 internal const val INBOX_TRIAGE_CLASSIFIER_SYSTEM_PROMPT =
     "你是资讯分流分类器。最终输出只能是多行「索引|类别|堆名」，类别仅 NOW/LATER/SKIP。" +
-        "堆名必须是不超过12字的短专名，同一事件必须抄同一堆名。" +
+        "堆名必须是不超过12字的事件短语，先写主体再写发生的事，同一事件必须抄同一堆名。禁止只写一个人名或一个词。" +
         "对不上建议专题且不是多篇同一新事件则第三列留空。禁止给每一条另起堆名。" +
         "同一机型别名必须同一堆名。禁止把无关资讯塞进最近口袋。禁止两三个大口袋。" +
         "禁止 markdown、禁止表格、禁止解释。"
@@ -241,7 +241,7 @@ internal fun remapLocalAssignmentsToGlobal(
     return out
 }
 
-/** 端侧与云侧共用：三档 + 短专名。第三列是堆名，不是闭集堆id。 */
+/** 端侧与云侧共用：三档 + 事件短语。第三列是堆名，不是闭集堆id。 */
 internal fun inboxTriageSharedClassificationAndHeapPreamble(n: Int): String = buildString {
     appendLine("请将本批 $n 条资讯归入 NOW、LATER、SKIP 三类之一，并能对上专题的才写堆名：")
     appendLine("- NOW：当前更值得立即读（高关注命中、强时效、重要增量）")
@@ -249,7 +249,7 @@ internal fun inboxTriageSharedClassificationAndHeapPreamble(n: Int): String = bu
     appendLine("- SKIP：可跳过（重复报道、泛资讯、今日不必看、与关注弱相关）")
     appendLine("仅输出多行，每行格式：索引|类别|堆名（索引为本批 0 到 ${n - 1}）")
     appendLine("类别只能是 NOW、LATER、SKIP（**推荐写英文三词**；亦允许写「现在读」「稍后读」「可跳过」等简短中文类别，与上三等价）。")
-    appendLine("堆名必须是不超过${InboxTriageHeapTitleMaxChars}个汉字的事件/主体专名，禁止整句标题，禁止「科技」「财经」粗分类。")
+    appendLine("堆名必须是不超过${InboxTriageHeapTitleMaxChars}个汉字的事件短语：主体加上发生的事，例如美联储降息、泽连斯基访美。禁止整句标题，禁止只写一个人名或一个词，禁止「科技」「财经」粗分类。")
     appendLine("同一事件/主体必须抄同一堆名。同一机型的营销名和型号必须同一堆名。")
     appendLine("禁止给每一条资讯另起堆名。对不上建议专题、且不是多篇同一新事件，第三列留空。")
     appendLine("禁止把无关资讯塞进最近口袋。禁止只造两三个大口袋。")

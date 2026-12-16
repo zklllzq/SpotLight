@@ -37,6 +37,69 @@ class HomePullAutoHoldTest {
     }
 
     @Test
+    fun standaloneTriageAtTopParksLikeAutoRefresh() {
+        assertEquals(
+            HomePullAutoHold.ParkNow,
+            homePullStandaloneTriageHold(
+                enabled = true,
+                followPending = false,
+                follow = false,
+                running = true,
+                tip = null,
+                failed = false,
+                holding = false,
+                pulling = false,
+                previewing = false,
+                closing = false,
+                rawPx = 0f,
+                atTop = true,
+            ),
+        )
+    }
+
+    @Test
+    fun standaloneTriageAwayFromTopShowsCapsuleWithoutShifting() {
+        assertEquals(
+            HomePullAutoHold.ShowWithoutShift,
+            homePullStandaloneTriageHold(
+                enabled = true,
+                followPending = false,
+                follow = false,
+                running = false,
+                tip = "正在刷新分流",
+                failed = false,
+                holding = false,
+                pulling = false,
+                previewing = false,
+                closing = false,
+                rawPx = 0f,
+                atTop = false,
+            ),
+        )
+    }
+
+    @Test
+    fun pullRefreshFollowDoesNotOpenASecondCapsule() {
+        assertEquals(
+            HomePullAutoHold.None,
+            homePullStandaloneTriageHold(
+                enabled = true,
+                followPending = false,
+                follow = true,
+                running = true,
+                tip = "正在刷新分流",
+                failed = false,
+                holding = false,
+                pulling = false,
+                previewing = false,
+                closing = false,
+                rawPx = 0f,
+                atTop = true,
+            ),
+        )
+    }
+
+    @Test
     fun manualPullIsNotTakenOver() {
         assertEquals(
             HomePullAutoHold.None,

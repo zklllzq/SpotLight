@@ -61,7 +61,7 @@ fun LazyListScope.anomalyEvidenceLazyItems(
     if (nodes.isEmpty()) return
     val shown = if (expanded) nodes else nodes.take(EvidenceChainPreviewCount)
     shown.forEachIndexed { index, node ->
-        val motionKey = evidenceChainCardMotionKey(node.key)
+        val motionKey = evidenceChainCardMotionKey(heapId, node.key)
         item(key = motionKey, contentType = "anomaly_card") {
             val card = evidenceChainCardModel(
                 heapId = heapId,
@@ -166,7 +166,7 @@ private fun evidenceChainCardModel(
         dimmed = stateLink.isNotEmpty() && stateLink in readLinks,
         favorited = stateLink.isNotEmpty() && stateLink in favoriteLinks,
         hasPodcast = stateLink.isNotEmpty() && stateLink in podcastLinks,
-        motionKey = evidenceChainCardMotionKey(node.key),
+        motionKey = evidenceChainCardMotionKey(heapId, node.key),
     )
 }
 

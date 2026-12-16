@@ -180,7 +180,7 @@ internal fun HomeTopicVisibleHeap.evidenceChainCardMotionKeys(nowMillis: Long): 
         nowMillis = nowMillis,
         groupTitle = title,
         members = articles.toEvidenceChainMembers(),
-    ).map { evidenceChainCardMotionKey(it.key) }
+    ).map { evidenceChainCardMotionKey(heapId, it.key) }
 }
 
 /** 展开时全部上屏，收起时只留前三张（不含折叠按钮）。给列表外时间轴登记用。 */

@@ -45,6 +45,12 @@ class HomeAiHeapUiGuardTest {
         assertTrue(home.hasCode("heap.previewArticles()"))
         assertTrue(home.hasCode("heap.shouldShowMoreCard()"))
         assertTrue(home.hasText("查看更多"))
+        val heaps = locate("ui/screens/HomeScreenHeapsAndFeed.kt")
+        assertTrue(heaps.hasCode("padding(top = 12.dp)"))
+        assertFalse(
+            "查看更多不得上下都留 12.dp，否则到下一组标题比资讯卡多一截",
+            heaps.hasCode("vertical = 12.dp"),
+        )
         assertTrue(home.hasText("home.heap.more."))
         assertTrue(home.hasCode("inboxTriageBucket = article.bucket"))
         assertTrue(home.hasCode("onOpenTopicHeap"))

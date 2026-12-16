@@ -9,9 +9,9 @@ import kotlin.math.sqrt
  *
  * 基线选择：当前端侧并未保存完整 7 日滚动明细（仅 `InboxTriageDataStore` 的 done 与快照），
  * 故基线以**本批内部**的标题 n-gram 频次为近似（行业做法中的「当前窗口自比较」），
- * 反转辟谣则用 10 词表命中。阈值沿用方案 B：
+ * 反转辟谣由 [AnomalyReversalTitlePolicy] 判定：抽得出被辟谣的说法或反转的那件事才算。阈值沿用方案 B：
  * - 话题骤增：标题 n-gram z-score（σ<1 时走泊松近似 σ=sqrt(μ+1)） >= 3.0；
- * - 结论反转 / 辟谣：命中任一关键词即算突变。来源频次只写入摘要，不单独成组。
+ * - 结论反转 / 辟谣：标题是在反转或辟谣某件事才算突变。来源频次只写入摘要，不单独成组。
  *
  * 后续接入 7 日持久化快照后，替换 `batchBaseline` 为历史均值即可，`hasAnyMutation` 逻辑不变。
  */
@@ -38,7 +38,7 @@ class AnomalyStatsEngine {
 
         val ngramCounts = countTitleTokens(batch)
         val surgingTopics = detectSurgingTopics(ngramCounts, total)
-        val reversalHits = batch.count { item -> REVERSAL_KEYWORDS.any { kw -> item.title.contains(kw) } }
+        val reversalHits = batch.count { item -> AnomalyReversalTitlePolicy.isReversalOrDebunk(item.title) }
 
         val hasAnyMutation = surgingTopics.isNotEmpty() || reversalHits > 0
 
@@ -82,7 +82,7 @@ class AnomalyStatsEngine {
         val counts = HashMap<String, Int>()
         for (item in items) {
             val seen = HashSet<String>()
-            for (token in SurgeTopicTokenPolicy.tokensInTitle(item.title)) {
+            for (token in SurgeTopicTokenPolicy.eventPhrasesInTitle(item.title)) {
                 if (seen.add(token)) counts[token] = (counts[token] ?: 0) + 1
             }
         }
@@ -116,7 +116,6 @@ class AnomalyStatsEngine {
 
         val picked = mutableListOf<SurgingTopic>()
         for (cand in candidates) {
-            if (picked.size >= 3) break
             val overlapping = picked.any { existing ->
                 existing.token.contains(cand.token) || cand.token.contains(existing.token)
             }
@@ -129,7 +128,7 @@ class AnomalyStatsEngine {
         private const val TOPIC_SURGE_MIN_Z = 3.0
         private const val TOPIC_SURGE_MIN_RATIO = 0.15
 
-        /** 反转 / 辟谣关键词（10 词）：命中任一即视为潜在 REVERSAL/DEBUNK 突变。 */
+        /** 反转 / 辟谣关键词（10 词）。只用来判定联网检索词是不是光剩关键词，不再决定成组。 */
         val REVERSAL_KEYWORDS = listOf(
             "辟谣",
             "反转",
@@ -142,11 +141,6 @@ class AnomalyStatsEngine {
             "假消息",
             "误读",
         )
-
-        fun findReversalEvidenceIndices(compact: List<FeedItem>): List<Int> =
-            compact.mapIndexedNotNull { idx, item ->
-                if (REVERSAL_KEYWORDS.any { kw -> item.title.contains(kw) }) idx else null
-            }.take(5)
 
         fun findSurgeEvidenceIndices(compact: List<FeedItem>, token: String): List<Int> =
             compact.mapIndexedNotNull { idx, item ->

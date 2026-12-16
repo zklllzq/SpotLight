@@ -78,6 +78,37 @@ internal fun homePullAutoHold(
 }
 
 /**
+ * 没有下拉刷新带出来的分流（手动全量、自动增量）也要出同一套胶囊。
+ * 已经在下拉、按住或预览时不抢。
+ */
+internal fun homePullStandaloneTriageHold(
+    enabled: Boolean,
+    followPending: Boolean,
+    follow: Boolean,
+    running: Boolean,
+    tip: String?,
+    failed: Boolean,
+    holding: Boolean,
+    pulling: Boolean,
+    previewing: Boolean,
+    closing: Boolean,
+    rawPx: Float,
+    atTop: Boolean,
+): HomePullAutoHold {
+    val wants = enabled && !followPending && !follow && !previewing &&
+        (running || !tip.isNullOrEmpty() || failed)
+    if (!wants || holding || pulling || closing || rawPx > 0f) return HomePullAutoHold.None
+    return homePullAutoHold(
+        manualRefresh = false,
+        holding = false,
+        previewing = false,
+        pulling = false,
+        rawPx = 0f,
+        atTop = atTop,
+    )
+}
+
+/**
  * 胶囊顶边。钉住时按「列表已停开」的那一档画在顶栏下面，不读下拉位移。
  * 没钉住且位移为 0 时，整段还在顶栏后面。
  */
@@ -570,6 +601,38 @@ internal fun rememberHomePullRefresh(
             state.pastThreshold = false
         }
         if (shouldResumePark()) launchPark(state.contentOffsetPx)
+        val standaloneHold = homePullStandaloneTriageHold(
+            enabled = latestEnabled,
+            followPending = latestTriageFollowPending,
+            follow = latestTriageFollow,
+            running = latestTriageRunning,
+            tip = latestTriageTip,
+            failed = latestTriageFailed,
+            holding = state.holding,
+            pulling = state.pulling,
+            previewing = state.previewing,
+            closing = closing,
+            rawPx = rawPx,
+            atTop = atTop(),
+        )
+        if (standaloneHold != HomePullAutoHold.None) {
+            state.manualRefresh = false
+            state.holding = true
+            state.succeeded = false
+            state.awaitingTriage = true
+            state.triageLabel = latestTriageTip
+                ?: com.xmankevin.lightspot.data.insight.triage.InboxTriageRefreshTipPolicy.RUNNING
+            successHoldToken = 0
+            successHoldDone = true
+            when (standaloneHold) {
+                HomePullAutoHold.ParkNow -> {
+                    state.capsulePinned = false
+                    launchPark(state.contentOffsetPx)
+                }
+                HomePullAutoHold.ShowWithoutShift -> state.capsulePinned = true
+                HomePullAutoHold.None -> Unit
+            }
+        }
         val blockedNow = latestBlocked
         val cancelledNow = latestCancelled
         val failedNow = latestFailed

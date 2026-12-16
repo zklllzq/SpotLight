@@ -265,6 +265,17 @@ internal fun HomeViewModel.installHomeInitTriageRun() {
                 }
                 val triageResult = aiResult.getOrNull()
                 var publishedHeapRecords: List<InboxTriageHeapRecord>? = null
+                if (triageResult != null && ignoreDoneThisRun) {
+                    val clearedAlerts = mergeInboxTriageAnomalyAlerts(
+                        previous = _inboxTriageUiState.value.anomalyAlerts,
+                        incoming = triageResult.anomalyAlertsFromSameRun,
+                        feedItems = _state.value.feed.items,
+                        readSignatures = _inboxTriageUiState.value.anomalyReadSignatures,
+                        nowMs = System.currentTimeMillis(),
+                        replaceAll = true,
+                    )
+                    _inboxTriageUiState.update { it.copy(anomalyAlerts = clearedAlerts) }
+                }
                 if (triageResult != null) {
                     publishedHeapRecords = publishIncomingTriageHeaps(
                         incoming = triageResult.heapRecords,
@@ -312,6 +323,8 @@ internal fun HomeViewModel.installHomeInitTriageRun() {
                             feedItems = latestFeedItems,
                             readSignatures = readSignatures,
                             nowMs = System.currentTimeMillis(),
+                            // 手动全量重跑成功后只留本轮异常组。失败时 triageResult 为空，仍并上旧组。
+                            replaceAll = ignoreDoneThisRun && triageResult != null,
                         )
                         buckets to alerts
                     }
@@ -323,6 +336,7 @@ internal fun HomeViewModel.installHomeInitTriageRun() {
                             anomalyAlerts = mergedAlerts,
                         )
                     }
+                    awaitVisibleHeapsFromCurrentFeed(allowReorder = ignoreDoneThisRun)
                     scheduleAnomalyEnrichment(mergedAlerts)
                 } else if (!hadBucketsBeforeRun) {
                     _inboxTriageUiState.update { it.copy(usingFallback = true) }

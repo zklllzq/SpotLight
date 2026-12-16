@@ -4,6 +4,7 @@ import com.xmankevin.lightspot.util.time.parsePubDateForLabel
 /**
  * 异常组挂载：增量分流不得整表清空；已读只下被点的那一组；
  * 24 小时按该组证据里最新一篇资讯时间算，到期只下这一组。
+ * 手动全量重跑 [replaceAll] 时只留本轮新组，上一轮异常组全部撤掉。
  */
 internal fun mergeInboxTriageAnomalyAlerts(
     previous: List<AnomalyAlert>,
@@ -11,22 +12,21 @@ internal fun mergeInboxTriageAnomalyAlerts(
     feedItems: List<FeedItem>,
     readSignatures: Set<String>,
     nowMs: Long,
-    maxAlerts: Int = AnomalyAlertConstraints.MAX_ALERTS,
+    replaceAll: Boolean = false,
 ): List<AnomalyAlert> {
     val feedByLink = feedItemsByLink(feedItems)
     val bySig = LinkedHashMap<String, AnomalyAlert>()
-    // 先留还没过期、没点已读的旧组。本批新组接在后面，不得把别的源上的反转/辟谣组挤掉。
-    for (alert in previous) {
-        if (!shouldKeepAnomalyAlert(alert, feedByLink, readSignatures, nowMs)) continue
-        bySig[alert.signature] = alert
+    // 增量先留还没过期、没点已读的旧组。全量重跑不留旧组。本批新组接在后面。
+    if (!replaceAll) {
+        for (alert in previous) {
+            if (!shouldKeepAnomalyAlert(alert, feedByLink, readSignatures, nowMs)) continue
+            bySig[alert.signature] = alert
+        }
     }
-    var added = 0
     for (alert in incoming) {
         if (!shouldKeepAnomalyAlert(alert, feedByLink, readSignatures, nowMs)) continue
         val existing = bySig[alert.signature]
         if (existing == null) {
-            if (added >= maxAlerts) continue
-            added += 1
             bySig[alert.signature] = alert
         } else {
             bySig[alert.signature] = unionAnomalyEvidence(alert, existing)

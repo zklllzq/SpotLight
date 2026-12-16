@@ -1,5 +1,6 @@
 package com.xmankevin.lightspot.data.llm.inboxtriage
 import com.xmankevin.lightspot.data.insight.triage.InboxTriageHeapFitCache
+import com.xmankevin.lightspot.data.insight.triage.isEventPhraseTopic
 import com.xmankevin.lightspot.data.insight.triage.absorbUncategorizedIntoIncomingHeaps
 import com.xmankevin.lightspot.data.insight.triage.inboxTriageItemPubMsForTopicRank
 import com.xmankevin.lightspot.data.insight.triage.compactInboxTriageHeapLabel
@@ -266,7 +267,7 @@ internal fun buildInboxTriageTopicCatalogUserPrompt(
         appendLine("禁止只编篇数最多的旧连载而把新事件漏掉。禁止因为稿件较早就不编。")
         appendLine("同一主体/事件的连续报道共用一条。禁止为边角措辞另开。只有一两篇撑不住的不要进目录。")
         appendLine("同一机型的营销名和型号只留一条（例如华为三折叠，不要另开 Mate XT 2）。")
-        appendLine("堆名必须是短专名，不超过${InboxTriageHeapTitleMaxChars}个汉字，禁止整句标题、半截标题或逗号从句。")
+        appendLine("堆名必须是事件短语：主体加上发生的事，例如美联储降息、泽连斯基访美、华为三折叠。不超过${InboxTriageHeapTitleMaxChars}个汉字，禁止整句标题、半截标题或逗号从句。禁止只写一个人名或一个词，例如马斯克、芯片、华为、OpenAI。")
         if (followedCatalog.isNotEmpty()) {
             appendLine("已关注专题必须优先命中这些堆名（原样抄写，禁止改写成粗分类）：")
             followedCatalog.forEach { appendLine(it.title) }
@@ -293,8 +294,8 @@ internal fun buildInboxTriageTopicCatalogMergeUserPrompt(
     return buildString {
         appendLine("下面是同一批资讯拆开后得到的多份专题目录。请合成一份总目录。")
         appendLine("合成后应大约 $cap 个互不相同的事件/主体专题。禁止压成两三个大类。")
-        appendLine("近义专题只留一条短专名；能对上已有堆id 的必须抄同一堆id与堆名。")
-        appendLine("堆名不超过${InboxTriageHeapTitleMaxChars}个汉字。禁止「科技」「财经」粗分类。")
+        appendLine("近义专题只留一条事件短语；能对上已有堆id 的必须抄同一堆id与堆名。")
+        appendLine("堆名是主体加事件，不超过${InboxTriageHeapTitleMaxChars}个汉字。禁止只写一个人名或一个词。禁止「科技」「财经」粗分类。")
         appendLine("只输出多行：堆id|堆名。禁止解释。")
         parts.forEachIndexed { idx, catalog ->
             appendLine("【目录 ${idx + 1}】")
@@ -386,6 +387,7 @@ internal fun isInboxTriageRejectedHeapTitle(title: String): Boolean {
     if (CoarseTopicTitleRegex.matches(t)) return true
     if (CoarseTopicPhraseRegex.containsMatchIn(t)) return true
     if (t.length >= InboxTriageHeapTitleMaxChars && t.last() in TruncatedHeapTitleEndChars) return true
+    if (!isEventPhraseTopic(t)) return true
     return false
 }
 

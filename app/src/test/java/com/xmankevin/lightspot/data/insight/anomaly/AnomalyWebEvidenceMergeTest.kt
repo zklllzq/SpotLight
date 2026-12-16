@@ -223,7 +223,7 @@ class AnomalyWebEvidenceMergeTest {
         state: AnomalyAlert.EnrichState,
         query: String = "",
     ) = AnomalyAlert(
-        text = "「芯片」话题骤增",
+        text = "「芯片出口管制」话题骤增",
         kind = AnomalyAlert.Kind.SURGE,
         evidenceLinks = links,
         signature = "sig-keep",

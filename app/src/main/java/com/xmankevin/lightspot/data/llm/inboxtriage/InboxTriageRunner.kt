@@ -929,7 +929,7 @@ class InboxTriageRunner(
                 async(Dispatchers.IO) {
                     gate.withPermit {
                         val raw = invokeInboxTriageCloudText(
-                            "你是资讯专题编目员。最终输出只能是多行「堆id|堆名」。堆名不超过12个汉字。禁止只列两三个大口袋。堆id 必须是字母开头的短词，禁止纯数字。禁止解释。",
+                            "你是资讯专题编目员。最终输出只能是多行「堆id|堆名」。堆名是不超过12个汉字的事件短语，禁止只写一个人名或一个词。禁止只列两三个大口袋。堆id 必须是字母开头的短词，禁止纯数字。禁止解释。",
                             buildInboxTriageTopicCatalogUserPrompt(chunk, seed, followed),
                             2048,
                             abortHttp,
@@ -957,7 +957,7 @@ class InboxTriageRunner(
         for ((idx, chunk) in chunks.withIndex()) {
             coroutineContext.ensureActive()
             val raw = llm.generateWithTimeout(
-                "你是资讯专题编目员。最终输出只能是多行「堆id|堆名」。堆名不超过12个汉字。禁止只列两三个大口袋。禁止解释、禁止思考过程。$NO_THINK",
+                "你是资讯专题编目员。最终输出只能是多行「堆id|堆名」。堆名是不超过12个汉字的事件短语，禁止只写一个人名或一个词。禁止只列两三个大口袋。禁止解释、禁止思考过程。$NO_THINK",
                 buildInboxTriageTopicCatalogUserPrompt(chunk, seed, followed),
                 prefixCacheKey = null,
                 maxNewTokens = 1024,
@@ -1054,6 +1054,6 @@ class InboxTriageRunner(
 
     companion object {
         /** 改提示词或输入预处理就 +1；见 docs/architecture/constraints.md ADR-06。 */
-        const val PROMPT_VERSION = 1
+        const val PROMPT_VERSION = 2
     }
 }
