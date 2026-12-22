@@ -58,6 +58,10 @@ class CatalogLiquidControlsRegressionTest {
         assertTrue(text.hasCode("UnifiedSwitchSlotWidth"))
         assertTrue(text.hasCode("Alignment.CenterEnd"))
         assertTrue(text.hasCode("UnifiedContentFadeDurationMs"))
+        assertTrue(text.hasCode("liquidToggleTreatAsDrag"))
+        assertTrue(text.hasCode("LocalViewConfiguration.current.touchSlop"))
+        assertTrue(text.hasCode("dragTravel.getDistance()"))
+        assertFalse("点击抖动不得因 1px 横移就当成拖动", text.hasCode("dragAmount.x != 0f"))
         assertFalse("B↔C 换皮不得 Crossfade 改布局尺寸", text.hasCode("Crossfade"))
         val chrome = SourceGuard.readUnifiedInteractiveChromeFamily()
         assertTrue(chrome.hasCode("fun performUnifiedSwitchToggleHaptic"))
@@ -161,6 +165,13 @@ class CatalogLiquidControlsRegressionTest {
         )
         // 完整 InteractiveHighlight 类不迁入按钮路径；外条绘制见 CatalogLiquidBottomBarInteractiveHighlight
         assertFalse(glass.hasCode("class InteractiveHighlight"))
+    }
+
+    @Test
+    fun liquidToggleTreatsSubSlopTravelAsTap() {
+        assertFalse(liquidToggleTreatAsDrag(travelPx = 0f, touchSlopPx = 8f))
+        assertFalse(liquidToggleTreatAsDrag(travelPx = 8f, touchSlopPx = 8f))
+        assertTrue(liquidToggleTreatAsDrag(travelPx = 8.1f, touchSlopPx = 8f))
     }
 
     @Test

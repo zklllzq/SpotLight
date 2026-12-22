@@ -110,6 +110,7 @@ internal fun HomeViewModel.scheduleYesterdaySummaryCheckIfNeeded(reason: String)
     }
     // 能力关闭时不占「已触发」名额，开启后下次 launch/resume 仍可自动检查
     if (llmTaskRouter.isCapabilityDisabledNow(AiCapability.MULTI_SUMMARY)) {
+        if (!llmTaskRouter.modelChoiceSnapshotReady.value) yesterdayCheckAwaitingSnapshot = reason
         Log.i("LightSpot/Yesterday", "scheduleYesterdaySummaryCheck: skip (MULTI_SUMMARY disabled) reason=$reason")
         return
     }

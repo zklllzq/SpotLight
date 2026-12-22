@@ -11,7 +11,7 @@ import kotlinx.coroutines.launch
 
 /**
  * Debug调试页里注入和正式列表相同的异常组。只在调试源集里。
- * 骤增标题必须是「话题」话题骤增，忽略和取消忽略才抽得出话题名。
+ * 三种标题都走正式模板，主题也要过正式验收，否则不会显示。
  */
 internal enum class DebugInboxAnomalyScenario {
     SURGE,
@@ -31,15 +31,16 @@ internal fun buildDebugInboxAnomalyAlerts(
 ): List<AnomalyAlert> {
     val links = evidenceLinks.filter { it.isNotBlank() }.distinct().take(3)
     if (scenario == DebugInboxAnomalyScenario.CLEAR || links.isEmpty()) return emptyList()
-    val (text, kind) = when (scenario) {
+    val (topic, kind) = when (scenario) {
         DebugInboxAnomalyScenario.CLEAR -> return emptyList()
         DebugInboxAnomalyScenario.SURGE ->
-            AnomalyAlertText.surgeTitle("调试骤增") to AnomalyAlert.Kind.SURGE
+            "调试骤增" to AnomalyAlert.Kind.SURGE
         DebugInboxAnomalyScenario.REVERSAL ->
-            "调试：结论反转信号" to AnomalyAlert.Kind.REVERSAL
+            "调试结论变化" to AnomalyAlert.Kind.REVERSAL
         DebugInboxAnomalyScenario.DEBUNK ->
-            "调试：辟谣相关报道" to AnomalyAlert.Kind.DEBUNK
+            "调试说法不成立" to AnomalyAlert.Kind.DEBUNK
     }
+    val text = AnomalyAlertText.title(topic, kind)
     val sources = debugEvidence(links, evidenceTitles)
     return listOf(
         AnomalyAlert(

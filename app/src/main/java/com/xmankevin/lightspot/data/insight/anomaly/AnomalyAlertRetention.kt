@@ -25,14 +25,27 @@ internal fun mergeInboxTriageAnomalyAlerts(
     }
     for (alert in incoming) {
         if (!shouldKeepAnomalyAlert(alert, feedByLink, readSignatures, nowMs)) continue
-        val existing = bySig[alert.signature]
-        if (existing == null) {
+        val key = if (bySig.containsKey(alert.signature)) alert.signature else sameEvidenceSignature(bySig, alert)
+        val existing = key?.let(bySig::get)
+        if (key == null || existing == null) {
             bySig[alert.signature] = alert
         } else {
-            bySig[alert.signature] = unionAnomalyEvidence(alert, existing)
+            bySig[key] = unionAnomalyEvidence(alert, existing)
         }
     }
     return bySig.values.toList()
+}
+
+/**
+ * 同类型、证据资讯完全相同的就是同一组。组名抽法改进后身份值会变，
+ * 这里按证据认回旧组，保住旧组的联网证据和身份，不在列表里出现两组。
+ */
+private fun sameEvidenceSignature(bySig: Map<String, AnomalyAlert>, alert: AnomalyAlert): String? {
+    val links = alert.evidenceLinks.filter { it.isNotBlank() }.toSet()
+    if (links.isEmpty()) return null
+    return bySig.entries.firstOrNull { (_, kept) ->
+        kept.kind == alert.kind && kept.evidenceLinks.filter { it.isNotBlank() }.toSet() == links
+    }?.key
 }
 
 internal fun liveAnomalyAlerts(
@@ -78,17 +91,16 @@ private fun shouldKeepAnomalyAlert(
     val signature = alert.signature.trim()
     if (signature.isEmpty()) return false
     if (alert.kind == AnomalyAlert.Kind.BREAKING) return false
-    if (alert.kind == AnomalyAlert.Kind.SURGE) {
-        val topic = AnomalyAlertText.extractedSurgeTopic(alert.text)
-        if (topic != null && !SurgeTopicTokenPolicy.isTopicToken(topic)) return false
-    }
+    if (AnomalyAlertText.topicOf(alert) == null) return false
     if (signature in readSignatures) return false
     return !isAnomalyAlertStaleByNewestArticle(alert, feedByLink, nowMs)
 }
 
 private fun unionAnomalyEvidence(incoming: AnomalyAlert, previous: AnomalyAlert): AnomalyAlert {
-    val links = LinkedHashSet<String>(previous.evidenceLinks.size + incoming.evidenceLinks.size)
-    for (link in previous.evidenceLinks) {
+    // 旧组落盘时还没有原话，认回来时补上，忽略才能按原话记。
+    val kept = if (previous.seed.isBlank()) previous.copy(seed = incoming.seed) else previous
+    val links = LinkedHashSet<String>(kept.evidenceLinks.size + incoming.evidenceLinks.size)
+    for (link in kept.evidenceLinks) {
         if (link.isNotBlank()) links.add(link)
     }
     var added = false
@@ -96,10 +108,10 @@ private fun unionAnomalyEvidence(incoming: AnomalyAlert, previous: AnomalyAlert)
         if (link.isBlank()) continue
         if (links.add(link)) added = true
     }
-    if (!added) return previous.reopenEmptyEvidenceSearch(incoming.searchQuery)
-    return previous.copy(
+    if (!added) return kept.reopenEmptyEvidenceSearch(incoming.searchQuery)
+    return kept.copy(
         evidenceLinks = links.toList(),
-        searchQuery = incoming.searchQuery.ifBlank { previous.searchQuery },
+        searchQuery = incoming.searchQuery.ifBlank { kept.searchQuery },
         enrichState = AnomalyAlert.EnrichState.PENDING,
     )
 }

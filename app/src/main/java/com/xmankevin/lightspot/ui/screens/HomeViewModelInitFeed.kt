@@ -90,6 +90,12 @@ internal fun topicTagPanelUsesTopicsFlow(deps: HomeViewModelDependencies): Flow<
 
 internal fun HomeViewModel.installHomeInitFeed() {
     viewModelScope.launch(exceptionHandler) {
+        llmTaskRouter.modelChoiceSnapshotReady.first { it }
+        val awaiting = yesterdayCheckAwaitingSnapshot ?: return@launch
+        yesterdayCheckAwaitingSnapshot = null
+        scheduleYesterdaySummaryCheckIfNeeded("$awaiting-after-choice-snapshot")
+    }
+    viewModelScope.launch(exceptionHandler) {
         combine(
             deps.llm.onDeviceLlmDataStore.cloudModelForCapability(AiCapability.MULTI_SUMMARY),
             deps.llm.onDeviceLlmDataStore.cloudModelForCapability(AiCapability.FAVORITE_SUMMARY),

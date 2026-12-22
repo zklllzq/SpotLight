@@ -27,6 +27,22 @@ class LlmTaskRouterCharacterizationTest {
         assertTrue(prompt.hasCode("suspend fun runCapabilityPrompt("))
     }
 
+    /** 冷启动快照没读到时，同步门禁按能力默认值（不运行）拦截；读到后把被拦下、实际已开启的能力交回补触发。 */
+    @Test
+    fun capabilityGate_coldStartUsesDefaultAndBackfills() {
+        val router = SourceGuard.readExact("data/llm/LlmTaskRouter.kt")
+        assertTrue(router.hasCode("modelChoiceSnapshot[capability] ?: capability.defaultChoice"))
+        assertTrue(router.hasCode("gatedBeforeSnapshot += capability"))
+        assertTrue(router.hasCode("suspend fun refreshModelChoiceSnapshot(): List<AiCapability>"))
+        val lifecycle = SourceGuard.readExact("core/lifecycle/ProcessLifecycleCoordinator.kt")
+        assertTrue(lifecycle.hasCode("ForegroundCapabilityLifecycle.onCapabilityReEnabled(cap)"))
+        val home = SourceGuard.readExact("ui/screens/HomeViewModel.kt")
+        assertTrue("首帧不得因快照未就绪把 AI 分流打成普通列表", home.hasCode("!llmTaskRouter.modelChoiceSnapshotReady.value ||"))
+        val feed = SourceGuard.readExact("ui/screens/HomeViewModelInitFeed.kt")
+        assertTrue(feed.hasCode("modelChoiceSnapshotReady.first { it }"))
+        assertTrue(feed.hasCode("yesterdayCheckAwaitingSnapshot = null"))
+    }
+
     @Test
     fun facade_mustNotOwnQueueOrToast() {
         val src = SourceGuard.readExact("data/llm/LlmTaskRouter.kt")

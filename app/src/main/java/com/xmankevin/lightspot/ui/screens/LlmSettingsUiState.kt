@@ -41,13 +41,13 @@ data class LlmSettingsUiState(
     val importMainLiteTarget: ModelSlot = ModelSlot.SUMMARY,
 
     // ── 模型选择 ──
-    val choiceMulti: String = ModelChoice.CLOUD_ONLY,
-    val choiceFavorite: String = ModelChoice.CLOUD_ONLY,
-    val choiceTranslation: String = ModelChoice.CLOUD_ONLY,
-    val choiceTopicClassify: String = ModelChoice.CLOUD_ONLY,
-    val choiceSemanticSearch: String = ModelChoice.CLOUD_ONLY,
+    val choiceMulti: String = ModelChoice.DISABLED,
+    val choiceFavorite: String = ModelChoice.DISABLED,
+    val choiceTranslation: String = ModelChoice.DISABLED,
+    val choiceTopicClassify: String = ModelChoice.DISABLED,
+    val choiceSemanticSearch: String = ModelChoice.DISABLED,
     val aiSearchOnDeviceVariant: String = "embedding",
-    val choicePodcast: String = ModelChoice.ON_DEVICE_WHEN_OFFLINE,
+    val choicePodcast: String = ModelChoice.DISABLED,
     val capabilityChoices: Map<String, String> = emptyMap(),
     /** 各 AI 能力端侧档位：key 同 [AiCapability.key]，0–3 */
     val capabilityForcedLevels: Map<String, Int> = emptyMap(),
@@ -60,6 +60,8 @@ data class LlmSettingsUiState(
     val llmVariantByRowId: Map<String, String> = emptyMap(),
     /** 各 AI 能力行 id → 上次非 DISABLED 选择（开关关闭时仍显示用户设定值，而非「不运行」）。 */
     val lastChoiceByRowId: Map<String, String> = emptyMap(),
+    /** 开关打开被拒绝时加一，让该行开关按关闭态重挂，避免液态开关停在打开外观。 */
+    val capabilitySwitchEpoch: Map<String, Int> = emptyMap(),
 
     // ── 联网搜索 ──
     val webSearchEnabled: Boolean = false,
@@ -117,7 +119,7 @@ data class LlmSettingsUiState(
     internal fun runAvailability(): AiCapabilityRunAvailability = AiCapabilityRunAvailability(
         deepSeekReady = apiKey.isNotBlank(),
         volcReady = volcAccountReady,
-        mainReady = summaryDeployed || summaryMainLiteDeployed,
+        mainReady = summaryDeployed,
         embedReady = embedDeployed,
     )
 

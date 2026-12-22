@@ -16,7 +16,6 @@ import com.xmankevin.lightspot.data.article.ARTICLE_BLOCK_CACHE_VERSION
 import com.xmankevin.lightspot.data.article.ArticleBodyReadabilityPolicy
 import com.xmankevin.lightspot.data.article.readableSummaryBody
 import com.xmankevin.lightspot.data.article.readableCachedBody
-import com.xmankevin.lightspot.data.article.SummaryOnlyArticlePolicy
 import com.xmankevin.lightspot.ui.article.ArticleTitleView
 import android.view.View
 import android.widget.Toast
@@ -54,7 +53,6 @@ import com.xmankevin.lightspot.ui.unified.UnifiedMenu
 import com.xmankevin.lightspot.data.article.ArticleTranslatedDisplayCopy
 import com.xmankevin.lightspot.R
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.yield
 import androidx.compose.runtime.setValue
@@ -73,7 +71,6 @@ internal data class ArticleBlocksStateHolder(
     val isFullTextVersion: Boolean,
     val cachePending: Boolean,
     val pending: Boolean,
-    val failed: Boolean,
 )
 
 internal fun buildQuickPreviewBlocks(description: String?): List<ArticleBlock> {
@@ -108,10 +105,13 @@ internal fun shouldAttemptBackgroundFullFetch(
     baseBlocksResolved: Boolean,
     isFullTextVersion: Boolean,
     currentBlocks: List<ArticleBlock>,
+    title: String?,
     session: ArticleState? = null,
 ): Boolean {
     if (!baseBlocksResolved) return false
-    if (isFullTextVersion) return false
+    if (isFullTextVersion && com.xmankevin.lightspot.data.article.ArticleWafUnlockPolicy.isCompleteDisplayedBody(currentBlocks, title)) {
+        return false
+    }
     // RSS 预览与文件缓存并行读取。预览先就绪不能抢在 PDF 分流前发起网页请求。
     if (session != null && (session.openingBodyCachePending || session.fileBody != null ||
             session.preloadedBlocksSettled || session.wafUnlockInProgress)
@@ -171,8 +171,6 @@ internal fun rememberArticleBlocksState(
     val isFullTextVersion = remember(article.link, reloadGen) {
         mutableStateOf(preloaded != null && state.article.preloadedBlocksIsFullText)
     }
-    var fetchComplete by remember(article.link, reloadGen) { mutableStateOf(false) }
-    var fetchFailed by remember(article.link, reloadGen) { mutableStateOf(false) }
     LaunchedEffect(article.link, reloadGen, preloaded, state.article.preloadedBlocksIsFullText) {
         if (preloaded != null && (!isFullTextVersion.value || state.article.preloadedBlocksIsFullText)) {
             articleBlocks.value = preloaded
@@ -204,10 +202,22 @@ internal fun rememberArticleBlocksState(
     }
     // 页面只为已解析的预览补全文；会话已完成或进入网页/文件通道时不再发起第二次请求。
     val current = articleBlocks.value
-    val needsFetch = current != null && shouldAttemptBackgroundFullFetch(
-        baseBlocksResolved, isFullTextVersion.value, current,
-        session = state.article.takeIf { blocksBelongToThisArticle },
-    )
+    val fetchSession = state.article.takeIf { blocksBelongToThisArticle }
+    val needsFetch = remember(
+        baseBlocksResolved,
+        isFullTextVersion.value,
+        current,
+        article.title,
+        fetchSession?.openingBodyCachePending,
+        fetchSession?.fileBody,
+        fetchSession?.preloadedBlocksSettled,
+        fetchSession?.wafUnlockInProgress,
+    ) {
+        current != null && shouldAttemptBackgroundFullFetch(
+            baseBlocksResolved, isFullTextVersion.value, current, article.title,
+            session = fetchSession,
+        )
+    }
     LaunchedEffect(
         article.link,
         reloadGen,
@@ -216,34 +226,14 @@ internal fun rememberArticleBlocksState(
         enableHeavyArticleContent,
         state.article.isArticleReloading,
     ) {
-        if (state.article.isArticleReloading || !enableHeavyArticleContent ||
-            !needsFetch || fetchComplete
-        ) return@LaunchedEffect
-        delay(80)
-        val result = runCatchingCancellable {
-            val mergeAttempt = com.xmankevin.lightspot.util.perf.PerfTrace.ioSection("Article.blocks.fullFetch") {
-                articleSession.mergeAndPersistArticleFullTextIfBetter(
-                    link = article.link,
-                    title = article.title,
-                    currentBlocks = current,
-                )
-            }
-            mergeAttempt.outcome?.let { outcome ->
-                val display = withContext(Dispatchers.IO) {
-                    resolveArticleDisplayBlocksForUi(article.link, outcome.blocks, articleMedia)
-                } ?: outcome.blocks
-                if (!isFullTextVersion.value && ArticleBodyReadabilityPolicy.hasContent(display, article.title)) {
-                    articleBlocks.value = display
-                    if (outcome.isFullTextVersion) {
-                        isFullTextVersion.value = true
-                        SummaryOnlyArticlePolicy.markFullTextResolved(article.link)
-                    }
-                }
-            }
-            mergeAttempt.fetchFailed
-        }.onFailure { Log.w(ARTICLE_DEBUG_TAG, "background body resolution failed", it) }
-        fetchFailed = result.getOrDefault(true)
-        fetchComplete = true
+        if (state.article.isArticleReloading || !enableHeavyArticleContent || !needsFetch) return@LaunchedEffect
+        val blocks = current ?: return@LaunchedEffect
+        // 请求挂在会话上。挂在组合上时，正文重组会把这次请求取消，页面就停在短预览。
+        articleSession.ensureOpenFullText(
+            link = article.link,
+            title = article.title,
+            currentBlocks = blocks,
+        )
     }
     LaunchedEffect(
         article.link,
@@ -273,7 +263,14 @@ internal fun rememberArticleBlocksState(
         }
     }
     // 浏览器正文与停止加载在同一帧生效，不等 LaunchedEffect 再用全文替换旧预览。
-    val usePreloaded = preloaded != null && (!isFullTextVersion.value || state.article.preloadedBlocksIsFullText)
+    val localBlocks = articleBlocks.value
+    val localLonger = remember(localBlocks, preloaded, article.title) {
+        localBlocks != null && preloaded != null &&
+            ArticleContentQualityGate.evaluate(localBlocks, article.title).textLength >
+            ArticleContentQualityGate.evaluate(preloaded, article.title).textLength
+    }
+    val usePreloaded = preloaded != null && !localLonger &&
+        (!isFullTextVersion.value || state.article.preloadedBlocksIsFullText)
     val chosenBlocks = if (usePreloaded) preloaded else articleBlocks.value
     return ArticleBlocksStateHolder(
         articleBlocks = chosenBlocks,
@@ -282,8 +279,7 @@ internal fun rememberArticleBlocksState(
         nativeArticleEnabled = nativeArticleEnabled,
         isFullTextVersion = if (usePreloaded) state.article.preloadedBlocksIsFullText else isFullTextVersion.value,
         cachePending = !state.article.isArticleReloading && !baseBlocksResolved && preloaded == null,
-        pending = !baseBlocksResolved || (needsFetch && !fetchComplete),
-        failed = fetchFailed,
+        pending = !baseBlocksResolved || needsFetch,
     )
 }
 

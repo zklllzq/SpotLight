@@ -10,7 +10,7 @@ class AiCapabilityTest {
     fun `fromKey 能解析能力`() {
         val capability = AiCapability.fromKey("article_quick_read")
         assertNotNull(capability)
-        assertEquals(ModelChoice.ON_DEVICE_WHEN_OFFLINE, capability?.defaultChoice)
+        assertEquals(ModelChoice.DISABLED, capability?.defaultChoice)
     }
 
     @Test

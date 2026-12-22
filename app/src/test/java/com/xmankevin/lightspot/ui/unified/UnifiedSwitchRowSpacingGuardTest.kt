@@ -9,8 +9,9 @@ import org.junit.Test
 class UnifiedSwitchRowSpacingGuardTest {
     @Test
     fun switchRowsShareTheCardTrailingGap() {
-        val gap = Regex("""Spacer\(Modifier\.size\(UnifiedCardTextToTrailingSpacing\)\)\s*UnifiedSwitch""")
-        val oldGap = Regex("""Spacer\(Modifier\.size\((4|12)\.dp\)\)\s*UnifiedSwitch""")
+        val keyWrapper = """(?:key\([^{}]*\)\s*\{\s*)?"""
+        val gap = Regex("""Spacer\(Modifier\.size\(UnifiedCardTextToTrailingSpacing\)\)\s*${keyWrapper}UnifiedSwitch""")
+        val oldGap = Regex("""Spacer\(Modifier\.size\((4|12)\.dp\)\)\s*${keyWrapper}UnifiedSwitch""")
         listOf(
             "ui/screens/AiCapabilitySettingsScreen.kt",
             "ui/screens/PodcastPersonalizationScreen.kt",

@@ -5,6 +5,7 @@ import com.xmankevin.lightspot.BuildConfig
 import com.xmankevin.lightspot.data.prefs.AiCapability
 import com.xmankevin.lightspot.test.guard.SourceGuard
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -70,11 +71,14 @@ class ExperimentalFeatureVisibilityTest {
     }
 
     @Test
-    fun `llm settings view model subscribes only non experimental capabilities`() {
+    fun `llm settings view model subscribes every capability so merged switches read the whole group`() {
         val src = readSrc("ui/screens/LlmSettingsViewModel.kt")
         assertTrue(
-            "设置页能力订阅须过滤 experimental",
-            src.hasCode("AiCapability.entries.filter { !it.experimental }"),
+            "合并组开关须读到组内全部子能力（含 experimental），不得因漏订把整组读偏",
+            src.hasCode("val settingsCapabilities = AiCapability.entries"),
         )
+        assertFalse(src.hasCode("AiCapability.entries.filter { !it.experimental }"))
+        val rows = readSrc("ui/screens/AiCapabilitySettingsRows.kt")
+        assertTrue("未完成能力的行仍按开关隐藏", rows.hasCode("UnfinishedCapabilityCommandGate.hiddenRowIds"))
     }
 }

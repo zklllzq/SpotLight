@@ -16,6 +16,7 @@ import io.mockk.mockkStatic
 import io.mockk.unmockkStatic
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.flowOf
@@ -78,6 +79,8 @@ class InboxTriageCoordinatorTest {
             { lastAutoBumpKey },
             { claimed += it },
             { key -> unclaimed += key },
+            // 写库走真实后台线程时，虚拟时间推进管不到它，断言会偶发抢跑。
+            ioDispatcher = Dispatchers.Unconfined,
         )
         return c to ds
     }

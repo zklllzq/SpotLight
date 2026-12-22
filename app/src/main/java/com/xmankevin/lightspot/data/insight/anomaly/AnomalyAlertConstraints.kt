@@ -1,7 +1,6 @@
 package com.xmankevin.lightspot.data.insight.anomaly
 /** 异常提醒解析与规则生成的共享硬约束。 */
 object AnomalyAlertConstraints {
-    const val TEXT_MAX_LEN = 28
     const val MIN_BATCH_SIZE = 3
     /** 按组：该组证据里最新一篇资讯超过此时长才下这一组，不连坐其它组。 */
     const val VISIBLE_TTL_MS: Long = 24L * 60L * 60L * 1000L

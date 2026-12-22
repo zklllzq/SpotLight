@@ -27,7 +27,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 import com.xmankevin.lightspot.data.insight.anomaly.AnomalyAlert
-import com.xmankevin.lightspot.data.insight.anomaly.AnomalyAlertText
 import com.xmankevin.lightspot.data.insight.triage.buildVisibleTopicHeaps
 import com.xmankevin.lightspot.data.insight.triage.heapsInDisplayedOrder
 import com.xmankevin.lightspot.data.insight.triage.realignNamedHeapsAfterMembershipChange
@@ -155,16 +154,15 @@ internal fun buildColdStartVisibleHeaps(
         ),
         userRules.merges,
     )
-    val ignoredTopics = userRules.ignoredTopicSet()
     val debugHeaps = prependAnomalyHeaps(
         topicHeaps = emptyList(),
-        alerts = InboxTriageHeapUserPolicy.filterIgnoredSurges(debugAlerts, ignoredTopics),
+        alerts = InboxTriageHeapUserPolicy.filterIgnoredSurges(debugAlerts, userRules),
         feedItems = itemsForHeaps,
         readSignatures = readSignatures,
         nowMs = 0L,
         showWithoutTopicHeaps = true,
     )
-    val liveAlerts = InboxTriageHeapUserPolicy.filterIgnoredSurges(alerts, ignoredTopics)
+    val liveAlerts = InboxTriageHeapUserPolicy.filterIgnoredSurges(alerts, userRules)
     val unfiltered = debugHeaps + prependAnomalyHeaps(
         topicHeaps = topicHeaps,
         alerts = liveAlerts,
@@ -231,7 +229,7 @@ internal fun HomeViewModel.computeVisibleHeaps(
         nextVisible = visible,
         allowReorder = reorder,
         readSignatures = readSignatures,
-        ignoredTopics = userRules.ignoredTopicSet(),
+        userRules = userRules,
         memberMove = replaceMembersKeepOrder,
     )
     // 换组先按原位换成员，再只挪排序键变了的组。筛选不参与这次排序。
@@ -264,7 +262,7 @@ internal fun HomeViewModel.freezeVisibleHeapsIfNeeded(
     nextVisible: List<HomeTopicVisibleHeap>,
     allowReorder: Boolean = false,
     readSignatures: Set<String> = _inboxTriageUiState.value.anomalyReadSignatures,
-    ignoredTopics: Set<String> = emptySet(),
+    userRules: InboxTriageUserRules = InboxTriageUserRules.Empty,
     memberMove: Boolean = false,
 ): Pair<List<HomeTopicVisibleHeap>, List<HomeTopicVisibleHeap>> {
     if (previousVisible.isEmpty() && previousUnfiltered.isEmpty()) {
@@ -273,8 +271,8 @@ internal fun HomeViewModel.freezeVisibleHeapsIfNeeded(
     if (com.xmankevin.lightspot.core.startup.ColdStartWorkPolicy.shouldReorderHomeHeaps(allowReorder)) {
         return nextUnfiltered to nextVisible
     }
-    return mergeHeapsInPlace(previousUnfiltered, nextUnfiltered, readSignatures, ignoredTopics, memberMove) to
-        mergeHeapsInPlace(previousVisible, nextVisible, readSignatures, ignoredTopics, memberMove)
+    return mergeHeapsInPlace(previousUnfiltered, nextUnfiltered, readSignatures, userRules, memberMove) to
+        mergeHeapsInPlace(previousVisible, nextVisible, readSignatures, userRules, memberMove)
 }
 
 /**
@@ -288,15 +286,14 @@ internal fun mergeHeapsInPlace(
     previous: List<HomeTopicVisibleHeap>,
     next: List<HomeTopicVisibleHeap>,
     readSignatures: Set<String> = emptySet(),
-    ignoredTopics: Set<String> = emptySet(),
+    userRules: InboxTriageUserRules = InboxTriageUserRules.Empty,
     memberMove: Boolean = false,
 ): List<HomeTopicVisibleHeap> {
     if (previous.isEmpty()) return next
     val nextById = next.associateBy { it.heapId }
     val merged = previous.mapNotNull { prev ->
         val updated = nextById[prev.heapId]
-        val ignored = ignoredTopics.isNotEmpty() &&
-            AnomalyAlertText.extractedSurgeTopic(prev.title)?.let { it in ignoredTopics } == true
+        val ignored = prev.surgeTopic != null && userRules.ignoresSurge(prev.surgeTopic, prev.surgeSeed)
         if (
             com.xmankevin.lightspot.core.startup.ColdStartWorkPolicy.shouldDropSeatedAnomalyHeap(
                 isAnomaly = prev.isAnomaly,

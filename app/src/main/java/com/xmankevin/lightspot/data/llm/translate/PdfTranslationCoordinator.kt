@@ -70,8 +70,9 @@ internal class PdfTranslationCoordinator(
             toast(if (article.fileBody == ArticleFileBody.PdfFailed) PdfTranslationLoadError else PdfTranslationNotReady)
             return
         }
-        if (pdf.translating) {
-            jobs[link]?.cancel() ?: update(link, pdf.uri) { it.copy(translating = false) }
+        val existing = jobs[link]
+        if (pdf.translating || existing?.isActive == true) {
+            existing?.cancel() ?: update(link, pdf.uri) { it.copy(translating = false) }
             return
         }
         if (pdf.translation != null) {
@@ -83,15 +84,16 @@ internal class PdfTranslationCoordinator(
                 if (session.value.article.selectedArticle?.link == link) toast(message)
             }
             try {
+                if (llm.isCapabilityDisabled(AiCapability.TRANSLATION)) {
+                    notifyCurrent(AiCapability.TRANSLATION.disabledActionToast())
+                    return@launch
+                }
+                update(link, pdf.uri) { it.copy(translating = true, translationFailed = false) }
                 val language = Locale.getDefault().language
                 val source = readSource(link, Uri.parse(pdf.uri))
                 currentCoroutineContext().ensureActive()
                 if (source.content.pages.none { page -> page.regions.any { it.text.any(Char::isLetter) } }) {
                     notifyCurrent(PdfUnsupportedTranslation)
-                    return@launch
-                }
-                if (llm.isCapabilityDisabled(AiCapability.TRANSLATION)) {
-                    notifyCurrent(AiCapability.TRANSLATION.disabledActionToast())
                     return@launch
                 }
                 val local = llm.willUseOnDeviceForTranslation()
@@ -118,8 +120,7 @@ internal class PdfTranslationCoordinator(
             update(link, pdf.uri) { it.copy(translating = previous.isActive) }
             return
         }
-        update(link, pdf.uri) { it.copy(translating = true, translationFailed = false) }
-        // 在真正调度到协程之前也可能被取消，不能只靠协程体的 finally 清状态。
+        // 翻译态只在确认 AI 翻译仍开启后进入；关闭时与普通资讯一样只 toast，不闪 translating。
         job.invokeOnCompletion {
             update(link, pdf.uri) { it.copy(translating = false) }
             jobs.remove(link, job)

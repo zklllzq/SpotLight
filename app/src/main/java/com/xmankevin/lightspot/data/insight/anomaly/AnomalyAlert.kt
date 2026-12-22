@@ -25,6 +25,8 @@ data class AnomalyAlert(
     val signature: String,
     /** 联网检索用资讯标题里的词，不用「本批出现结论反转信号」这类组标题。 */
     val searchQuery: String = "",
+    /** 成组时规则认出的那段原话。组名由模型起，每轮措辞可能不同；认同一组、认已忽略的骤增只看它。 */
+    val seed: String = "",
     val evidenceSources: List<EvidenceSource>? = null,
     val timeline: List<TimelinePoint>? = null,
     val enrichState: EnrichState = EnrichState.PENDING,

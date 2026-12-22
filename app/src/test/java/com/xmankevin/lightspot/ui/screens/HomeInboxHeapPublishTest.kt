@@ -4,6 +4,7 @@ import com.xmankevin.lightspot.data.insight.triage.HomeTopicHeapArticle
 import com.xmankevin.lightspot.data.insight.triage.HomeTopicVisibleHeap
 import com.xmankevin.lightspot.data.insight.triage.InboxTriageHeapBucketRank
 import com.xmankevin.lightspot.data.model.FeedItem
+import com.xmankevin.lightspot.data.insight.triage.InboxTriageUserRules
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -89,12 +90,12 @@ class HomeInboxHeapPublishTest {
             listOf(item("https://a", "A")),
             anomaly = true,
             signature = "sig",
-        ).copy(title = "「芯片」话题骤增")
+        ).copy(title = "「芯片」话题骤增", surgeTopic = "芯片")
         val topic = heap("topic_a", listOf(item("https://b", "B")))
         val aligned = mergeHeapsInPlace(
             previous = listOf(surge, topic),
             next = listOf(topic),
-            ignoredTopics = setOf("芯片"),
+            userRules = InboxTriageUserRules(ignoredSurgeTopics = listOf("芯片")),
         )
         assertEquals(listOf("topic_a"), aligned.map { it.heapId })
     }

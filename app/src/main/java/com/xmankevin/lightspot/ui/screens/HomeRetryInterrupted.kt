@@ -28,6 +28,7 @@ import com.xmankevin.lightspot.data.llm.commitInboxTriageBatchForegroundStats
 import com.xmankevin.lightspot.data.llm.orchestration.isInboxTriageTerminalBatchResumeReason
 import com.xmankevin.lightspot.data.model.FeedItem
 import com.xmankevin.lightspot.data.prefs.AiCapability
+import com.xmankevin.lightspot.data.prefs.disabledActionToast
 import com.xmankevin.lightspot.data.prefs.ConfigExportImport
 import com.xmankevin.lightspot.data.prefs.InboxTriageHomeSnapshot
 import com.xmankevin.lightspot.data.prefs.ModelChoice
@@ -87,6 +88,12 @@ import com.xmankevin.lightspot.data.llm.translate.ArticleBlocksTranslationSource
 /** 重试已中断任务：若需关联文章则从缓存取内容并依当前大模型设置（云端/端侧）重试；无缓存则 Toast 并移除。 */
 fun HomeViewModel.retryInterruptedTaskImpl(descriptor: InterruptedTaskDescriptor) {
     viewModelScope.launch(exceptionHandler) {
+        val blocked = com.xmankevin.lightspot.data.llm.orchestration.ForegroundTaskCapabilityGate
+            .capabilityForTaskType(descriptor.taskType)
+        if (blocked != null && llmTaskRouter.isCapabilityDisabled(blocked)) {
+            _state.update { it.copy(toastMessage = blocked.disabledActionToast()) }
+            return@launch
+        }
         when (descriptor.taskType) {
             InferenceTaskCoordinator.TASK_TYPE_FAVORITE_SUMMARY_FULL,
             InferenceTaskCoordinator.TASK_TYPE_FAVORITE_TAGS_REUSE,
@@ -107,7 +114,7 @@ fun HomeViewModel.retryInterruptedTaskImpl(descriptor: InterruptedTaskDescriptor
                 when {
                     InterruptedTaskIdentity.isFavoriteSummaryFamily(descriptor.taskType) -> {
                         // 用户点重试必须绕过 30s 冷却；先删卡再 skip 会让待重试整组消失且不进队。
-                        val job = runSilentAutoSummaryIfNeeded(link, bypassCooldown = true)
+                        val job = runSilentAutoSummaryIfNeeded(link, bypassCooldown = true, notifyIfDisabled = true)
                         if (job == null) {
                             withContext(Dispatchers.IO) { deps.llm.interruptedTaskDataStore.remove(descriptor) }
                         }

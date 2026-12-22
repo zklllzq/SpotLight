@@ -382,6 +382,7 @@ class ArticleSessionCoordinator(
                             )
                         }
                     }
+                    earlyBlocks = item.preferRicherRssBody(earlyBlocks, feedRepo)
                 }
             }
             memTranslatedEarly = memTranslatedEarlyDeferred.await()
@@ -597,18 +598,20 @@ class ArticleSessionCoordinator(
             } else {
                 st.article.itemTranslations
             }
-            val keepFullBody = st.article.preloadedBlocksIsFullText && !st.article.preloadedBlocks.isNullOrEmpty()
+            val existing = st.article.preloadedBlocks
+            val existingComplete = isCompleteFullBody(existing, st.article.preloadedBlocksIsFullText, st.article.selectedArticle.title)
+            val stagedComplete = isCompleteFullBody(staged.displayBlocks, staged.isFullTextVersion, staged.feedItem.title)
             st.copy(
                 article = st.article.copy(
-                    preloadedBlocks = if (keepFullBody) st.article.preloadedBlocks else staged.displayBlocks,
-                    preloadedBlocksIsFullText = keepFullBody || staged.isFullTextVersion,
+                    preloadedBlocks = if (existingComplete) existing else staged.displayBlocks,
+                    preloadedBlocksIsFullText = existingComplete || stagedComplete,
                     preloadedNativeArticleEnabled = staged.nativeEnabled,
                     currentArticleAutoSummary = st.article.currentArticleAutoSummary ?: staged.autoSummary,
                     itemTranslations = mergedTranslations,
                     selectedArticleWasReadBeforeOpen = staged.link in host.readLinks,
                     preloadedTranslatedBlocks = staged.preloadedTranslatedBlocks,
                     openingBodyCachePending = false,
-                    preloadedBlocksSettled = keepFullBody || staged.isFullTextVersion || st.article.fileBody != null,
+                    preloadedBlocksSettled = existingComplete || stagedComplete || st.article.fileBody != null,
                     suppressHeavyContentOverlayHoldForSnapshot = staged.suppressSnapshotFastPath,
                     translationHydratedFromDisk = true,
                 ),
@@ -645,7 +648,7 @@ class ArticleSessionCoordinator(
         openArticleHeavyIOJob?.cancel()
         openArticleHeavyIOJob = launchDefault {
             val item = staged.feedItem
-            if (!staged.isFullTextVersion && !_session.value.article.preloadedBlocksIsFullText &&
+            if (_session.value.article.preloadedBlocks?.let { ArticleWafUnlockPolicy.isCompleteDisplayedBody(it, item.title) } != true &&
                 _session.value.article.fileBody == null &&
                 ArticleEnterIdleCommitGate.shouldCommitMerge(
                     stateLink = _session.value.article.selectedArticle?.link,

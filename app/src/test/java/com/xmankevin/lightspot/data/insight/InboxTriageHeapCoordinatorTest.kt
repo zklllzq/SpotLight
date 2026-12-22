@@ -417,9 +417,9 @@ class InboxTriageHeapCoordinatorTest {
                 ),
             ),
             alerts = listOf(
-                alert("sig-a", "告警甲", listOf(ev1.link)),
-                alert("sig-b", "告警乙", listOf(ev2.link)),
-                alert("sig-c", "告警丙", listOf(ev3.link)),
+                alert("sig-a", "「美联储降息」话题骤增", listOf(ev1.link)),
+                alert("sig-b", "「芯片出口管制」话题骤增", listOf(ev2.link)),
+                alert("sig-c", "「泽连斯基访美」话题骤增", listOf(ev3.link)),
             ),
             feedItems = listOf(named, ev1, ev2, ev3),
         )
@@ -428,7 +428,7 @@ class InboxTriageHeapCoordinatorTest {
             listOf("anomaly_sig-a", "anomaly_sig-b", "anomaly_sig-c", "evt-a", UNCATEGORIZED_HEAP_ID),
             heaps.map { it.heapId },
         )
-        assertEquals("告警甲", heaps.first().title)
+        assertEquals("本批出现「美联储降息」话题骤增", heaps.first().title)
         assertEquals(ev1.link, heaps.first().hero?.link)
     }
 
@@ -499,13 +499,13 @@ class InboxTriageHeapCoordinatorTest {
             topicHeaps = listOf(ordinaryHeap(named)),
             alerts = listOf(
                 AnomalyAlert(
-                    text = "过期组",
+                    text = "「芯片出口管制」话题骤增",
                     kind = AnomalyAlert.Kind.SURGE,
                     evidenceLinks = listOf(stale.link),
                     signature = "sig-stale",
                 ),
                 AnomalyAlert(
-                    text = "未到期组",
+                    text = "「美联储降息」话题骤增",
                     kind = AnomalyAlert.Kind.SURGE,
                     evidenceLinks = listOf(fresh.link),
                     signature = "sig-fresh",
@@ -544,13 +544,13 @@ class InboxTriageHeapCoordinatorTest {
         val b = dated("https://b", offsetMs = -4L * 60L * 60L * 1000L)
         val previous = listOf(
             AnomalyAlert(
-                text = "甲",
+                text = "「美联储降息」话题骤增",
                 kind = AnomalyAlert.Kind.SURGE,
                 evidenceLinks = listOf(a.link),
                 signature = "sig-a",
             ),
             AnomalyAlert(
-                text = "乙",
+                text = "本批出现「教师工资减半」辟谣",
                 kind = AnomalyAlert.Kind.DEBUNK,
                 evidenceLinks = listOf(b.link),
                 signature = "sig-b",
@@ -613,13 +613,13 @@ class InboxTriageHeapCoordinatorTest {
         val fresh = dated("https://fresh", offsetMs = -30L * 60L * 1000L)
         val previous = listOf(
             AnomalyAlert(
-                text = "本批出现结论反转信号",
+                text = "本批出现「索尼收购腾龙」反转",
                 kind = AnomalyAlert.Kind.REVERSAL,
                 evidenceLinks = listOf(oldA.link),
                 signature = "sig-reversal",
             ),
             AnomalyAlert(
-                text = "本批出现辟谣相关报道",
+                text = "本批出现「教师工资减半」辟谣",
                 kind = AnomalyAlert.Kind.DEBUNK,
                 evidenceLinks = listOf(oldB.link),
                 signature = "sig-debunk",
@@ -649,11 +649,11 @@ class InboxTriageHeapCoordinatorTest {
         val named = item("https://named")
         val heap = prependAnomalyHeaps(
             topicHeaps = listOf(ordinaryHeap(named)),
-            alerts = listOf(alert("sig-x", "证据不在列表", listOf("https://off", onList.link))),
+            alerts = listOf(alert("sig-x", "「芯片出口管制」话题骤增", listOf("https://off", onList.link))),
             feedItems = listOf(onList, named),
         ).first { it.isAnomaly }
         assertTrue(heap.isAnomaly)
-        assertEquals("证据不在列表", heap.title)
+        assertEquals("本批出现「芯片出口管制」话题骤增", heap.title)
         assertNull(heap.hero)
         assertFalse(isHeapArticleOpenable(heap, "https://off"))
         assertTrue(isHeapArticleOpenable(heap, onList.link))
@@ -881,7 +881,7 @@ class InboxTriageHeapCoordinatorTest {
             topicHeaps = listOf(topic),
             alerts = listOf(
                 AnomalyAlert(
-                    text = "本批出现结论反转信号",
+                    text = "本批出现「索尼收购腾龙」反转",
                     kind = AnomalyAlert.Kind.REVERSAL,
                     evidenceLinks = listOf(local.link),
                     signature = "sig-bucket",

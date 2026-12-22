@@ -575,12 +575,12 @@ static bool isLargeScaleModel(const ModelScaleInfo& info) {
     return info.llmWeightBytes >= kLargeModelWeightBytes;
 }
 
-// TQ4 KV Cache quantization: CPU >=2B → 14, <2B → 8; GPU 固定 8（TQ3/TQ4 仅 CPU 后端实现；GPU 文档仅支持 0/8/16）
+// attention_mode 14 = FlashAttention + KV-TQ4。TQ4 只在 CPU 实现。
+// OpenCL 不识别 14。Hexagon 用 8（只开 FlashAttention，KV 不量化），下发 14 会拖慢预填与解码。
+// CPU 大模型仍用 14。
 static int inferAttentionMode(const ModelScaleInfo& info, const std::string& backendType) {
-    // OpenCL：勿传 14（GPU 不识别 TQ4 KV 模式，行为未定义）
-    if (backendType == "opencl") return 8;
+    if (backendType == "opencl" || backendType == "hexagon") return 8;
     if (info.probed) {
-        // CPU 2B and above: enable TQ4（FlashAttention + KV-TQ4 = 14）
         return isLargeScaleModel(info) ? 14 : 8;
     }
     // 元数据缺失（如 Reranker 等无独立目录的路径）时保守不量化 KV
@@ -664,20 +664,21 @@ static std::string buildRunConfigJson(
         // 配置未透传到位。即便修好，Power_High 的算法是从最高频簇往下累加直到凑够线程数，
         // 在 SM8850 上 4 线程会把 6+2 个大核全部纳入，等价于不绑核，故不在性能路径上优先处理。
     }
-    oss << ",\"chunk\":512";
-    // chunk_limits：max(chunk_limits) 决定 mBlockSize（prefill 分块大小），
-    // 512 避免 606-token prompt 被 pad 到 1024（浪费 ~40% 算力）。
-    // DraftModel: verify batch = 1+draft_predict_length, 所有可能的 verify size 都须在 chunk_limits 内，
-    // 避免 verify batch 被 pad 到 64。draft_predict_length: 2→3, 3→4, 4→5, 5→6
-    // CPU 尾块按 32 粒度细化到 256，再按 64 粒度到 512：档位是懒创建的（forwardVec 只对实际
-    // 遇到的长度 Module::clone），列出更多档位不增加加载耗时，warmup 仍只跑 1/64/128/256/512。
-    // 实测 141-token 尾块被 pad 到 256 后白算 115 个 token（该块 7.26s，占该次 prefill 35%）。
+    // Hexagon 不设 chunk_limits：设了会强制完整注意力掩码，DSP 不能走分组因果注意力，非整档长度还要补零。
+    // CPU、OpenCL 仍用各自档位；投机解码的 verify batch 也必须留在档位内。
     if (useDraftModel) {
+        oss << ",\"chunk\":512";
         oss << ",\"chunk_limits\":[1,3,4,5,6,64,128,256,512]";
     } else if (isCpu) {
+        oss << ",\"chunk\":512";
+        // 尾块按 32 粒度细化到 256，再按 64 粒度到 512。档位懒创建，列出更多档位不增加加载耗时。
         oss << ",\"chunk_limits\":[1,32,64,96,128,160,192,224,256,320,384,448,512]";
+    } else if (isHexagon) {
+        oss << ",\"chunk\":0";
     } else {
-        oss << ",\"chunk_limits\":[1,64,128,256,512]";
+        // 与 OpenClChunkWarmupSizes.SERIAL 一致。少掉 2、4、8、16、32 时，冷编译会被补到 64。
+        oss << ",\"chunk\":512";
+        oss << ",\"chunk_limits\":[1,2,4,8,16,32,64,128,256,512]";
     }
     if (isHexagon) {
         oss << ",\"max_all_tokens\":2048";

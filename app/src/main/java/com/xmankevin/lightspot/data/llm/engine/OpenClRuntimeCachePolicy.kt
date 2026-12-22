@@ -6,7 +6,8 @@ import com.xmankevin.lightspot.data.llm.policy.MmapCacheClearPolicy
  * OpenCL 分块预编译进度：盘上 cachefile + sidecar + 完整档快照。
  *
  * 仅 warmup size=1 的 cache 实测约 0.8–1.1MB；编到 size=16 约 2.1MB；串行 1→512 完整档约 3.7MB+。
- * generate 前只补 [OpenClChunkWarmupSizes.GPU_RUNTIME] 里还没落盘的档。
+ * generate 前只补 [OpenClChunkWarmupSizes.GPU_RUNTIME] 里还没按当前 chunk_limits 落盘的档。
+ * 旧缓存把 2、4、8、16、32 记成已完成，但当时它们被补到 64，需要按原长度再编一次。
  *
  * MNN load 的 size=1 warmup 不得把完整档覆盖成 size=1。完整档须另存快照，load 后若被冲掉则还原。
  * 快照是否有效看「是否大于仅 size=1 的现档」，不把 3.2MB 当唯一真理（有的设备完整档只有 2.xMB）。
@@ -30,6 +31,14 @@ object OpenClRuntimeCachePolicy {
     /** 完整档的旁路副本；MNN 不读此文件。 */
     const val READY_SNAPSHOT_FILE: String = ".opencl_serial_ready.bin"
 
+    /**
+     * 当前运行时 chunk_limits 已经按这些长度编过。
+     * 没有此文件时，2、4、8、16、32 即使写在进度里也不算完成。
+     */
+    const val RUNTIME_CHUNK_LIMITS_FILE: String = ".opencl_runtime_chunk_limits"
+
+    private val LEGACY_PADDED_SIZES: Set<Int> = setOf(2, 4, 8, 16, 32)
+
     const val STAGE_CACHE_LOAD: String = "opencl_cache_load"
     const val STAGE_CACHE_REUSE: String = "opencl_cache_reuse"
     const val STAGE_CACHE_GENERATE: String = "opencl_cache_generate"
@@ -37,6 +46,18 @@ object OpenClRuntimeCachePolicy {
     fun isChunkProgressFileName(name: String): Boolean = name == CHUNK_PROGRESS_FILE
 
     fun isReadySnapshotFileName(name: String): Boolean = name == READY_SNAPSHOT_FILE
+
+    fun isRuntimeChunkLimitsFileName(name: String): Boolean = name == RUNTIME_CHUNK_LIMITS_FILE
+
+    fun runtimeChunkLimitsMatch(dir: File): Boolean {
+        val file = File(dir, RUNTIME_CHUNK_LIMITS_FILE)
+        return file.isFile && file.readText().trim() == OpenClChunkWarmupSizes.GPU_RUNTIME.joinToString(",")
+    }
+
+    fun markRuntimeChunkLimits(dir: File) {
+        dir.mkdirs()
+        File(dir, RUNTIME_CHUNK_LIMITS_FILE).writeText(OpenClChunkWarmupSizes.GPU_RUNTIME.joinToString(","))
+    }
 
     fun isCacheProbeStageId(stageId: String): Boolean =
         stageId == STAGE_CACHE_LOAD ||
@@ -102,16 +123,27 @@ object OpenClRuntimeCachePolicy {
         dir: File,
         serial: IntArray = OpenClChunkWarmupSizes.GPU_RUNTIME,
     ): IntArray {
-        if (isSerialChunkCacheReady(dir)) return intArrayOf()
-        val done = inferCompletedSizes(dir)
-        val needed = serial.filter { it !in done }.toIntArray()
-        if (needed.isNotEmpty()) return needed
-        // sidecar 写齐但现档被冲小、且无有效快照：只补 GPU 运行时档（跳过 size=1）
-        return if (runtimeCacheBytes(dir) >= SIZE1_CACHE_BYTES) {
-            serial.filter { it != 1 }.toIntArray()
-        } else {
-            serial.copyOf()
+        val limitsMatch = runtimeChunkLimitsMatch(dir)
+        if (limitsMatch && isSerialChunkCacheReady(dir)) return intArrayOf()
+        val recorded = inferCompletedSizes(dir)
+        val done = if (limitsMatch) recorded else recorded - LEGACY_PADDED_SIZES
+        val liveBytes = runtimeCacheBytes(dir)
+        val cacheClobbered = !isSerialChunkCacheReady(dir) &&
+            liveBytes >= SIZE1_CACHE_BYTES &&
+            liveBytes < MIN_SERIAL_CHUNK_CACHE_BYTES &&
+            serial.filter { it != 1 }.all { it in recorded }
+        val missing = serial.filter { it !in done }
+        val needed = when {
+            cacheClobbered -> serial.filter { it != 1 }
+            missing.isNotEmpty() -> missing
+            !isSerialChunkCacheReady(dir) && liveBytes >= SIZE1_CACHE_BYTES -> serial.filter { it != 1 }
+            !isSerialChunkCacheReady(dir) -> serial.toList()
+            else -> emptyList()
         }
+        if (limitsMatch) return needed.toIntArray()
+        val withLegacy = needed.toMutableSet()
+        LEGACY_PADDED_SIZES.filter { it in serial }.forEach { withLegacy.add(it) }
+        return serial.filter { it in withLegacy }.toIntArray()
     }
 
     /**

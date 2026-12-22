@@ -42,7 +42,7 @@ class AnomalyReversalTitlePolicyTest {
         )
         val summary = AnomalyStatsEngine().computeSummary(items)
         assertEquals(0, summary.reversalHits)
-        assertTrue(AnomalyAlertRuleBuilder.buildDeterministicAnomalyAlerts(items, summary).isEmpty())
+        assertTrue(AnomalyAlertRuleBuilder.candidates(items, summary).isEmpty())
     }
 
     @Test
@@ -52,19 +52,19 @@ class AnomalyReversalTitlePolicyTest {
         val alliance = item("西北网络辟谣联盟在西安启动", "https://www.chinanews.com.cn/a")
         val filler = item("今日要闻三则", "https://example.com/plain")
         val items = listOf(wage, salt, alliance, filler)
-        val alerts = AnomalyAlertRuleBuilder.buildDeterministicAnomalyAlerts(
+        val alerts = AnomalyAlertRuleBuilder.candidates(
             items,
             AnomalyStatsEngine().computeSummary(items),
         )
         val groups = alerts.filter { it.kind == AnomalyAlert.Kind.DEBUNK }
-        assertEquals(setOf(listOf(wage.link), listOf(salt.link)), groups.map { it.evidenceLinks }.toSet())
+        assertEquals(setOf(listOf(wage.link), listOf(salt.link)), groups.map { it.links() }.toSet())
         assertEquals(
-            setOf("本批出现「教师工资减半」辟谣", "本批出现「碘盐可防辐射」辟谣"),
-            groups.map { it.text }.toSet(),
+            setOf("教师工资减半", "碘盐可防辐射"),
+            groups.map { it.seed }.toSet(),
         )
         assertTrue(groups.any { it.searchQuery == "教师工资减半 辟谣" })
         assertTrue(groups.any { it.searchQuery == "碘盐可防辐射 辟谣" })
-        assertTrue(groups.none { it.evidenceLinks.contains(alliance.link) })
+        assertTrue(groups.none { alliance.link in it.links() })
     }
 
     @Test
@@ -75,7 +75,7 @@ class AnomalyReversalTitlePolicyTest {
             item("气象台辟谣：网传本市今夜有暴雨不实", "https://c.example/rain"),
             item("今日要闻三则", "https://d.example/plain"),
         )
-        val alerts = AnomalyAlertRuleBuilder.buildDeterministicAnomalyAlerts(
+        val alerts = AnomalyAlertRuleBuilder.candidates(
             items,
             AnomalyStatsEngine().computeSummary(items),
         )
@@ -83,15 +83,15 @@ class AnomalyReversalTitlePolicyTest {
         assertEquals(3, groups.size)
         assertEquals(
             setOf(
-                "本批出现「教师工资减半」辟谣",
-                "本批出现「碘盐可防辐射」辟谣",
-                "本批出现「本市今夜有暴雨」辟谣",
+                "教师工资减半",
+                "碘盐可防辐射",
+                "本市今夜有暴雨",
             ),
-            groups.map { it.text }.toSet(),
+            groups.map { it.seed }.toSet(),
         )
         val merged = mergeInboxTriageAnomalyAlerts(
             previous = emptyList(),
-            incoming = groups,
+            incoming = AnomalyAlertRuleBuilder.alerts(groups, groups.indices.associateWith { groups[it].seed }),
             feedItems = items,
             readSignatures = emptySet(),
             nowMs = 1_740_960_000_000L,
@@ -110,17 +110,70 @@ class AnomalyReversalTitlePolicyTest {
         val chip = item("阿里加速转向国产算力的核心逻辑，被严重误读了", "https://tech.example/chip")
         val filler = item("今日要闻三则", "https://example.com/plain")
         val items = listOf(match, chip, filler)
-        val alerts = AnomalyAlertRuleBuilder.buildDeterministicAnomalyAlerts(
+        val alerts = AnomalyAlertRuleBuilder.candidates(
             items,
             AnomalyStatsEngine().computeSummary(items),
         )
         val groups = alerts.filter { it.kind == AnomalyAlert.Kind.REVERSAL }
         assertEquals(
-            setOf("本批出现「决赛最后一分钟」反转", "本批出现「阿里加速转向国产算力⋯」反转"),
-            groups.map { it.text }.toSet(),
+            setOf("决赛最后一分钟", "阿里加速转向国产算力的核心逻辑"),
+            groups.map { it.seed }.toSet(),
         )
-        assertEquals(setOf(listOf(match.link), listOf(chip.link)), groups.map { it.evidenceLinks }.toSet())
+        assertEquals(setOf(listOf(match.link), listOf(chip.link)), groups.map { it.links() }.toSet())
         assertTrue(groups.any { it.searchQuery == "阿里加速转向国产算力的核心逻辑" })
+    }
+
+    @Test
+    fun reversalMatterStopsAtClauseNextToKeyword() {
+        val title = "索尼撤回对腾龙的收购提案，原计划将其收购为全资子公司"
+        assertEquals("对腾龙的收购提案", AnomalyReversalTitlePolicy.matterOf(title))
+        val tamron = item(title, "https://www.ithome.com/1/045/375.htm")
+        val group = buildGroups(listOf(tamron) + fillers()).single { it.kind == AnomalyAlert.Kind.REVERSAL }
+        assertEquals("对腾龙的收购提案", group.seed)
+        assertEquals("对腾龙的收购提案", group.searchQuery)
+    }
+
+    @Test
+    fun debunkClaimDropsQuotesAndHearsayNoun() {
+        val title = "追觅回应供应商欠款、员工工资传言：“200亿欠款”消息不实，将依法依规履行支付义务"
+        assertEquals("200亿欠款", AnomalyReversalTitlePolicy.claimOf(title))
+        val dreame = item(title, "https://www.ithome.com/1/045/400.htm")
+        val group = buildGroups(listOf(dreame) + fillers()).single { it.kind == AnomalyAlert.Kind.DEBUNK }
+        assertEquals("200亿欠款", group.seed)
+    }
+
+    @Test
+    fun reversalMatterKeepsQuotesInPairs() {
+        assertEquals("“大规模裁员30%”传闻", AnomalyReversalTitlePolicy.matterOf("某公司否认“大规模裁员30%”传闻"))
+        assertEquals("涨价，停产", AnomalyReversalTitlePolicy.claimOf("辟谣：“涨价，停产”说法不实"))
+    }
+
+    @Test
+    fun debunkClaimStopsAtFirstClause() {
+        assertEquals(
+            "教师工资减半",
+            AnomalyReversalTitlePolicy.claimOf("教育部辟谣：网传教师工资减半，系谣言"),
+        )
+        assertEquals(
+            "本市今夜有暴雨",
+            AnomalyReversalTitlePolicy.claimOf("气象台辟谣：近日，网传本市今夜有暴雨不实"),
+        )
+    }
+
+    @Test
+    fun sameEvidenceUnderNewSignatureKeepsOneGroup() {
+        val tamron = item("索尼撤回对腾龙的收购提案，原计划将其收购为全资子公司", "https://www.ithome.com/1/045/375.htm")
+        val incoming = AnomalyAlertRuleBuilder.alerts(buildGroups(listOf(tamron) + fillers()), mapOf(0 to "索尼收购腾龙"))
+        fun mergedWith(previousText: String) = mergeInboxTriageAnomalyAlerts(
+            previous = listOf(incoming.single().copy(text = previousText, signature = "legacy-signature")),
+            incoming = incoming,
+            feedItems = listOf(tamron),
+            readSignatures = emptySet(),
+            nowMs = 1_740_960_000_000L,
+        )
+        // 旧组主题合格就认回旧组；主题残缺的旧组撤掉，由新组顶上，两种都只留一组。
+        assertEquals("legacy-signature", mergedWith("本批出现「索尼收购腾龙提案」反转").single().signature)
+        assertEquals(incoming, mergedWith("本批出现「对腾龙的收购提案，原⋯」反转"))
     }
 
     @Test
@@ -129,12 +182,12 @@ class AnomalyReversalTitlePolicyTest {
         val quake = item("本市疑似地震的说法出现反转", "https://b.example/quake")
         val filler = item("今日要闻三则", "https://c.example/plain")
         val items = listOf(vaccine, quake, filler)
-        val alerts = AnomalyAlertRuleBuilder.buildDeterministicAnomalyAlerts(
+        val alerts = AnomalyAlertRuleBuilder.candidates(
             items,
             AnomalyStatsEngine().computeSummary(items),
         )
-        assertTrue(alerts.any { it.kind == AnomalyAlert.Kind.DEBUNK && it.text == "本批出现「某疫苗可能致癌」辟谣" })
-        assertTrue(alerts.any { it.kind == AnomalyAlert.Kind.REVERSAL && it.evidenceLinks == listOf(quake.link) })
+        assertTrue(alerts.any { it.kind == AnomalyAlert.Kind.DEBUNK && it.seed == "某疫苗可能致癌" })
+        assertTrue(alerts.any { it.kind == AnomalyAlert.Kind.REVERSAL && it.links() == listOf(quake.link) })
     }
 
     @Test
@@ -159,6 +212,17 @@ class AnomalyReversalTitlePolicyTest {
         assertFalse(AnomalyEvidenceTextPolicy.matchesDebunkClaim(query, sameWordsOnly))
         assertTrue(AnomalyEvidenceTextPolicy.matchesDebunkClaim(query, sameClaim))
     }
+
+    /** 规则引擎每批至少 [AnomalyAlertConstraints.MIN_BATCH_SIZE] 条，补无关资讯凑批。 */
+    private fun fillers() = listOf(
+        item("今日要闻三则", "https://example.com/plain"),
+        item("本周天气预报", "https://example.com/weather"),
+    )
+
+    private fun AnomalyTopicCandidate.links() = evidence.map { it.link }
+
+    private fun buildGroups(items: List<FeedItem>): List<AnomalyTopicCandidate> =
+        AnomalyAlertRuleBuilder.candidates(items, AnomalyStatsEngine().computeSummary(items))
 
     private fun item(title: String, link: String) = FeedItem(
         title = title,

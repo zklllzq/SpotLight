@@ -42,6 +42,10 @@ object ArticleWafUnlockPolicy {
         return quality.score < CurrentFullBodyMinScore
     }
 
+    /** 达到 [CurrentFullBodyMinScore] 才算已经在看全文。短预览即使被标成全文，开篇也要继续补。 */
+    fun isCompleteDisplayedBody(blocks: List<ArticleBlock>, title: String?): Boolean =
+        ArticleContentQualityGate.evaluate(blocks, title).score >= CurrentFullBodyMinScore
+
     enum class VisibleCaptchaDecision {
         /** 静默 JS challenge，继续隐形 WebView。 */
         StayInvisible,

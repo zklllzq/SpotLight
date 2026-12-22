@@ -4,6 +4,7 @@ import com.xmankevin.lightspot.data.model.ArticleBlock
 import com.xmankevin.lightspot.data.model.ArticleBlockJson
 import com.xmankevin.lightspot.data.model.FeedItem
 import com.xmankevin.lightspot.data.parser.ArticleContentNormalizer
+import com.xmankevin.lightspot.data.parser.ArticleContentQualityGate
 import com.xmankevin.lightspot.data.parser.NormalizeResult
 import com.xmankevin.lightspot.data.source.FeedRepository
 import com.xmankevin.lightspot.util.display.DisplayCopyGateway
@@ -24,6 +25,39 @@ internal fun readableCachedBody(
     val blocks = ArticleContentNormalizer.resolveBlockMediaUrls(ArticleBlockJson.fromJson(json), link)
     return if (ArticleBodyReadabilityPolicy.hasContent(blocks, title)) blocks to fullText else null
 }
+
+/**
+ * 开篇已有的块如果还不是全文，而订阅源 HTML 更长，就用订阅源这份。
+ * 爱范儿这类源的网页预览只有一两段，全文在 `content:encoded` 里；重新加载会读这份，开篇也必须读。
+ * 缓存被标成全文但分数不够时，把标记清掉，后面的补全文不能被这个标记跳过。
+ */
+internal suspend fun preferRicherRssBody(
+    cached: Pair<List<ArticleBlock>, Boolean>?,
+    rssBlocks: suspend () -> List<ArticleBlock>?,
+    title: String,
+): Pair<List<ArticleBlock>, Boolean>? {
+    val cachedKept = when {
+        cached == null || !cached.second -> cached
+        ArticleWafUnlockPolicy.isCompleteDisplayedBody(cached.first, title) -> return cached
+        else -> cached.first to false
+    }
+    val rssBlocks = rssBlocks()
+    if (rssBlocks.isNullOrEmpty()) return cachedKept
+    val rssLength = ArticleContentQualityGate.evaluate(rssBlocks, title).textLength
+    val cachedLength = cachedKept?.let { ArticleContentQualityGate.evaluate(it.first, title).textLength } ?: -1
+    if (rssLength <= cachedLength) return cachedKept
+    return rssBlocks to ArticleWafUnlockPolicy.isCompleteDisplayedBody(rssBlocks, title)
+}
+
+internal suspend fun FeedItem.preferRicherRssBody(
+    cached: Pair<List<ArticleBlock>, Boolean>?,
+    feedRepo: FeedRepository,
+): Pair<List<ArticleBlock>, Boolean>? =
+    preferRicherRssBody(cached, { readableSummaryBody(feedRepo.descriptionHtmlOf(this))?.second }, title)
+
+/** 标成全文且分数够才算完整正文；只有标记、分数不够的，后面的补全文不能被它跳过。 */
+internal fun isCompleteFullBody(blocks: List<ArticleBlock>?, fullText: Boolean, title: String?): Boolean =
+    fullText && !blocks.isNullOrEmpty() && ArticleWafUnlockPolicy.isCompleteDisplayedBody(blocks, title)
 
 /** RSS 摘要 HTML 解出的正文，与 [readableCachedBody] 同一顺序：先解析媒体地址再判可读；不可读返回 null。 */
 internal fun FeedItem.readableSummaryBody(html: String?): Pair<NormalizeResult, List<ArticleBlock>>? {

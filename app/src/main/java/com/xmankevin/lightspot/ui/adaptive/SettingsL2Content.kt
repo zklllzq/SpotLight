@@ -170,7 +170,7 @@ fun SettingsL2Content(
         SubPageRoute.AiCapabilitySettings -> {
             AiCapabilitySettingsScreen(
                 onBack = callbacks.onBack,
-                scrollState = scroll.aiCapability,
+                listState = scroll.aiCapability,
             )
         }
         SubPageRoute.Rss -> {

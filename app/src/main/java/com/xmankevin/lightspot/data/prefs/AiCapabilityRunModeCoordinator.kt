@@ -97,8 +97,7 @@ object AiCapabilityRunModeCoordinator {
         CapabilityAvailabilityPolicy.Snapshot(
             deepSeekKeyPresent = deepSeekDataStore.getEffectiveApiKey().isNotBlank(),
             volcReady = volcEngineTtsDataStore.getAccount().isComplete,
-            mainDeployed = onDeviceLlmManager.isModelDeployed(ModelSlot.SUMMARY) ||
-                onDeviceLlmManager.isMainLiteDeployed(ModelSlot.SUMMARY),
+            mainDeployed = onDeviceLlmManager.isModelDeployed(ModelSlot.SUMMARY),
             embedDeployed = onDeviceLlmManager.isModelDeployed(ModelSlot.EMBED),
         )
 }

@@ -73,6 +73,9 @@ class MmapCacheClearPolicyTest {
         val snap = File(opencl, OpenClRuntimeCachePolicy.READY_SNAPSHOT_FILE).also {
             it.writeText("ready")
         }
+        val limits = File(opencl, OpenClRuntimeCachePolicy.RUNTIME_CHUNK_LIMITS_FILE).also {
+            it.writeText("1,2,4,8,16,32,64,128,256,512")
+        }
         File(opencl, "w.static").writeText("g")
 
         MmapCacheClearPolicy.clearDirectoryPreservingRuntimeCachefiles(mmapRoot)
@@ -82,6 +85,8 @@ class MmapCacheClearPolicyTest {
         assertEquals("1,2,4,8,16,32,64,128,256,512", sidecar.readCode())
         assertTrue(snap.exists())
         assertEquals("ready", snap.readCode())
+        assertTrue(limits.exists())
+        assertEquals("1,2,4,8,16,32,64,128,256,512", limits.readCode())
         assertFalse(File(opencl, "w.static").exists())
     }
 

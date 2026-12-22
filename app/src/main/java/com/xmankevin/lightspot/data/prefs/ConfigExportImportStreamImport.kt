@@ -83,6 +83,7 @@ internal data class ConfigImportStreamState(
     val inboxAnomalyAlerts: MutableList<AnomalyAlert> = mutableListOf(),
     var inboxHeapMergeRules: List<com.xmankevin.lightspot.data.insight.triage.InboxTriageHeapMergeRule>? = null,
     var inboxIgnoredSurgeTopics: List<String>? = null,
+    var inboxIgnoredSurgeSeeds: Map<String, String>? = null,
     var inboxFollowedHeapTitles: List<String>? = null,
     var inboxMemberPlacements: List<com.xmankevin.lightspot.data.insight.triage.InboxTriageMemberPlacement>? = null,
     var inboxLockedHeapTitles: List<com.xmankevin.lightspot.data.insight.triage.InboxTriageLockedHeapTitle>? = null,
@@ -329,6 +330,7 @@ internal suspend fun parseAndApplyConfigImportStream(
         state.inboxAnomalyAlerts.isNotEmpty() ||
         state.inboxHeapMergeRules != null ||
         state.inboxIgnoredSurgeTopics != null ||
+        state.inboxIgnoredSurgeSeeds != null ||
         state.inboxFollowedHeapTitles != null ||
         state.inboxMemberPlacements != null ||
         state.inboxLockedHeapTitles != null ||
@@ -348,7 +350,7 @@ internal suspend fun parseAndApplyConfigImportStream(
             val importedRules =
                 if (state.inboxHeapMergeRules != null || state.inboxIgnoredSurgeTopics != null ||
                     state.inboxFollowedHeapTitles != null || state.inboxMemberPlacements != null ||
-                    state.inboxLockedHeapTitles != null
+                    state.inboxLockedHeapTitles != null || state.inboxIgnoredSurgeSeeds != null
                 ) {
                     val local = ds.getUserRules()
                     com.xmankevin.lightspot.data.insight.triage.InboxTriageHeapUserPolicy.inboxUserRulesFromImport(
@@ -358,6 +360,7 @@ internal suspend fun parseAndApplyConfigImportStream(
                         followedHeapTitles = state.inboxFollowedHeapTitles,
                         memberPlacements = state.inboxMemberPlacements,
                         lockedHeapTitles = state.inboxLockedHeapTitles,
+                        ignoredSurgeSeeds = state.inboxIgnoredSurgeSeeds,
                     )
                 } else {
                     null

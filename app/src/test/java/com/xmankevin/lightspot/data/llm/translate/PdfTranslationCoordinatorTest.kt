@@ -40,8 +40,11 @@ class PdfTranslationCoordinatorTest {
     }
     private val messages = mutableListOf<String>()
     private var reads = 0
+    private val enabledLlm = mockk<LlmTaskRouter> {
+        coEvery { isCapabilityDisabled(AiCapability.TRANSLATION) } returns false
+    }
     private val coordinator = PdfTranslationCoordinator(
-        session, mockk(), mockk(), mockk(), { error("不应访问云端") }, { messages.add(it) }, mockk(),
+        session, enabledLlm, mockk(), mockk(), { error("不应访问云端") }, { messages.add(it) }, mockk(),
     ) { _, uri ->
         reads++
         PdfArticleSource("test", uri, PdfTextSource(listOf(PdfSourcePage(0, 100, 100, emptyList()))))
@@ -59,11 +62,11 @@ class PdfTranslationCoordinatorTest {
     @Test
     fun cancellingBeforeDispatchNeverLeavesTheMenuBusy() = runTest {
         coordinator.action(this, item.link, item.title)
-        assertTrue((session.value.article.fileBody as ArticleFileBody.PdfReady).translating)
         coordinator.action(this, item.link, item.title)
         testScheduler.advanceUntilIdle()
         assertEquals(0, reads)
         assertEquals(ready, session.value.article.fileBody)
+        assertFalse((session.value.article.fileBody as ArticleFileBody.PdfReady).translating)
         assertTrue(messages.isEmpty())
     }
 
@@ -75,7 +78,7 @@ class PdfTranslationCoordinatorTest {
     @Test
     fun cancellingWhileReadingClearsBusyStateWithoutToastOrFailure() = runTest {
         val gate = CompletableDeferred<Unit>()
-        val slow = PdfTranslationCoordinator(session, mockk(), mockk(), mockk(), { error("不应访问云端") }, { messages.add(it) }, mockk()) { _, uri ->
+        val slow = PdfTranslationCoordinator(session, enabledLlm, mockk(), mockk(), { error("不应访问云端") }, { messages.add(it) }, mockk()) { _, uri ->
             gate.await()
             textSource(uri)
         }
@@ -92,7 +95,7 @@ class PdfTranslationCoordinatorTest {
 
     @Test
     fun readFailureMarksFailedAndToastsOnlyForTheOpenArticle() = runTest {
-        val failing = PdfTranslationCoordinator(session, mockk(), mockk(), mockk(), { error("不应访问云端") }, { messages.add(it) }, mockk()) { _, _ ->
+        val failing = PdfTranslationCoordinator(session, enabledLlm, mockk(), mockk(), { error("不应访问云端") }, { messages.add(it) }, mockk()) { _, _ ->
             error("broken file")
         }
         failing.action(this, item.link, item.title)
@@ -110,9 +113,11 @@ class PdfTranslationCoordinatorTest {
             textSource(uri)
         }
         disabled.action(this, item.link, item.title)
+        assertFalse((session.value.article.fileBody as ArticleFileBody.PdfReady).translating)
         testScheduler.advanceUntilIdle()
         assertEquals(listOf(AiCapability.TRANSLATION.disabledActionToast()), messages)
         assertEquals(ready, session.value.article.fileBody)
+        assertFalse((session.value.article.fileBody as ArticleFileBody.PdfReady).translating)
     }
 
     @Test

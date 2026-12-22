@@ -1,6 +1,8 @@
 package com.xmankevin.lightspot.data.insight.anomaly
 /**
- * 异常块组标题：对外只出中文短句。云侧常写成 `one 话题骤增，话题名` 这类中英混排，展示前统一改写。
+ * 异常组标题：`本批出现「主题」话题骤增 / 辟谣 / 反转`。引号里只放 [AnomalyTopicPolicy] 判合格的主题。
+ * 落盘用 [title] 写全主题；界面用 [displayTitle]，超长打点。
+ * 已落盘的旧标题也从这里取主题，取不出合格主题的组不显示。
  */
 object AnomalyAlertText {
     private val LeadingEnglishFiller = Regex(
@@ -21,88 +23,89 @@ object AnomalyAlertText {
     private const val SurgeSuffix = "话题骤增"
     private const val DebunkSuffix = "辟谣"
     private const val ReversalSuffix = "反转"
-    /** 引号里超过这么多个字才截断。三类组名共用 [visibleQuotedCore]。 */
-    private const val QuotedCoreMaxChars = 10
-    /**
-     * 东亚正文省略号，与 [com.xmankevin.lightspot.util.display.DisplayCopyFormatter] 一致：
-     * 中文标题用 ⋯（U+22EF），不用英文的 …，也不用三个句点。
-     */
-    private const val EastAsianEllipsis = "⋯"
     private val QuotedBatch = Regex("""^(?:本批出现)?[「"](.+?)[」"](话题骤增|辟谣|结论反转|反转)$""")
 
-    fun displayTitle(raw: String, kind: AnomalyAlert.Kind): String {
-        val normalized = normalize(raw, kind).trim()
-        if (normalized.length <= AnomalyAlertConstraints.TEXT_MAX_LEN) return normalized
-        return normalized.take(AnomalyAlertConstraints.TEXT_MAX_LEN)
+    /** 主题在界面上最多显示这么多个字。 */
+    private const val DisplayTopicMaxChars = 10
+
+    /** 打点不能落在日期或数字中间。 */
+    private val DateOrNumber = Regex(
+        """\d{4}[-/.]\d{1,2}(?:[-/.]\d{1,2})?|(?:\d{2,4}年)?\d{1,2}月(?:\d{1,2}[日号])?|\d+(?:\.\d+)?[%万亿年日号]*""",
+    )
+
+    /** 旧版落盘组名引号里只写原话的前这么多个字。签名和旧忽略记录都按它认。 */
+    private const val IdentitySeedChars = 10
+    private val IdentityEdge = charArrayOf('「', '」', '"', '“', '”', '\'', ' ', '，', ',', '：', ':')
+
+    fun title(topic: String, kind: AnomalyAlert.Kind): String = "$BatchPrefix「$topic」${suffixOf(kind)}"
+
+    /**
+     * 规则认出的原话在旧版组名引号里的写法：前 10 个字，超长接 ⋯。
+     * 只用来认组，不上屏。模型怎么起名都不影响它，升级前点过已读、忽略的组仍认得出。
+     */
+    fun identityCore(seed: String): String {
+        val cleaned = seed.trim(*IdentityEdge).trimEnd('⋯', '…')
+        if (cleaned.codePointCount(0, cleaned.length) <= IdentitySeedChars) return cleaned
+        return cleaned.substring(0, cleaned.offsetByCodePoints(0, IdentitySeedChars)) + "⋯"
     }
 
-    fun surgeTitle(topic: String): String {
-        val cleaned = cleanTopic(topic)
-        if (cleaned.isEmpty() || isEnglishFiller(cleaned)) return SurgeSuffix
-        return quotedBatchTitle(cleaned, SurgeSuffix, AnomalyAlert.Kind.SURGE)
-    }
+    /** 界面上的组名。只管显示，忽略、合并和检索都用完整主题。 */
+    fun displayTitle(topic: String, kind: AnomalyAlert.Kind): String = title(clipForDisplay(topic), kind)
 
-    /** 前缀「本批出现」，引号里是被辟谣的说法。 */
-    fun debunkTitle(claim: String): String = quotedBatchTitle(claim, DebunkSuffix, AnomalyAlert.Kind.DEBUNK)
-
-    /** 前缀「本批出现」，引号里是发生反转的那件事。后缀是「反转」。 */
-    fun reversalTitle(matter: String): String = quotedBatchTitle(matter, ReversalSuffix, AnomalyAlert.Kind.REVERSAL)
-
-    private fun quotedBatchTitle(core: String, suffix: String, kind: AnomalyAlert.Kind): String {
-        val shown = visibleQuotedCore(core)
-        if (shown.isEmpty()) return kindFallback(kind)
-        return "$BatchPrefix「$shown」$suffix"
-    }
-
-    /** 超过 [QuotedCoreMaxChars] 个字时只留前 10 个字，再接东亚省略号。已带省略号的不再截第二次。 */
-    private fun visibleQuotedCore(core: String): String {
-        val cleaned = cleanTopic(core).trimEnd('⋯', '…')
-        if (cleaned.isEmpty()) return ""
-        val count = cleaned.codePointCount(0, cleaned.length)
-        if (count <= QuotedCoreMaxChars) return cleaned
-        val end = cleaned.offsetByCodePoints(0, QuotedCoreMaxChars)
-        return cleaned.substring(0, end) + EastAsianEllipsis
-    }
-
-    fun normalize(raw: String, kind: AnomalyAlert.Kind): String {
-        var text = raw.trim().trim('"', '“', '”', '\'')
-        if (text.isEmpty()) return kindFallback(kind)
-        rebuildQuoted(text, kind)?.let { return it }
-        if (kind == AnomalyAlert.Kind.SURGE) {
-            extractSurgeTopic(text)?.let { return surgeTitle(it) }
+    /** 超过 [DisplayTopicMaxChars] 个字只留前面的，再接 ⋯；截断处切到日期或数字时，整段日期不显示。 */
+    private fun clipForDisplay(topic: String): String {
+        if (topic.codePointCount(0, topic.length) <= DisplayTopicMaxChars) return topic
+        val limit = topic.offsetByCodePoints(0, DisplayTopicMaxChars)
+        val split = DateOrNumber.findAll(topic).firstOrNull { it.range.first < limit && it.range.last >= limit }
+        val end = when {
+            split == null -> limit
+            split.range.first > 0 -> split.range.first
+            else -> split.range.last + 1
         }
-        text = stripLeadingEnglishFiller(text)
-        if (kind == AnomalyAlert.Kind.SURGE) {
-            extractSurgeTopic(text)?.let { return surgeTitle(it) }
+        if (end == topic.length) return topic
+        return AnomalyTitlePunctuationPolicy.dropUnpaired(topic.substring(0, end)).trimEnd() + "⋯"
+    }
+
+    /** 这一组的合格主题。旧组名被省略号截断时，从检索词里取回完整说法再判；仍不合格就是 null。 */
+    fun topicOf(alert: AnomalyAlert): String? {
+        val core = when (alert.kind) {
+            AnomalyAlert.Kind.SURGE -> extractedSurgeTopic(alert.text)
+            AnomalyAlert.Kind.DEBUNK, AnomalyAlert.Kind.REVERSAL -> quotedCore(alert.text, alert.kind)
+            AnomalyAlert.Kind.BREAKING -> null
+        } ?: return null
+        val full = restoreClipped(core, alert.searchQuery)
+        val claim = if (alert.kind == AnomalyAlert.Kind.DEBUNK) {
+            AnomalyReversalTitlePolicy.normalizeClaim(full) ?: full
+        } else {
+            full
         }
-        if (text.isEmpty() || isMostlyEnglish(text)) return kindFallback(kind)
-        return text
+        return AnomalyTopicPolicy.qualify(claim)
+    }
+
+    private fun restoreClipped(core: String, searchQuery: String): String {
+        val kept = core.trimEnd('⋯', '…')
+        if (kept.length == core.length) return core
+        val full = AnomalyReversalTitlePolicy.claimOfSearchQuery(searchQuery)
+        return if (kept.isNotEmpty() && full.startsWith(kept)) full else core
+    }
+
+    private fun quotedCore(text: String, kind: AnomalyAlert.Kind): String? {
+        val match = QuotedBatch.matchEntire(text.trim()) ?: return null
+        val suffix = match.groupValues[2].removePrefix("结论")
+        return match.groupValues[1].takeIf { suffix == suffixOf(kind) }
+    }
+
+    private fun suffixOf(kind: AnomalyAlert.Kind): String = when (kind) {
+        AnomalyAlert.Kind.SURGE, AnomalyAlert.Kind.BREAKING -> SurgeSuffix
+        AnomalyAlert.Kind.DEBUNK -> DebunkSuffix
+        AnomalyAlert.Kind.REVERSAL -> ReversalSuffix
     }
 
     fun extractedSurgeTopic(raw: String): String? {
-        val text = raw.trim().trim('"', '“', '”', '\'')
+        val text = trimTitleEdges(raw)
         if (text.isEmpty()) return null
         extractSurgeTopic(text)?.let { return it }
         return extractSurgeTopic(stripLeadingEnglishFiller(text))
-    }
-
-    private fun rebuildQuoted(text: String, kind: AnomalyAlert.Kind): String? {
-        val match = QuotedBatch.matchEntire(text) ?: return null
-        val core = cleanTopic(match.groupValues[1])
-        if (core.isEmpty()) return null
-        val suffixKind = when (match.groupValues[2]) {
-            SurgeSuffix -> AnomalyAlert.Kind.SURGE
-            DebunkSuffix -> AnomalyAlert.Kind.DEBUNK
-            "结论反转", ReversalSuffix -> AnomalyAlert.Kind.REVERSAL
-            else -> return null
-        }
-        if (suffixKind != kind) return null
-        return when (kind) {
-            AnomalyAlert.Kind.SURGE -> surgeTitle(core)
-            AnomalyAlert.Kind.DEBUNK -> debunkTitle(core)
-            AnomalyAlert.Kind.REVERSAL -> reversalTitle(core)
-            AnomalyAlert.Kind.BREAKING -> null
-        }
     }
 
     private fun extractSurgeTopic(text: String): String? {
@@ -131,28 +134,14 @@ object AnomalyAlertText {
         return current
     }
 
+    private fun trimTitleEdges(raw: String): String =
+        AnomalyTitlePunctuationPolicy.trimEdges(raw) { it == '\'' }
+
     private fun cleanTopic(topic: String): String =
-        topic.trim().trim('「', '」', '"', '“', '”', '\'', ' ', '，', ',', '：', ':')
+        AnomalyTitlePunctuationPolicy.trimEdges(topic) { it in TopicEdgePunct }
+
+    private val TopicEdgePunct = charArrayOf('\'', '，', ',', '：', ':')
 
     private fun isEnglishFiller(token: String): Boolean =
         token.lowercase() in EnglishFillerTokens
-
-    private fun isMostlyEnglish(text: String): Boolean {
-        var latin = 0
-        var cjk = 0
-        for (ch in text) {
-            when {
-                ch in 'a'..'z' || ch in 'A'..'Z' -> latin++
-                ch.code in 0x4E00..0x9FFF -> cjk++
-            }
-        }
-        return latin > 0 && latin >= cjk
-    }
-
-    private fun kindFallback(kind: AnomalyAlert.Kind): String = when (kind) {
-        AnomalyAlert.Kind.SURGE -> SurgeSuffix
-        AnomalyAlert.Kind.BREAKING -> SurgeSuffix
-        AnomalyAlert.Kind.REVERSAL -> "本批出现结论反转信号"
-        AnomalyAlert.Kind.DEBUNK -> "本批出现辟谣相关报道"
-    }
 }

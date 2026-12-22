@@ -173,6 +173,8 @@ data class ExportedInboxTriage(
     @SerialName("anomaly_alerts") val anomalyAlerts: List<AnomalyAlert>? = null,
     @SerialName("heap_merge_rules") val heapMergeRules: List<com.xmankevin.lightspot.data.insight.triage.InboxTriageHeapMergeRule>? = null,
     @SerialName("ignored_surge_topics") val ignoredSurgeTopics: List<String>? = null,
+    /** 忽略骤增时记下的规则原话：组名 → 原话。旧包缺失为 null，导入时保留本地。 */
+    @SerialName("ignored_surge_seeds") val ignoredSurgeSeeds: Map<String, String>? = null,
     /** 分流关注的组名。旧包缺失为 null，导入时保留本地。 */
     @SerialName("followed_heap_titles") val followedHeapTitles: List<String>? = null,
     /** 用户换组。旧包缺失为 null，导入时保留本地。 */

@@ -3,7 +3,6 @@ import com.xmankevin.lightspot.data.llm.cloud.CloudCredentialMissingException
 import android.os.SystemClock
 import android.util.Log
 import com.xmankevin.lightspot.data.insight.profile.AiUserProfileConsumer
-import com.xmankevin.lightspot.data.insight.anomaly.AnomalyAlertRuleBuilder
 import com.xmankevin.lightspot.data.insight.anomaly.AnomalyStatsEngine
 import com.xmankevin.lightspot.data.insight.anomaly.AnomalyStatsSummary
 import com.xmankevin.lightspot.data.insight.triage.InboxTriageBucketsResult
@@ -247,7 +246,7 @@ class InboxTriageRunner(
     /**
      * 云端首页分流：NOW/LATER/SKIP 按 [CLOUD_INBOX_TRIAGE_BATCH_SIZE] 分批，最多 [CLOUD_INBOX_TRIAGE_PARALLELISM] 路并行 HTTP。
      * 专题：先编目，再同一次三列「索引|类别|堆名」；目录/已关注允许 1 篇成组，开集新堆至少 2 篇。
-     * 异常提醒走统计规则，不进分类 prompt。稍后读不在云端二次推理。
+     * 异常组由统计规则圈出，不进分类 prompt；分流后由 [nameInboxTriageAnomalyAlerts] 单独起主题。稍后读不在云端二次推理。
      */
     suspend fun triageInboxBucketsCloudExecute(
         compact: List<FeedItem>,
@@ -460,10 +459,13 @@ class InboxTriageRunner(
                 "byIndex=${byIndex.size}/${compact.size}",
         )
         coroutineContext.ensureActive()
-        val anomalyAlertsFromSameRun = AnomalyAlertRuleBuilder.buildDeterministicAnomalyAlerts(
+        val anomalyAlertsFromSameRun = nameInboxTriageAnomalyAlerts(
             compact,
             anomalyStatsSummary,
-        )
+            onNamingStart = { taskId?.let { rt.engineAccess.progressReporter?.updatePhase(it, "异常主题") } },
+        ) { system, user, maxTokens ->
+            invokeInboxTriageCloudText(system, user, maxTokens, abortHttp)
+        }
         val heapHits = assignmentsByIndex.values.count {
             !it.heapId.isNullOrBlank() || !it.heapTitle.isNullOrBlank()
         }
@@ -822,6 +824,13 @@ class InboxTriageRunner(
             readLaterOrderFromSameRun = combinedReadLater
         }
 
+        val anomalyAlerts = nameInboxTriageAnomalyAlerts(
+            compact,
+            anomalyStatsSummary,
+            onNamingStart = { taskId?.let { rt.engineAccess.progressReporter?.updatePhase(it, "异常主题") } },
+        ) { system, user, maxTokens ->
+            generateAnomalyTopicsOnDevice(llm, system, user, maxTokens)
+        }
         val finalResult = buildInboxTriageBucketsFromByIndexOnDevice(
             byIndex = byIndex,
             compact = compact,
@@ -831,10 +840,7 @@ class InboxTriageRunner(
             followCtx = followCtx,
             readLaterOrderFromSameRun = readLaterOrderFromSameRun,
             onDeviceRunOutcome = runOutcome,
-            anomalyAlertsFromSameRun = AnomalyAlertRuleBuilder.buildDeterministicAnomalyAlerts(
-                compact,
-                anomalyStatsSummary,
-            ),
+            anomalyAlertsFromSameRun = anomalyAlerts,
             assignmentsByIndex = assignmentsByIndex,
         )
         Log.i(
@@ -1054,6 +1060,6 @@ class InboxTriageRunner(
 
     companion object {
         /** 改提示词或输入预处理就 +1；见 docs/architecture/constraints.md ADR-06。 */
-        const val PROMPT_VERSION = 2
+        const val PROMPT_VERSION = 3
     }
 }

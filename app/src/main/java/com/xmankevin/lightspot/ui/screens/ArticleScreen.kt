@@ -655,7 +655,7 @@ fun ArticleScreen(
                                     usingTranslatedBody = usingTranslation,
                                     translationDiskHydrationPending = currentSession?.translationHydratedFromDisk == false,
                                     settled = articleBodySettled(currentSession, blocksHolder.pending, usingTranslation && translatedArticleBlocks == null),
-                                    failed = currentSession?.bodyLoadFailed == true || blocksHolder.failed ||
+                                    failed = currentSession?.bodyLoadFailed == true ||
                                         (usingTranslation && translatedArticleBlocks != null && displayedBlocks == null),
                                     cachePending = currentSession?.openingBodyCachePending == true ||
                                         (blocksHolder.cachePending && displayedBlocks == null),

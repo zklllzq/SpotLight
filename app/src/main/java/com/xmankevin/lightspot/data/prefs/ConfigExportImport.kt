@@ -579,6 +579,7 @@ object ConfigExportImport {
             anomalyAlerts = snapshot?.anomalyAlertsOrEmpty?.takeIf { it.isNotEmpty() },
             heapMergeRules = rules?.merges?.takeIf { it.isNotEmpty() },
             ignoredSurgeTopics = rules?.ignoredSurgeTopics?.takeIf { it.isNotEmpty() },
+            ignoredSurgeSeeds = rules?.ignoredSurgeSeeds?.takeIf { it.isNotEmpty() },
             followedHeapTitles = rules?.followedHeapTitles?.takeIf { it.isNotEmpty() },
             memberPlacements = rules?.memberPlacements?.takeIf { it.isNotEmpty() },
             lockedHeapTitles = rules?.lockedHeapTitles?.takeIf { it.isNotEmpty() },

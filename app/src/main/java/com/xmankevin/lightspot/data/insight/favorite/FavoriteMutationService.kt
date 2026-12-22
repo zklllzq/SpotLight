@@ -8,10 +8,12 @@ import com.xmankevin.lightspot.data.llm.LlmTaskRouter
 import com.xmankevin.lightspot.data.llm.OnDeviceTaskQueue
 import com.xmankevin.lightspot.data.llm.aiprofile.AiProfileScheduler
 import com.xmankevin.lightspot.data.llm.orchestration.InterruptedTaskIdentity
+import com.xmankevin.lightspot.data.prefs.AiCapability
 import com.xmankevin.lightspot.data.prefs.FavoriteAutoSummaryDataStore
 import com.xmankevin.lightspot.data.prefs.FavoritesDataStore
 import com.xmankevin.lightspot.data.prefs.InterruptedTaskDataStore
 import com.xmankevin.lightspot.data.prefs.TopicClassificationDataStore
+import com.xmankevin.lightspot.data.prefs.disabledActionToast
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -43,8 +45,19 @@ class FavoriteMutationService(
 
     suspend fun favoriteLinks(): Set<String> = favoritesDataStore.getFavoriteLinks()
 
+    /** AI 收藏关闭时，手动加藏不得写入收藏，也不得挂上文章 / PDF 收藏态。取消收藏仍允许。 */
+    private suspend fun blockAddWhenFavoriteCapabilityDisabled(): Boolean {
+        if (!llmTaskRouter.isCapabilityDisabled(AiCapability.FAVORITE_SUMMARY)) return false
+        onFavoriteToast(
+            AiCapability.FAVORITE_SUMMARY.disabledActionToast(),
+            favoritesDataStore.getFavoriteLinks(),
+        )
+        return true
+    }
+
     /** 显式加藏；已收藏时仍刷新 toast / 触发摘要侧效应由 [ensureFavoriteWithSilentSummary] 承担。 */
     suspend fun addFavorite(link: String) {
+        if (!favoritesDataStore.isFavorite(link) && blockAddWhenFavoriteCapabilityDisabled()) return
         favoritesDataStore.addFavorite(link)
         onFavoriteToast("已收藏", favoritesDataStore.getFavoriteLinks())
         onBecameFavorite(link)
@@ -55,6 +68,7 @@ class FavoriteMutationService(
     /** 加藏（若尚未收藏）并触发静默摘要；已收藏时只刷 toast。 */
     suspend fun ensureFavoriteWithSilentSummary(link: String) {
         val alreadyFavorite = favoritesDataStore.isFavorite(link)
+        if (!alreadyFavorite && blockAddWhenFavoriteCapabilityDisabled()) return
         if (!alreadyFavorite) favoritesDataStore.addFavorite(link)
         onFavoriteToast("已收藏", favoritesDataStore.getFavoriteLinks())
         if (!alreadyFavorite) {
@@ -73,6 +87,7 @@ class FavoriteMutationService(
             removeFavorite(link)
             false
         } else {
+            if (blockAddWhenFavoriteCapabilityDisabled()) return false
             favoritesDataStore.addFavorite(link)
             onFavoriteToast("已收藏", favoritesDataStore.getFavoriteLinks())
             onBecameFavorite(link)
@@ -87,6 +102,7 @@ class FavoriteMutationService(
         val currently = favoritesDataStore.isFavorite(link)
         when {
             favorite && !currently -> {
+                if (blockAddWhenFavoriteCapabilityDisabled()) return
                 favoritesDataStore.addFavorite(link)
                 onFavoriteToast("已收藏", favoritesDataStore.getFavoriteLinks())
                 enqueueFavoriteSummaryAfterUserAction(link)

@@ -7,6 +7,7 @@ import com.xmankevin.lightspot.data.llm.FavoriteSummaryDuplicateException
 import com.xmankevin.lightspot.data.llm.InferenceTaskCoordinator
 import com.xmankevin.lightspot.data.llm.policy.InferenceEnqueuePolicy
 import com.xmankevin.lightspot.data.prefs.AiCapability
+import com.xmankevin.lightspot.data.prefs.disabledActionToast
 import com.xmankevin.lightspot.data.prefs.FAV_AUTO_FAIL_EMPTY_OUTPUT
 import com.xmankevin.lightspot.data.prefs.FAV_AUTO_FAIL_NONE
 import com.xmankevin.lightspot.data.prefs.FAV_AUTO_FAIL_OTHER
@@ -113,7 +114,7 @@ internal class FavoriteSummaryCoordinator(
 
     /** 用户主动收藏 / 重收藏：绕过打开文章用的 30s 冷却，并保证「补跑其它无摘要收藏」不依赖本次是否立刻入队。 */
     internal fun enqueueFavoriteSummaryAfterUserAction(link: String): Unit = com.xmankevin.lightspot.util.perf.PerfTrace.asyncSection("FavoriteSummaryCoordinator.enqueueFavoriteSummaryAfterUserAction") {
-        val job = runSilentAutoSummaryIfNeeded(link, bypassCooldown = true) {
+        val job = runSilentAutoSummaryIfNeeded(link, bypassCooldown = true, notifyIfDisabled = true) {
             runRetryOtherFavoritesWithoutSummary(exceptLink = link)
         }
         if (job == null) {
@@ -125,6 +126,7 @@ internal class FavoriteSummaryCoordinator(
     internal fun runSilentAutoSummaryIfNeeded(
         link: String,
         bypassCooldown: Boolean = false,
+        notifyIfDisabled: Boolean = false,
         onComplete: (() -> Unit)? = null,
     ): Job? = com.xmankevin.lightspot.util.perf.PerfTrace.asyncSection("FavoriteSummaryCoordinator.runSilentAutoSummaryIfNeeded") {
         val now = System.currentTimeMillis()
@@ -160,6 +162,9 @@ internal class FavoriteSummaryCoordinator(
             if (migrating) pdfMigrationTried += link
             if (disabled) {
                 Log.i(TAG, "runSilentAutoSummaryIfNeeded: skip link=$link, FAVORITE_SUMMARY disabled")
+                if (notifyIfDisabled) {
+                    host.applyFavoriteGeneratingUi(toast = AiCapability.FAVORITE_SUMMARY.disabledActionToast())
+                }
                 notifyFavoriteKept(link)
                 return@launch
             }

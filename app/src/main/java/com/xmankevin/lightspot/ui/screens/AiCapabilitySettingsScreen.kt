@@ -14,19 +14,18 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.lazy.LazyListState
 import com.xmankevin.lightspot.ui.unified.icon.AppIconStore as Icons
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
@@ -38,7 +37,6 @@ import com.xmankevin.lightspot.data.prefs.OnDeviceBackendRowVisibility
 import com.xmankevin.lightspot.data.remote.DeepSeekModel
 import androidx.compose.ui.graphics.graphicsLayer
 import com.xmankevin.lightspot.ui.unified.SectionGroupGap
-import com.xmankevin.lightspot.ui.unified.UnifiedBackToTop
 import com.xmankevin.lightspot.ui.unified.UnifiedCard
 import com.xmankevin.lightspot.ui.unified.UnifiedCardGroupPosition
 import com.xmankevin.lightspot.ui.unified.UnifiedCardTextToTrailingSpacing
@@ -47,24 +45,18 @@ import com.xmankevin.lightspot.ui.unified.UnifiedMenuItem
 import com.xmankevin.lightspot.ui.unified.UnifiedMenuSettingRow
 import com.xmankevin.lightspot.ui.unified.UnifiedSwitch
 import com.xmankevin.lightspot.ui.unified.UnifiedTipBanner
-import com.xmankevin.lightspot.ui.unified.SettingsSubpageScaffold
+import com.xmankevin.lightspot.ui.unified.SettingsSubpageLazyScaffold
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
-import com.xmankevin.lightspot.data.prefs.aiCapabilityCanEnable
-import com.xmankevin.lightspot.data.prefs.aiCapabilityChoiceAllowed
 
 @Composable
 fun AiCapabilitySettingsScreen(
     onBack: () -> Unit,
-    scrollState: ScrollState,
+    listState: LazyListState,
     viewModel: LlmSettingsViewModel = viewModel(factory = LlmSettingsViewModel.Factory())
 ) {
     val context = LocalContext.current
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
-    val density = LocalDensity.current
     val uiState by viewModel.state.collectAsStateWithLifecycle()
 
     LaunchedEffect(uiState.toastMessage) {
@@ -85,34 +77,6 @@ fun AiCapabilitySettingsScreen(
 
     val baseRows = aiCapabilityBaseRows(uiState)
     val mergedRows = aiCapabilityMergedRows(uiState)
-    val resolvedScrollState = scrollState
-    val scope = rememberCoroutineScope()
-
-    SettingsSubpageScaffold(
-        modifier = Modifier.testTag("ai_capability_settings_screen"),
-        title = "AI 能力管理",
-        onBack = onBack,
-        scrollState = resolvedScrollState,
-        scrollModifier = Modifier.clickable(
-            indication = null,
-            interactionSource = remember { MutableInteractionSource() }
-        ) {
-            focusManager.clearFocus()
-            keyboardController?.hide()
-            viewModel.dismissModelMenu()
-        },
-        overlay = { scroll, scrolledPx ->
-            UnifiedBackToTop(
-                scrolledPx = scrolledPx,
-                viewportHeight = with(density) { maxHeight.roundToPx() },
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(end = 16.dp),
-                cliId = "list.top.ai_capability_settings",
-                onClick = { scope.launch { scroll.animateScrollTo(0) } },
-            )
-        },
-    ) {
                 val showBackendRows = OnDeviceBackendRowVisibility.shouldShowBackendRows(
                     uiState.openClSupportKnown,
                     uiState.openClSupported,
@@ -130,18 +94,15 @@ fun AiCapabilitySettingsScreen(
                     )
                     val cloudModelLabel = LlmSettingsViewModel.cloudModelLabelForRow(item.id, uiState)
                     val enabled = item.currentChoice != null && item.currentChoice != ModelChoice.DISABLED
-                    val availability = uiState.runAvailability()
-                    val canEnable = aiCapabilityCanEnable(item.id, availability)
                     val displayChoice = if (enabled) item.currentChoice
                         else uiState.lastChoiceByRowId[item.id] ?: ModelChoice.CLOUD_ONLY
-                    val runChoiceText = item.choiceLabelOverride ?: aiCapabilityChoiceLabel(displayChoice)
+                    val runChoiceText = aiCapabilityChoiceLabel(displayChoice)
                     // 1/5 First: 标题+副标题+开关（端云都未配置时仍可点开，由 restore 弹 toast）
                     UnifiedCard(onClick = {}, groupPosition = UnifiedCardGroupPosition.First) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(16.dp)
-                                .graphicsLayer { alpha = if (canEnable || enabled) 1f else 0.45f },
+                                .padding(16.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
@@ -161,14 +122,16 @@ fun AiCapabilitySettingsScreen(
                                 }
                             }
                             Spacer(Modifier.size(UnifiedCardTextToTrailingSpacing))
-                            UnifiedSwitch(
-                                checked = enabled,
-                                onCheckedChange = { checked ->
-                                    if (checked) viewModel.restoreLastModelChoice(item.id)
-                                    else viewModel.setModelChoice(item.id, ModelChoice.DISABLED)
-                                },
-                                cliId = "ai.settings.${item.id}",
-                            )
+                            key(item.id, uiState.capabilitySwitchEpoch[item.id] ?: 0) {
+                                UnifiedSwitch(
+                                    checked = enabled,
+                                    onCheckedChange = { checked ->
+                                        if (checked) viewModel.restoreLastModelChoice(item.id)
+                                        else viewModel.setModelChoice(item.id, ModelChoice.DISABLED)
+                                    },
+                                    cliId = "ai.settings.${item.id}",
+                                )
+                            }
                         }
                     }
                     // 2/5–5/5：能力关闭时整组置灰且不可交互（保留各选项原值）；Column 垂直排列
@@ -190,21 +153,18 @@ fun AiCapabilitySettingsScreen(
                                     text = { DisplayText("始终使用端侧") },
                                     onClick = { viewModel.setModelChoice(item.id, ModelChoice.ALWAYS_ON_DEVICE) },
                                     selected = item.currentChoice == ModelChoice.ALWAYS_ON_DEVICE,
-                                    enabled = aiCapabilityChoiceAllowed(item.id, ModelChoice.ALWAYS_ON_DEVICE, availability),
                                     cliId = "ai.settings.${item.id}.choice.ALWAYS_ON_DEVICE",
                                 )
                                 UnifiedMenuItem(
                                     text = { DisplayText("无网络时端侧") },
                                     onClick = { viewModel.setModelChoice(item.id, ModelChoice.ON_DEVICE_WHEN_OFFLINE) },
                                     selected = item.currentChoice == ModelChoice.ON_DEVICE_WHEN_OFFLINE,
-                                    enabled = aiCapabilityChoiceAllowed(item.id, ModelChoice.ON_DEVICE_WHEN_OFFLINE, availability),
                                     cliId = "ai.settings.${item.id}.choice.ON_DEVICE_WHEN_OFFLINE",
                                 )
                                 UnifiedMenuItem(
                                     text = { DisplayText("始终使用云端") },
                                     onClick = { viewModel.setModelChoice(item.id, ModelChoice.CLOUD_ONLY) },
                                     selected = item.currentChoice == ModelChoice.CLOUD_ONLY,
-                                    enabled = aiCapabilityChoiceAllowed(item.id, ModelChoice.CLOUD_ONLY, availability),
                                     cliId = "ai.settings.${item.id}.choice.CLOUD_ONLY",
                                 )
                                 if (isPodcast) {
@@ -212,7 +172,6 @@ fun AiCapabilitySettingsScreen(
                                         text = { DisplayText("端云协同") },
                                         onClick = { viewModel.setModelChoice(item.id, ModelChoice.CLOUD_TEXT_SYSTEM_TTS) },
                                         selected = item.currentChoice == ModelChoice.CLOUD_TEXT_SYSTEM_TTS,
-                                        enabled = aiCapabilityChoiceAllowed(item.id, ModelChoice.CLOUD_TEXT_SYSTEM_TTS, availability),
                                         cliId = "ai.settings.${item.id}.choice.CLOUD_TEXT_SYSTEM_TTS",
                                     )
                                 }
@@ -327,34 +286,58 @@ fun AiCapabilitySettingsScreen(
                 }
 
                 val pageAvailability = uiState.runAvailability()
-                val blockedTitles = (baseRows + mergedRows)
-                    .filter { !aiCapabilityCanEnable(it.id, pageAvailability) }
-                    .map { it.title }
-                // 有云端即可开能力时不催 Main；两端皆无时必须提示。禁止「仅 cloud 缺 Main」时刷无关 tip。
                 val setupTip = when {
-                    blockedTitles.isNotEmpty() ->
-                        "${blockedTitles.joinToString("、")}还不能打开：先配置云端密钥，或导入端侧模型。"
                     !pageAvailability.deepSeekReady && !pageAvailability.mainReady ->
-                        "还不能使用 AI 能力：先配置云端密钥，或导入端侧模型。"
-                    else -> ""
+                        "先配置 DeepSeek 密钥，或导入端侧 Main 模型，才能打开 AI 能力。"
+                    !pageAvailability.deepSeekReady ->
+                        "还没有 DeepSeek 密钥时，只能使用已导入的端侧 Main 模型。"
+                    !pageAvailability.mainReady ->
+                        "还没有端侧 Main 模型时，只能使用已配置的 DeepSeek 密钥。"
+                    else -> null
                 }
-                var lastSetupTip by remember { mutableStateOf(setupTip) }
-                LaunchedEffect(setupTip) { if (setupTip.isNotEmpty()) lastSetupTip = setupTip }
+
+    SettingsSubpageLazyScaffold(
+        modifier = Modifier.testTag("ai_capability_settings_screen"),
+        title = "AI 能力管理",
+        onBack = onBack,
+        listState = listState,
+        listModifier = Modifier.clickable(
+            indication = null,
+            interactionSource = remember { MutableInteractionSource() }
+        ) {
+            focusManager.clearFocus()
+            keyboardController?.hide()
+            viewModel.dismissModelMenu()
+        },
+        backToTopCliId = "list.top.ai_capability_settings",
+    ) {
+        if (setupTip != null) {
+            item(key = "setup_tip") {
                 UnifiedTipBanner(
-                    visible = uiState.deploymentStateReady && setupTip.isNotEmpty(),
-                    text = setupTip.ifEmpty { lastSetupTip },
+                    visible = uiState.deploymentStateReady,
+                    text = setupTip,
                     modifier = Modifier.fillMaxWidth(),
                     bottomSpacing = SectionGroupGap,
                     icon = Icons.Default.Info,
                 )
-                baseRows.forEachIndexed { idx, item ->
+            }
+        }
+        baseRows.forEachIndexed { idx, item ->
+            item(key = "base:${item.id}") {
+                Column(Modifier.fillMaxWidth()) {
                     renderCapabilityGroup(item)
                     if (idx != baseRows.lastIndex) Spacer(Modifier.height(SectionGroupGap))
                 }
-                Spacer(Modifier.height(SectionGroupGap))
-                mergedRows.forEachIndexed { idx, item ->
+            }
+        }
+        item(key = "base_merged_gap") { Spacer(Modifier.height(SectionGroupGap)) }
+        mergedRows.forEachIndexed { idx, item ->
+            item(key = "merged:${item.id}") {
+                Column(Modifier.fillMaxWidth()) {
                     renderCapabilityGroup(item)
                     if (idx != mergedRows.lastIndex) Spacer(Modifier.height(SectionGroupGap))
                 }
+            }
+        }
     }
 }

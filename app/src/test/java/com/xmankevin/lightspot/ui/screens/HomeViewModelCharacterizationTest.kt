@@ -14,7 +14,9 @@ import com.xmankevin.lightspot.data.llm.summary.SummaryCoordinator
 import com.xmankevin.lightspot.data.llm.summary.SummaryState
 import com.xmankevin.lightspot.data.llm.InferenceTaskState
 import com.xmankevin.lightspot.data.llm.OnDeviceTaskQueue
+import com.xmankevin.lightspot.data.prefs.AiCapability
 import com.xmankevin.lightspot.data.prefs.FAV_AUTO_FAIL_NONE
+import com.xmankevin.lightspot.data.prefs.disabledActionToast
 import com.xmankevin.lightspot.data.prefs.FavoriteAutoSummaryDataStore
 import com.xmankevin.lightspot.data.prefs.FavoriteAutoSummaryEntry
 import com.xmankevin.lightspot.data.prefs.FavoritesDataStore
@@ -23,6 +25,7 @@ import com.xmankevin.lightspot.data.prefs.TopicClassificationDataStore
 import com.xmankevin.lightspot.fakes.FakeFeedItem
 import com.xmankevin.lightspot.fakes.FakeProcessGraphs
 import com.xmankevin.lightspot.test.guard.SourceGuard
+import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
@@ -194,6 +197,45 @@ class HomeViewModelCharacterizationTest {
         assertTrue(favorites.isFavorite(link))
         assertFalse(mutations.toggleFavorite(link))
         assertFalse(favorites.isFavorite(link))
+    }
+
+    @Test
+    fun favoriteMutationService_disabledCapability_doesNotAddFavorite() = runBlocking {
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        val favorites = FavoritesDataStore(ctx, ListSqlStore(ctx))
+        favorites.setFavoriteLinks(emptySet())
+        val inference = mockk<InferenceTaskCoordinator>(relaxed = true)
+        every { inference.queueState } returns MutableStateFlow(InferenceTaskQueueState())
+        val router = mockk<com.xmankevin.lightspot.data.llm.LlmTaskRouter>(relaxed = true)
+        coEvery {
+            router.isCapabilityDisabled(AiCapability.FAVORITE_SUMMARY)
+        } returns true
+        val toasts = mutableListOf<String>()
+        val mutations = FavoriteMutationService(
+            appScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
+            favoritesDataStore = favorites,
+            favoriteAutoSummaryDataStore = FavoriteAutoSummaryDataStore(ctx, ListSqlStore(ctx)),
+            topicClassificationDataStore = TopicClassificationDataStore(ctx, ListSqlStore(ctx)),
+            interruptedTaskDataStore = InterruptedTaskDataStore(ctx, ListSqlStore(ctx)),
+            inferenceTaskCoordinator = inference,
+            llmTaskRouter = router,
+            onDeviceTaskQueue = mockk(relaxed = true),
+            cancelFavoriteSummaryJob = {},
+            enqueueFavoriteSummaryAfterUserAction = {},
+            runMigrationBatchIfNeeded = {},
+            isAiProfileSchedulerInitialized = { false },
+            aiProfileScheduler = mockk(relaxed = true),
+            onFavoriteToast = { message, _ -> toasts.add(message) },
+        )
+        val link = "https://lightspot.test/favorite-disabled"
+        assertFalse(mutations.toggleFavorite(link))
+        assertFalse(favorites.isFavorite(link))
+        mutations.addFavorite(link)
+        mutations.ensureFavoriteWithSilentSummary(link)
+        mutations.setFavorite(link, favorite = true)
+        assertFalse(favorites.isFavorite(link))
+        assertTrue(toasts.isNotEmpty())
+        assertTrue(toasts.all { it == AiCapability.FAVORITE_SUMMARY.disabledActionToast() })
     }
 
     @Test

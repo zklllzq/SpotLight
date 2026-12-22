@@ -36,6 +36,7 @@ import java.io.File
 import com.xmankevin.lightspot.data.prefs.AiCapabilityRunModeCoordinator
 import com.xmankevin.lightspot.data.prefs.aiCapabilityChoiceAllowed
 import com.xmankevin.lightspot.data.prefs.aiCapabilityChoiceBlockMessage
+import com.xmankevin.lightspot.data.prefs.aiCapabilityEnableBlockedMessage
 import com.xmankevin.lightspot.data.prefs.aiCapabilityFirstAllowedChoice
 
 class LlmSettingsViewModel(
@@ -76,17 +77,10 @@ class LlmSettingsViewModel(
             ) {
                 return "豆包播客大模型"
             }
-            val caps = capabilitiesForRowId(id)
-            if (caps.isEmpty()) return DeepSeekModel.DISPLAY_V4_FLASH
-            val resolved = caps.map { cap ->
-                state.capabilityCloudModels[cap.key]
-                    ?: CloudModelResolver.modelIdForCapability(cap)
-            }.distinct()
-            return if (resolved.size == 1) {
-                DeepSeekModel.displayNameForModelId(resolved.first())
-            } else {
-                "混合配置（按子能力）"
-            }
+            val cap = capabilitiesForRowId(id).firstOrNull() ?: return DeepSeekModel.DISPLAY_V4_FLASH
+            return DeepSeekModel.displayNameForModelId(
+                state.capabilityCloudModels[cap.key] ?: CloudModelResolver.modelIdForCapability(cap)
+            )
         }
 
         fun cloudPickerEnabledForRow(rowId: String, currentChoice: String?, state: LlmSettingsUiState): Boolean {
@@ -244,7 +238,7 @@ class LlmSettingsViewModel(
                 _state.update { it.copy(choicePodcast = c) }
             }
         }
-        val settingsCapabilities = AiCapability.entries.filter { !it.experimental }
+        val settingsCapabilities = AiCapability.entries
         settingsCapabilities.forEach { capability ->
             viewModelScope.launch(exceptionHandler) {
                 onDeviceLlmDataStore.modelChoiceForCapability(capability).collect { choice ->
@@ -745,23 +739,27 @@ class LlmSettingsViewModel(
             val blocked = aiCapabilityChoiceBlockMessage(id, choice, availability)
             if (blocked != null) {
                 _state.update { it.copy(toastMessage = blocked, modelMenuExpandedKey = null) }
+                rejectCapabilitySwitch(id)
                 return false
             }
         }
         val missing = missingModelsForChoice(id, choice)
         if (missing.isNotEmpty()) {
             _state.update {
-                it.copy(toastMessage = "需要导入 ${missing.joinToString("、")} 模型", modelMenuExpandedKey = null)
+                it.copy(toastMessage = "需要先导入 ${missing.joinToString("、")} 模型", modelMenuExpandedKey = null)
             }
+            rejectCapabilitySwitch(id)
             return false
         }
         // 单一写入口：记上次选项（开关恢复用）、规范化、同步路由快照。
-        capabilitiesForRowId(id).forEach { capability ->
+        val caps = capabilitiesForRowId(id)
+        caps.forEach { capability ->
             onDeviceLlmDataStore.setModelChoiceForCapability(capability, choice)
         }
         _state.update {
             it.copy(
                 modelMenuExpandedKey = null,
+                capabilityChoices = it.capabilityChoices + caps.associate { capability -> capability.key to choice },
                 lastChoiceByRowId = if (choice != ModelChoice.DISABLED) {
                     it.lastChoiceByRowId + (id to choice)
                 } else it.lastChoiceByRowId,
@@ -789,12 +787,20 @@ class LlmSettingsViewModel(
         }
     }
 
+    private fun rejectCapabilitySwitch(id: String) {
+        _state.update { state ->
+            val next = (state.capabilitySwitchEpoch[id] ?: 0) + 1
+            state.copy(capabilitySwitchEpoch = state.capabilitySwitchEpoch + (id to next))
+        }
+    }
+
     /** 7.7 开关重新开启时恢复上次非 DISABLED choice；group 内 last 不一致时回退 CLOUD_ONLY。 */
     fun restoreLastModelChoice(id: String) {
         viewModelScope.launch(exceptionHandler) {
             val caps = capabilitiesForRowId(id)
             if (caps.isEmpty()) {
                 _state.update { it.copy(modelMenuExpandedKey = null) }
+                rejectCapabilitySwitch(id)
                 return@launch
             }
             val lasts = caps.map { onDeviceLlmDataStore.getLastModelChoiceForCapability(it) }.distinct()
@@ -803,25 +809,30 @@ class LlmSettingsViewModel(
             val restored = preferred.takeIf { aiCapabilityChoiceAllowed(id, it, availability) }
                 ?: aiCapabilityFirstAllowedChoice(id, availability)
             if (restored == null) {
-                _state.update { it.copy(toastMessage = "需要先配置云端账号或导入端侧模型", modelMenuExpandedKey = null) }
+                _state.update { it.copy(toastMessage = aiCapabilityEnableBlockedMessage(id), modelMenuExpandedKey = null) }
+                rejectCapabilitySwitch(id)
                 return@launch
             }
-            // 开关只管开/关：上次是端侧但模型未导入时，云端可用就按云端开启并说明；菜单里直接选端侧仍须先导入。
+            // 开关只管开/关：上次是端侧但模型未导入时，另有可用运行方式就改用那一种并说明；菜单里直接选端侧仍须先导入。
             val missing = missingModelsForChoice(id, restored)
             if (missing.isEmpty()) {
-                applyModelChoice(id, restored)
+                if (!applyModelChoice(id, restored)) rejectCapabilitySwitch(id)
                 return@launch
             }
-            if (!aiCapabilityChoiceAllowed(id, ModelChoice.CLOUD_ONLY, availability)) {
+            val fallback = aiCapabilityFirstAllowedChoice(id, availability)
+            if (fallback == null || fallback == restored) {
                 _state.update {
-                    it.copy(toastMessage = "需要导入 ${missing.joinToString("、")} 模型", modelMenuExpandedKey = null)
+                    it.copy(toastMessage = "需要先导入 ${missing.joinToString("、")} 模型", modelMenuExpandedKey = null)
                 }
+                rejectCapabilitySwitch(id)
                 return@launch
             }
-            if (applyModelChoice(id, ModelChoice.CLOUD_ONLY)) {
+            if (applyModelChoice(id, fallback)) {
                 _state.update {
-                    it.copy(toastMessage = "未导入 ${missing.joinToString("、")} 模型，已按「始终使用云端」开启")
+                    it.copy(toastMessage = "未导入 ${missing.joinToString("、")} 模型，已按「${aiCapabilityChoiceLabel(fallback)}」开启")
                 }
+            } else {
+                rejectCapabilitySwitch(id)
             }
         }
     }

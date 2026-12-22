@@ -160,7 +160,14 @@ class ProcessLifecycleCoordinator(
     }
 
     fun refreshModelChoiceSnapshot(router: LlmTaskRouter) {
-        scope.launch(Dispatchers.IO) { runCatchingCancellable { router.refreshModelChoiceSnapshot() } }
+        scope.launch(Dispatchers.IO) {
+            runCatchingCancellable {
+                router.refreshModelChoiceSnapshot().forEach { cap ->
+                    Log.i(TAG, "model choice snapshot ready: backfill capability=${cap.key}")
+                    com.xmankevin.lightspot.data.llm.orchestration.ForegroundCapabilityLifecycle.onCapabilityReEnabled(cap)
+                }
+            }
+        }
     }
 
     fun startResidencyAfterStartupQuiet(residency: OnDeviceModelResidencyController): Unit = com.xmankevin.lightspot.util.perf.PerfTrace.asyncSection("ProcessLifecycleCoordinator.startResidencyAfterStartupQuiet") {

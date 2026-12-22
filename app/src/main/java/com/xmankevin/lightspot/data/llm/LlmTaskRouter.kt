@@ -563,20 +563,34 @@ class LlmTaskRouter(
 
     /** 各能力模型选择快照，供 [isCapabilityDisabledNow] 同步门禁（由 refresh / set 维护）。 */
     private val modelChoiceSnapshot = ConcurrentHashMap<AiCapability, String>()
+    private val gatedBeforeSnapshot = ConcurrentHashMap.newKeySet<AiCapability>()
+    private val modelChoiceSnapshotReadyState = kotlinx.coroutines.flow.MutableStateFlow(false)
 
-    suspend fun refreshModelChoiceSnapshot() {
+    /** 全量快照读完后为 true。界面首帧在此之前沿用冷启动恢复的状态，由各自的选择流校正。 */
+    val modelChoiceSnapshotReady: kotlinx.coroutines.flow.StateFlow<Boolean> = modelChoiceSnapshotReadyState
+
+    /** 读全量快照；返回快照就绪前被同步门禁按默认值拦下、实际已开启的能力，由调用方补触发。 */
+    suspend fun refreshModelChoiceSnapshot(): List<AiCapability> {
         AiCapability.entries.forEach { cap ->
             modelChoiceSnapshot[cap] = dataStore.getModelChoiceForCapability(cap)
         }
+        modelChoiceSnapshotReadyState.value = true
+        val gated = com.xmankevin.lightspot.util.concurrent.snapshotConcurrentSet(gatedBeforeSnapshot)
+        gatedBeforeSnapshot.removeAll(gated)
+        return gated.filter { modelChoiceSnapshot[it] != ModelChoice.DISABLED }
     }
 
     fun updateModelChoiceSnapshot(capability: AiCapability, choice: String) {
         modelChoiceSnapshot[capability] = choice
     }
 
-    /** 同步读取能力「不运行」快照；未刷新前返回 false（不拦截）。 */
-    fun isCapabilityDisabledNow(capability: AiCapability): Boolean =
-        modelChoiceSnapshot[capability] == ModelChoice.DISABLED
+    /** 同步读取能力「不运行」快照；还没读到的能力按默认选择判断（默认不运行），记下待补触发。 */
+    fun isCapabilityDisabledNow(capability: AiCapability): Boolean {
+        modelChoiceSnapshot[capability]?.let { return it == ModelChoice.DISABLED }
+        gatedBeforeSnapshot += capability
+        val choice = modelChoiceSnapshot[capability] ?: capability.defaultChoice
+        return choice == ModelChoice.DISABLED
+    }
 
     /** 模型选择为「不运行」时云端与端侧均不执行。 */
     suspend fun isCapabilityDisabled(capability: AiCapability): Boolean {

@@ -160,7 +160,7 @@ class InboxTriageHeapMergeIgnoreTest {
     @Test
     fun emptyHeapRecords_doNotShowOnlyAnomalyHeaps() {
         val alert = AnomalyAlert(
-            text = AnomalyAlertText.surgeTitle("芯片"),
+            text = AnomalyAlertText.title("芯片", AnomalyAlert.Kind.SURGE),
             kind = AnomalyAlert.Kind.SURGE,
             evidenceLinks = listOf("https://e"),
             signature = "sig",
@@ -175,7 +175,7 @@ class InboxTriageHeapMergeIgnoreTest {
 
     @Test
     fun ignoreSurgeByExtractedTopicName() {
-        val text = AnomalyAlertText.surgeTitle("芯片")
+        val text = AnomalyAlertText.title("芯片", AnomalyAlert.Kind.SURGE)
         val topic = AnomalyAlertText.extractedSurgeTopic(text)
         assertEquals("芯片", topic)
         val alert = AnomalyAlert(
@@ -184,11 +184,60 @@ class InboxTriageHeapMergeIgnoreTest {
             evidenceLinks = listOf("https://e"),
             signature = "sig",
         )
-        val kept = InboxTriageHeapUserPolicy.filterIgnoredSurges(listOf(alert), setOf("芯片"))
+        val kept = InboxTriageHeapUserPolicy.filterIgnoredSurges(listOf(alert), ignoring("芯片"))
         assertTrue(kept.isEmpty())
-        val other = alert.copy(text = AnomalyAlertText.surgeTitle("电池"))
-        assertEquals(1, InboxTriageHeapUserPolicy.filterIgnoredSurges(listOf(other), setOf("芯片")).size)
+        val other = alert.copy(text = AnomalyAlertText.title("电池", AnomalyAlert.Kind.SURGE))
+        assertEquals(1, InboxTriageHeapUserPolicy.filterIgnoredSurges(listOf(other), ignoring("芯片")).size)
     }
+
+    @Test
+    fun ignoringAClippedSurgeUsesTheWholeTopic() {
+        val topic = "手机内存价格连续三个月上涨"
+        val alert = AnomalyAlert(
+            text = AnomalyAlertText.title(topic, AnomalyAlert.Kind.SURGE),
+            kind = AnomalyAlert.Kind.SURGE,
+            evidenceLinks = listOf("https://e"),
+            signature = "sig",
+        )
+        val heap = prependAnomalyHeaps(
+            topicHeaps = buildVisibleTopicHeaps(feedItems = listOf(item("https://e")), records = emptyList()),
+            alerts = listOf(alert),
+            feedItems = listOf(item("https://e")),
+        ).firstOrNull { it.isAnomaly }
+        assertEquals("本批出现「手机内存价格连续三个⋯」话题骤增", heap?.title)
+        assertEquals(topic, heap?.surgeTopic)
+        val rules = InboxTriageHeapUserPolicy.withIgnoredSurge(InboxTriageUserRules.Empty, heap?.surgeTopic.orEmpty())
+        assertTrue(InboxTriageHeapUserPolicy.filterIgnoredSurges(listOf(alert), rules).isEmpty())
+    }
+
+    @Test
+    fun ignoredSurgeStaysIgnoredWhenTheModelRewordsItsName() {
+        val first = surge(topic = "手机内存涨价", seed = "内存价格上调")
+        val rules = InboxTriageHeapUserPolicy.withIgnoredSurge(InboxTriageUserRules.Empty, "手机内存涨价", first.seed)
+        val renamed = surge(topic = "存储芯片又贵了", seed = "内存价格上调")
+        assertTrue(InboxTriageHeapUserPolicy.filterIgnoredSurges(listOf(renamed), rules).isEmpty())
+        val other = surge(topic = "芯片出口管制", seed = "出口管制收紧")
+        assertEquals(1, InboxTriageHeapUserPolicy.filterIgnoredSurges(listOf(other), rules).size)
+        val cancelled = InboxTriageHeapUserPolicy.withoutIgnoredSurge(rules, "手机内存涨价")
+        assertTrue(cancelled.ignoredSurgeSeeds.isEmpty())
+        assertEquals(1, InboxTriageHeapUserPolicy.filterIgnoredSurges(listOf(renamed), cancelled).size)
+    }
+
+    @Test
+    fun formerIgnoreEntryStillHidesTheRenamedSurge() {
+        val renamed = surge(topic = "内存价格继续上涨", seed = "手机内存价格连续三个月上涨")
+        assertTrue(InboxTriageHeapUserPolicy.filterIgnoredSurges(listOf(renamed), ignoring("手机内存价格连续三个⋯")).isEmpty())
+    }
+
+    private fun surge(topic: String, seed: String) = AnomalyAlert(
+        text = AnomalyAlertText.title(topic, AnomalyAlert.Kind.SURGE),
+        kind = AnomalyAlert.Kind.SURGE,
+        evidenceLinks = listOf("https://e"),
+        signature = "sig",
+        seed = seed,
+    )
+
+    private fun ignoring(topic: String) = InboxTriageUserRules(ignoredSurgeTopics = listOf(topic))
 
     @Test
     fun cancelIgnoreDoesNotInventEmptySurge() {

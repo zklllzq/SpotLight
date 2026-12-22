@@ -115,7 +115,7 @@ object LightSpotMigrationManifest {
     } + listOf(
         LightSpotV15015Migration.declaration(),
         LightSpotV15016Migration.declaration(),
-    ) + (15017..15102).map { code ->
+    ) + (15017..15103).map { code ->
         MigrationReleaseDeclaration(
             versionCode = code,
             noStorageChanges = true,

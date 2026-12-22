@@ -200,6 +200,16 @@ internal val configImportAiHandlers: List<ConfigImportKeyHandler> = listOf(
                                     progress.coStep()
                                 }
                             }
+                            "ignored_surge_seeds" -> {
+                                if (jsonReader.peek() == JsonStreamToken.NULL) jsonReader.nextNull()
+                                else {
+                                    val type = JsonPreferenceStore.serializerOf<Map<String, String>>()
+                                    @Suppress("UNCHECKED_CAST")
+                                    val seeds: Map<String, String> = jsonReader.decode(type)
+                                    state.inboxIgnoredSurgeSeeds = seeds
+                                    progress.coStep()
+                                }
+                            }
                             "followed_heap_titles" -> {
                                 if (jsonReader.peek() == JsonStreamToken.NULL) jsonReader.nextNull()
                                 else {

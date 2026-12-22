@@ -200,7 +200,9 @@ class ArticleContentEngine(
         currentBlocks: List<ArticleBlock>,
         isFullTextAlready: Boolean,
     ): FullTextFetchAttempt = com.xmankevin.lightspot.util.perf.PerfTrace.ioSection("ArticleContentEngine.fetchAndMergeFullTextIfNeeded") {
-        if (isFullTextAlready) return@ioSection FullTextFetchAttempt(outcome = null)
+        if (isFullTextAlready && ArticleWafUnlockPolicy.isCompleteDisplayedBody(currentBlocks, title)) {
+            return@ioSection FullTextFetchAttempt(outcome = null)
+        }
         val freshEntry = feedRepository.getArticleBlockCache(link)
         // v14810 bug5：旧版本但全文内容完整 → 迁移升级重存后就地命中，不判 miss 联网
         val freshAction = freshEntry?.let { ArticleBlockCachePolicy.actionFor(it.blockVersion, it.blockJson) }
@@ -211,7 +213,10 @@ class ArticleContentEngine(
         ) {
             val parsed = ArticleBlockJson.fromJson(freshEntry.blockJson)
             val resolved = ArticleContentNormalizer.resolveBlockMediaUrls(parsed, link)
-            if (ArticleBodyReadabilityPolicy.hasContent(resolved, title) && !JavaScriptShellBodyPolicy.blocksAreOnlyShell(resolved)) {
+            if (ArticleBodyReadabilityPolicy.hasContent(resolved, title) &&
+                !JavaScriptShellBodyPolicy.blocksAreOnlyShell(resolved) &&
+                ArticleWafUnlockPolicy.isCompleteDisplayedBody(resolved, title)
+            ) {
                 if (freshAction == ArticleBlockCachePolicy.CacheAction.Migrate) {
                     feedRepository.saveArticleBlockCache(
                         link,
@@ -372,7 +377,7 @@ class ArticleContentEngine(
         if (!shouldOverwrite) return null
         if (JavaScriptShellBodyPolicy.blocksAreOnlyShell(chosen)) return null
         val blocks = chosen
-        val isFullText = true
+        val isFullText = ArticleWafUnlockPolicy.isCompleteDisplayedBody(blocks, title)
         feedRepository.saveArticleBlockCache(
             link,
             ArticleBlockCacheEntry(

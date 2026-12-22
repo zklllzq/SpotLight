@@ -5,7 +5,8 @@ import com.xmankevin.lightspot.data.llm.engine.OpenClRuntimeCachePolicy
 /**
  * mmap 目录清理策略：垃圾输出 / 设置「清除全部 mmap」/ 按槽位清权重 mmap 时，
  * **必须保留** OpenCL 分块预编译产物 `*_mnn_cachefile.bin`，
- * 以及 OpenCL 串行进度 sidecar / 完整档快照（`.opencl_serial_chunks`、`.opencl_serial_ready.bin`），
+ * 以及 OpenCL 串行进度 sidecar、完整档快照和当前运行档位标记
+ * （`.opencl_serial_chunks`、`.opencl_serial_ready.bin`、`.opencl_runtime_chunk_limits`），
  * 避免再次冷编译（可达数分钟）。
  *
  * 显式要删构图缓存时走 [LlmTaskRouter.clearNpuRuntimeCacheOnlyForSlot]。
@@ -50,6 +51,7 @@ object MmapCacheClearPolicy {
                 child.isFile && isRuntimeCachefileName(child.name) -> 0
                 child.isFile && OpenClRuntimeCachePolicy.isChunkProgressFileName(child.name) -> 0
                 child.isFile && OpenClRuntimeCachePolicy.isReadySnapshotFileName(child.name) -> 0
+                child.isFile && OpenClRuntimeCachePolicy.isRuntimeChunkLimitsFileName(child.name) -> 0
                 child.isDirectory -> {
                     val nested = clearDirectoryPreservingRuntimeCachefiles(child)
                     val emptied = child.listFiles().isNullOrEmpty()

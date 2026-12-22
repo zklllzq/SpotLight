@@ -41,9 +41,22 @@ data class InboxTriageUserRules(
     val followedHeapTitles: List<String> = emptyList(),
     val memberPlacements: List<InboxTriageMemberPlacement> = emptyList(),
     val lockedHeapTitles: List<InboxTriageLockedHeapTitle> = emptyList(),
+    /** 忽略时记下的规则原话：忽略列表里的组名 → 原话。模型下一轮换了叫法，仍按原话认。 */
+    val ignoredSurgeSeeds: Map<String, String> = emptyMap(),
 ) {
     fun ignoredTopicSet(): Set<String> =
         ignoredSurgeTopics.map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+
+    /** 骤增组是否已被忽略：组名对上，或规则原话对上（含旧版按原话记下的忽略）。 */
+    fun ignoresSurge(topic: String?, seed: String): Boolean {
+        val ignored = ignoredTopicSet()
+        if (ignored.isEmpty()) return false
+        if (topic != null && topic in ignored) return true
+        if (seed.isBlank()) return false
+        return seed in ignored ||
+            AnomalyAlertText.identityCore(seed) in ignored ||
+            ignored.any { ignoredSurgeSeeds[it] == seed }
+    }
 
     fun followedTitleSet(): Set<String> =
         followedHeapTitles.map { it.trim() }.filter { it.isNotEmpty() }.toSet()
@@ -237,16 +250,22 @@ object InboxTriageHeapUserPolicy {
         return rules.copy(merges = rules.merges.filterNot { it.sourceCatalogId.trim() == source })
     }
 
-    fun withIgnoredSurge(rules: InboxTriageUserRules, topic: String): InboxTriageUserRules {
+    fun withIgnoredSurge(rules: InboxTriageUserRules, topic: String, seed: String = ""): InboxTriageUserRules {
         val name = topic.trim()
         if (name.isEmpty()) return rules
         if (rules.ignoredTopicSet().contains(name)) return rules
-        return rules.copy(ignoredSurgeTopics = rules.ignoredSurgeTopics + name)
+        return rules.copy(
+            ignoredSurgeTopics = rules.ignoredSurgeTopics + name,
+            ignoredSurgeSeeds = if (seed.isBlank()) rules.ignoredSurgeSeeds else rules.ignoredSurgeSeeds + (name to seed),
+        )
     }
 
     fun withoutIgnoredSurge(rules: InboxTriageUserRules, topic: String): InboxTriageUserRules {
         val name = topic.trim()
-        return rules.copy(ignoredSurgeTopics = rules.ignoredSurgeTopics.filterNot { it.trim() == name })
+        return rules.copy(
+            ignoredSurgeTopics = rules.ignoredSurgeTopics.filterNot { it.trim() == name },
+            ignoredSurgeSeeds = rules.ignoredSurgeSeeds - name,
+        )
     }
 
     fun withFollowedHeap(rules: InboxTriageUserRules, title: String): InboxTriageUserRules {
@@ -378,13 +397,12 @@ object InboxTriageHeapUserPolicy {
 
     fun filterIgnoredSurges(
         alerts: List<AnomalyAlert>,
-        ignoredTopics: Set<String>,
+        rules: InboxTriageUserRules,
     ): List<AnomalyAlert> {
-        if (alerts.isEmpty() || ignoredTopics.isEmpty()) return alerts
+        if (alerts.isEmpty() || rules.ignoredSurgeTopics.isEmpty()) return alerts
         return alerts.filterNot { alert ->
-            if (alert.kind != AnomalyAlert.Kind.SURGE) return@filterNot false
-            val topic = AnomalyAlertText.extractedSurgeTopic(alert.text) ?: return@filterNot false
-            topic in ignoredTopics
+            alert.kind == AnomalyAlert.Kind.SURGE &&
+                rules.ignoresSurge(AnomalyAlertText.extractedSurgeTopic(alert.text), alert.seed)
         }
     }
 
@@ -555,12 +573,14 @@ object InboxTriageHeapUserPolicy {
         followedHeapTitles: List<String>? = null,
         memberPlacements: List<InboxTriageMemberPlacement>? = null,
         lockedHeapTitles: List<InboxTriageLockedHeapTitle>? = null,
+        ignoredSurgeSeeds: Map<String, String>? = null,
     ): InboxTriageUserRules = InboxTriageUserRules(
         merges = merges ?: local.merges,
         ignoredSurgeTopics = ignoredSurgeTopics ?: local.ignoredSurgeTopics,
         followedHeapTitles = followedHeapTitles ?: local.followedHeapTitles,
         memberPlacements = memberPlacements ?: local.memberPlacements,
         lockedHeapTitles = lockedHeapTitles ?: local.lockedHeapTitles,
+        ignoredSurgeSeeds = ignoredSurgeSeeds ?: local.ignoredSurgeSeeds,
     )
 
     /**

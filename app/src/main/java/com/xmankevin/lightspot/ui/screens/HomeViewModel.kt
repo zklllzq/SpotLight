@@ -272,12 +272,17 @@ class HomeFeedViewModel(
     /** 每次重算可见分组领一个号；落屏时号已过期（后面又起了一次重算）就让给新的那次。 */
     internal val visibleHeapsComputeSeq = java.util.concurrent.atomic.AtomicLong()
 
+    /** 快照就绪前被跳过的昨日简报检查原因；就绪后补一次。 */
+    internal var yesterdayCheckAwaitingSnapshot: String? = null
+
+    // 首帧沿用冷启动恢复的列表模式；快照没就绪时不按默认关闭打成普通列表，由分流选择流校正。
+    private val triageEnabledAtStart = !llmTaskRouter.modelChoiceSnapshotReady.value ||
+        !llmTaskRouter.isCapabilityDisabledNow(AiCapability.HOME_INBOX_TRIAGE)
+
     internal val _inboxTriageUiState = MutableStateFlow(
         InboxTriageUiState(
-            capabilityEnabled = !llmTaskRouter.isCapabilityDisabledNow(AiCapability.HOME_INBOX_TRIAGE),
-            listMode = deps.coldStart.coldStartHomeListMode.orOrdinaryIfDisabled(
-                !llmTaskRouter.isCapabilityDisabledNow(AiCapability.HOME_INBOX_TRIAGE),
-            ),
+            capabilityEnabled = triageEnabledAtStart,
+            listMode = deps.coldStart.coldStartHomeListMode.orOrdinaryIfDisabled(triageEnabledAtStart),
             heapRecords = deps.coldStart.coldStartHeapRecords,
             anomalyAlerts = deps.coldStart.coldStartAnomalyAlerts,
             anomalyReadSignatures = deps.coldStart.coldStartAnomalyReadSignatures,
@@ -606,8 +611,9 @@ class HomeFeedViewModel(
     internal fun runSilentAutoSummaryIfNeeded(
         link: String,
         bypassCooldown: Boolean = false,
+        notifyIfDisabled: Boolean = false,
         onComplete: (() -> Unit)? = null,
-    ) = favoriteSummary.runSilentAutoSummaryIfNeeded(link, bypassCooldown, onComplete)
+    ) = favoriteSummary.runSilentAutoSummaryIfNeeded(link, bypassCooldown, notifyIfDisabled, onComplete)
     internal fun runRetryOtherFavoritesWithoutSummary(exceptLink: String) =
         favoriteSummary.runRetryOtherFavoritesWithoutSummary(exceptLink)
     internal fun runMigrationBatchIfNeeded(justAddedLink: String? = null) =

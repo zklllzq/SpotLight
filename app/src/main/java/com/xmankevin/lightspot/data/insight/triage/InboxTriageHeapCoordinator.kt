@@ -50,6 +50,10 @@ data class HomeTopicVisibleHeap(
     val anomalyKind: com.xmankevin.lightspot.data.insight.anomaly.AnomalyAlert.Kind? = null,
     val anomalyEvidence: List<com.xmankevin.lightspot.data.insight.anomaly.AnomalyAlert.EvidenceSource> = emptyList(),
     val anomalyTimeline: List<com.xmankevin.lightspot.data.insight.anomaly.AnomalyAlert.TimelinePoint> = emptyList(),
+    /** 骤增组的完整主题。[title] 会打点，忽略和取消忽略认这个。 */
+    val surgeTopic: String? = null,
+    /** 骤增组的规则原话，忽略时一并记下。 */
+    val surgeSeed: String = "",
 ) {
     val visibleCount: Int get() = articles.size
 }
@@ -154,7 +158,8 @@ fun prependAnomalyHeaps(
             if (article.item.link.isNotBlank()) bucketByLink.putIfAbsent(article.item.link, article)
         }
     }
-    val anomalyHeaps = live.map { alert ->
+    val anomalyHeaps = live.mapNotNull { alert ->
+        val topic = AnomalyAlertText.topicOf(alert) ?: return@mapNotNull null
         val articles = orderHeapArticles(
             alert.evidenceLinks.mapNotNull { link ->
                 val item = feedByLink[link] ?: return@mapNotNull null
@@ -173,7 +178,7 @@ fun prependAnomalyHeaps(
         )
         HomeTopicVisibleHeap(
             heapId = anomalyHeapId(alert.signature),
-            title = AnomalyAlertText.displayTitle(alert.text, alert.kind),
+            title = AnomalyAlertText.displayTitle(topic, alert.kind),
             articles = articles,
             hero = articles.firstOrNull()?.item?.takeIf(hasCover),
             bestRank = InboxTriageHeapBucketRank.NOW,
@@ -181,6 +186,8 @@ fun prependAnomalyHeaps(
             anomalySignature = alert.signature,
             anomalyRead = false,
             anomalyKind = alert.kind,
+            surgeTopic = topic.takeIf { alert.kind == AnomalyAlert.Kind.SURGE },
+            surgeSeed = alert.seed,
             anomalyEvidence = evidence,
             anomalyTimeline = timeline,
         )

@@ -102,6 +102,7 @@ internal data class InboxTriageUserRulesBlob(
     val followedHeapTitles: List<String> = emptyList(),
     val memberPlacements: List<com.xmankevin.lightspot.data.insight.triage.InboxTriageMemberPlacement> = emptyList(),
     val lockedHeapTitles: List<com.xmankevin.lightspot.data.insight.triage.InboxTriageLockedHeapTitle> = emptyList(),
+    val ignoredSurgeSeeds: Map<String, String> = emptyMap(),
 )
 
 /** 三组展示快照的表头：组的先后（含空组）、同次异常提醒、格式号。组内资讯另存一行一条。 */
@@ -348,6 +349,7 @@ class InboxTriageDataStore(private val context: Context, private val db: ListSql
         followedHeapTitles = blob.followedHeapTitles,
         memberPlacements = blob.memberPlacements,
         lockedHeapTitles = blob.lockedHeapTitles,
+        ignoredSurgeSeeds = blob.ignoredSurgeSeeds,
     )
 
     private fun blobOf(rules: InboxTriageUserRules) = InboxTriageUserRulesBlob(
@@ -356,6 +358,7 @@ class InboxTriageDataStore(private val context: Context, private val db: ListSql
         followedHeapTitles = rules.followedHeapTitles,
         memberPlacements = rules.memberPlacements,
         lockedHeapTitles = rules.lockedHeapTitles,
+        ignoredSurgeSeeds = rules.ignoredSurgeSeeds,
     )
 
     // ---- 对外接口 ----

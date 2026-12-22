@@ -292,9 +292,8 @@ fun HomeViewModel.cancelHeapMergeImpl(sourceHeapId: String) {
 
 fun HomeViewModel.ignoreSurgeHeapImpl(heapId: String) {
     val heap = _inboxTriageUiState.value.visibleHeaps.firstOrNull { it.heapId == heapId } ?: return
-    val topic = com.xmankevin.lightspot.data.insight.anomaly.AnomalyAlertText.extractedSurgeTopic(heap.title)
-        ?: return
-    val next = InboxTriageHeapUserPolicy.withIgnoredSurge(_inboxTriageUiState.value.userRules, topic)
+    val topic = heap.surgeTopic ?: return
+    val next = InboxTriageHeapUserPolicy.withIgnoredSurge(_inboxTriageUiState.value.userRules, topic, heap.surgeSeed)
     persistUserRulesAndRefresh(next)
 }
 
@@ -567,7 +566,7 @@ internal suspend fun HomeViewModel.persistDisplayedHomeSnapshot(items: List<Feed
             .applyMergesToRecords(triage.heapRecords, rules.merges)
     }
     val displayAlerts = com.xmankevin.lightspot.data.insight.triage.InboxTriageHeapUserPolicy
-        .filterIgnoredSurges(triage.anomalyAlerts, rules.ignoredTopicSet())
+        .filterIgnoredSurges(triage.anomalyAlerts, rules)
     val seen = HashSet<String>()
     val memberItems = ArrayList<com.xmankevin.lightspot.data.model.FeedItem>()
     for (heap in triage.unfilteredHeaps) {

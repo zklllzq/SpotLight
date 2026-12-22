@@ -11,6 +11,7 @@ import com.xmankevin.lightspot.data.article.ArticleDisplayCopySidecarStore
 import com.xmankevin.lightspot.data.article.ArticleContentEngine
 import com.xmankevin.lightspot.data.article.ArticleWafUnlockCoordinator
 import com.xmankevin.lightspot.data.article.ArticleWafUnlockPolicy
+import com.xmankevin.lightspot.data.parser.ArticleContentQualityGate
 import com.xmankevin.lightspot.data.article.ArticleBlockCachePolicy
 import com.xmankevin.lightspot.data.article.ArticleBodyReadabilityPolicy
 import com.xmankevin.lightspot.data.article.readableCachedBody
@@ -54,6 +55,7 @@ import com.xmankevin.lightspot.ui.shell.HomeArticleRestoreBridge
 import com.xmankevin.lightspot.util.perf.PerfLog
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -99,6 +101,7 @@ class ArticleSessionViewModel(
     private lateinit var state: MutableStateFlow<HomeUiState>
     private lateinit var exceptionHandler: CoroutineExceptionHandler
     private lateinit var articleHelper: ArticleSessionCoordinator
+    private val openFullTextJobs = LinkedHashMap<String, Job>()
     private lateinit var translationHelper: TranslationCoordinator
     private lateinit var feedRepo: FeedRepository
     private lateinit var withFavoriteGenerating: HomeUiState.() -> HomeUiState
@@ -337,6 +340,58 @@ class ArticleSessionViewModel(
 
     fun snapshotRecentPreVecChunkSummary(windowMs: Long): SemanticSearchHelper.RecentPreVecChunkSummary =
         deps.llm.semanticSearchHelper.snapshotRecentPreVecChunkSummary(windowMs)
+
+    /**
+     * 补全文挂在 ViewModel 上，不挂在页面组合上。
+     * 组合离开或正文重组会取消组合里的请求，爱范儿就会停在一两段预览，直到用户点重新加载。
+     */
+    fun ensureOpenFullText(link: String, title: String, currentBlocks: List<ArticleBlock>) {
+        openFullTextJobs.values.removeAll { !it.isActive }
+        if (link.isBlank() || link in openFullTextJobs) return
+        openFullTextJobs[link] = viewModelScope.launch(exceptionHandler) {
+            val (attempt, display) = com.xmankevin.lightspot.util.perf.PerfTrace.ioSection("Article.blocks.fullFetch") {
+                val attempt = mergeAndPersistArticleFullTextIfBetter(link, title, currentBlocks)
+                val display = attempt.outcome?.blocks?.takeIf { blocks ->
+                    ArticleBodyReadabilityPolicy.hasContent(blocks, title)
+                }?.let { blocks ->
+                    resolveDisplayBlocksForUi(feedRepo, link, blocks)
+                        ?.takeIf { ArticleBodyReadabilityPolicy.hasContent(it, title) }
+                        ?: blocks
+                }
+                attempt to display
+            }
+            sessionWriter.update { st ->
+                val article = st.article
+                if (article.selectedArticle?.link != link || article.isArticleClosing || article.isArticleReloading) {
+                    return@update st
+                }
+                if (display == null) {
+                    return@update st.copy(
+                        article = article.copy(
+                            preloadedBlocksSettled = true,
+                            bodyLoadFailed = article.bodyLoadFailed || attempt.fetchFailed,
+                        ),
+                    )
+                }
+                val showingLength = ArticleContentQualityGate.evaluate(article.preloadedBlocks.orEmpty(), title).textLength
+                val fetchedLength = ArticleContentQualityGate.evaluate(display, title).textLength
+                if (fetchedLength < showingLength) {
+                    return@update st.copy(article = article.copy(preloadedBlocksSettled = true))
+                }
+                val complete = attempt.outcome?.isFullTextVersion == true ||
+                    ArticleWafUnlockPolicy.isCompleteDisplayedBody(display, title)
+                if (complete) SummaryOnlyArticlePolicy.markFullTextResolved(link)
+                st.copy(
+                    article = article.copy(
+                        preloadedBlocks = display,
+                        preloadedBlocksIsFullText = complete,
+                        preloadedBlocksSettled = true,
+                        bodyLoadFailed = false,
+                    ),
+                )
+            }
+        }
+    }
 
     suspend fun mergeAndPersistArticleFullTextIfBetter(
         link: String,

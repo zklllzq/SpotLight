@@ -175,6 +175,11 @@ internal class LlmOpenClWarmup(
                 val tFlush = System.currentTimeMillis()
                 router.progressReporter?.updatePhase(taskId, "写盘缓存")
                 OpenClRuntimeCachePolicy.snapshotReadyCache(mmapDirFile)
+                if (failCount == 0 &&
+                    sizes.toSet().containsAll(OpenClChunkWarmupSizes.GPU_RUNTIME.asList())
+                ) {
+                    OpenClRuntimeCachePolicy.markRuntimeChunkLimits(mmapDirFile)
+                }
                 val cacheBytes = OpenClRuntimeCachePolicy.runtimeCacheBytes(java.io.File(mmapDir))
                 runCatching { router.engine.unloadModel() }
                 OpenClRuntimeCachePolicy.restoreReadyCacheIfClobbered(mmapDirFile)
@@ -299,6 +304,7 @@ internal class LlmOpenClWarmup(
                 "path=${dir.absolutePath}",
         )
         router.reportPhase("编译 OpenCL 分块缓存")
+        var failedAny = false
         for (i in needed.indices) {
             val size = needed[i]
             router.reportPhase("编译 OpenCL 分块 ${i + 1}/${needed.size}（size=$size）")
@@ -315,11 +321,15 @@ internal class LlmOpenClWarmup(
                 detail = "pre_generate_warmup size=$size",
             )
             if (failed) {
+                failedAny = true
                 Log.w(TAG, "ensureOpenClSerialChunkCache: size=$size failed part=$part")
             } else {
                 OpenClRuntimeCachePolicy.recordCompletedSize(dir, size)
                 OpenClRuntimeCachePolicy.snapshotReadyCache(dir)
             }
+        }
+        if (!failedAny) {
+            OpenClRuntimeCachePolicy.markRuntimeChunkLimits(dir)
         }
         OpenClRuntimeCachePolicy.snapshotReadyCache(dir)
         router.reportPhase("生成中")

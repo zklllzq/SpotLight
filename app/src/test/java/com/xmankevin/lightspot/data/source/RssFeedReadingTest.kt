@@ -17,6 +17,23 @@ class RssFeedReadingTest {
         runBlocking { parseRss(xml, source, feedUrl) }
 
     @Test
+    fun contentEncodedReplacesShortDescription() {
+        val xml = """
+            <rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/">
+            <channel><item>
+            <title>爱范儿全文</title>
+            <link>https://www.ifanr.com/1701692</link>
+            <description><![CDATA[<p>导语只有一句。</p><p><img src="https://s3.ifanr.com/lead.jpg"></p>]]></description>
+            <content:encoded><![CDATA[<p><img src="https://s3.ifanr.com/hero.jpg"></p><p>第一段正文。</p><p>第二段正文。</p><p>第三段正文。</p><p>第四段正文。</p><p>第五段正文。</p>]]></content:encoded>
+            </item></channel></rss>
+        """.trimIndent()
+        val item = parse(xml, "爱范儿", "https://www.ifanr.com/feed").single()
+        val html = item.descriptionHtml.orEmpty()
+        assertTrue(html, html.contains("第五段正文"))
+        assertTrue(html.contains("hero.jpg"))
+    }
+
+    @Test
     fun everySourceCopiesBodyImageUrls() {
         val xml = """
             <rss version="2.0"><channel><item>

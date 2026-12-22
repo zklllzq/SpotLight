@@ -101,7 +101,7 @@ internal val HardcodedDispatcherLegacyAllowlist: Set<String> = setOf(
     "ui/screens/ArticleScreenAnimatedBody.kt IO=2 Default=0 Unconfined=0",
     "ui/screens/ArticleScreenContentKeys.kt IO=2 Default=0 Unconfined=0",
     "ui/screens/ArticleScreenQuickActions.kt IO=2 Default=0 Unconfined=0",
-    "ui/screens/ArticleScreenState.kt IO=2 Default=0 Unconfined=0",
+    "ui/screens/ArticleScreenState.kt IO=1 Default=0 Unconfined=0",
     "ui/screens/ConfigImportExportViewModel.kt IO=4 Default=0 Unconfined=0",
     "ui/screens/DataCleanupViewModel.kt IO=9 Default=0 Unconfined=0",
     "ui/screens/FullscreenGalleryForeground.kt IO=3 Default=1 Unconfined=0",

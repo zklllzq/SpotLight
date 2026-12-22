@@ -26,6 +26,7 @@ class InboxTriageConfigExportCoverageGuardTest {
         ExportField("anomaly_alerts", "anomalyAlerts", "inboxAnomalyAlerts"),
         ExportField("heap_merge_rules", "heapMergeRules", "inboxHeapMergeRules"),
         ExportField("ignored_surge_topics", "ignoredSurgeTopics", "inboxIgnoredSurgeTopics"),
+        ExportField("ignored_surge_seeds", "ignoredSurgeSeeds", "inboxIgnoredSurgeSeeds"),
         ExportField("followed_heap_titles", "followedHeapTitles", "inboxFollowedHeapTitles"),
         ExportField("member_placements", "memberPlacements", "inboxMemberPlacements"),
         ExportField("locked_heap_titles", "lockedHeapTitles", "inboxLockedHeapTitles"),
@@ -44,6 +45,7 @@ class InboxTriageConfigExportCoverageGuardTest {
         "inbox_triage_user_rules" to listOf(
             "heap_merge_rules",
             "ignored_surge_topics",
+            "ignored_surge_seeds",
             "followed_heap_titles",
             "member_placements",
             "locked_heap_titles",
@@ -74,6 +76,7 @@ class InboxTriageConfigExportCoverageGuardTest {
         InboxTriageUserRulesBlob.serializer().descriptor to mapOf(
             "merges" to "heap_merge_rules",
             "ignoredSurgeTopics" to "ignored_surge_topics",
+            "ignoredSurgeSeeds" to "ignored_surge_seeds",
             "followedHeapTitles" to "followed_heap_titles",
             "memberPlacements" to "member_placements",
             "lockedHeapTitles" to "locked_heap_titles",

@@ -21,16 +21,22 @@ object AnomalyReversalTitlePolicy {
         return matterOf(title) != null
     }
 
-    /** 这篇反转是在说哪件事。辟谣已经抽成说法的，不再算反转。抽不出事情就不单独成组。 */
+    /**
+     * 这篇反转是在说哪件事。辟谣已经抽成说法的，不再算反转。抽不出事情就不单独成组。
+     * 只取紧挨关键词的那一个分句：「撤回对腾龙的收购提案，原计划…」只要「对腾龙的收购提案」。
+     */
     fun matterOf(title: String): String? {
         if (title.isBlank() || isSubstantiveDebunk(title)) return null
         val keyword = REVERSAL_ACTS.firstOrNull { title.contains(it) } ?: return null
-        val sides = title.split(keyword, limit = 2)
-        val candidate = sides.maxByOrNull { sideWeight(it) } ?: return null
-        val cleaned = trimMatter(candidate)
-        if (cleaned.length < 4) return null
-        return if (cleaned.length > 24) cleaned.take(24).trim() else cleaned
+        val at = title.indexOf(keyword)
+        val before = nearestMatter(AnomalyTitlePunctuationPolicy.splitOutside(title.substring(0, at), CLAUSE_BREAKS).asReversed())
+        val after = nearestMatter(AnomalyTitlePunctuationPolicy.splitOutside(title.substring(at + keyword.length), CLAUSE_BREAKS))
+        val cleaned = listOfNotNull(before, after).maxByOrNull { sideWeight(it) } ?: return null
+        return AnomalyTitlePunctuationPolicy.takeBalanced(cleaned, MaxCoreChars)
     }
+
+    private fun nearestMatter(clauses: List<String>): String? =
+        clauses.asSequence().map(::trimMatter).firstOrNull { it.length >= 4 }
 
     fun searchQuery(claim: String): String = "${claim.trim()}$DEBUNK_QUERY_SUFFIX"
 
@@ -80,16 +86,23 @@ object AnomalyReversalTitlePolicy {
         return found.toList()
     }
 
-    fun normalizeClaim(raw: String): String? {
+    /** 说法只取第一个够长的分句，后面的分句是评论或补充，不是被辟谣的那条说法。引号里面的逗号不断句。 */
+    fun normalizeClaim(raw: String): String? =
+        AnomalyTitlePunctuationPolicy.splitOutside(raw.trim().replace(CLAIM_LEAD_PUNCT, ""), CLAUSE_BREAKS)
+            .asSequence()
+            .mapNotNull(::normalizeClaimClause)
+            .firstOrNull()
+
+    private fun normalizeClaimClause(raw: String): String? {
         var text = raw.trim()
         text = text.replace(CLAIM_LEAD_PUNCT, "")
         text = text.replace(CLAIM_HEARSAY_HEAD, "")
         text = text.replace(TRAILING_VERDICT, "")
-        text = text.trim { it in LEAD_PUNCT || it == '的' }
+        text = AnomalyTitlePunctuationPolicy.trimEdges(text) { it in LEAD_PUNCT || it == '的' }
         text = text.replace(CLAIM_TAIL, "")
-        text = text.trim()
+        text = AnomalyTitlePunctuationPolicy.trimEdges(text) { it in LEAD_PUNCT || it == '的' }
         if (text.length < 4) return null
-        if (text.length > 24) text = text.take(24).trim()
+        text = AnomalyTitlePunctuationPolicy.takeBalanced(text, MaxCoreChars)
         if (text.length < 4) return null
         return text
     }
@@ -115,10 +128,16 @@ object AnomalyReversalTitlePolicy {
             prefix.endsWith("未")
     }
 
+    /** 分句边界。不含空格：「OpenAI 与 Anthropic」里的空格不是断句。 */
+    internal val CLAUSE_BREAKS = charArrayOf('，', ',', '。', '！', '!', '？', '?', '；', ';', '：', ':')
+
+    /** 说法、事情最多留这么多个字。 */
+    private const val MaxCoreChars = 24
     private const val DEBUNK_QUERY_SUFFIX = " 辟谣"
     private val CLAIM_LEAD_PUNCT = Regex("^[：:|｜\\s，,、]+")
     private val CLAIM_HEARSAY_HEAD = Regex("^(?:网传|谣传|传闻|传言|有消息称|网友称|所谓)")
-    private val CLAIM_TAIL = Regex("(?:的说法|一事|事件)$")
+    /** 说法后面的「消息、传言」是在指这条说法，不是说法本身：「“200亿欠款”消息不实」的说法是「200亿欠款」。 */
+    private val CLAIM_TAIL = Regex("(?:说法|消息|传言|传闻|一事|事件)$")
     private val MATTER_HEAD_FILLER = Regex("^(?:并|被|遭|受|已经|已被|出现|大|严重)+")
     private val MATTER_TAIL_FILLER = Regex("(?:了|的|出现|大|严重|并|被|遭|受)+$")
 
@@ -134,7 +153,7 @@ object AnomalyReversalTitlePolicy {
         "^(?:的)?(?:联盟|平台|中心|栏目|专区|矩阵|工作室|账号|机制|基地|渠道|网站|客户端|公众号|工作站|专班|小组|宣传|活动|行动|能力|技巧|方法|课程|课堂|培训|工作|信息|新闻|报道|文章|视频|师|员|官)",
     )
     private val REVERSAL_ACTS = listOf("误读", "澄清", "更正", "撤回", "否认", "反转", "实为", "并非")
-    private val MATTER_PUNCT = charArrayOf('，', ',', '。', '！', '？', '：', ':', '、', '；', ';', ' ', '「', '」', '"')
+    private val MATTER_PUNCT = charArrayOf('，', ',', '。', '！', '？', '：', ':', '、', '；', ';', ' ')
 
     private fun sideWeight(side: String): Int {
         val cjk = side.count { it.code in 0x4E00..0x9FFF }
@@ -142,12 +161,11 @@ object AnomalyReversalTitlePolicy {
     }
 
     private fun trimMatter(raw: String): String {
-        var text = raw.trim().trim { it in MATTER_PUNCT }
+        var text = AnomalyTitlePunctuationPolicy.trimEdges(raw) { it in MATTER_PUNCT }
         repeat(6) {
-            val next = text
-                .replace(MATTER_HEAD_FILLER, "")
-                .replace(MATTER_TAIL_FILLER, "")
-                .trim { it in MATTER_PUNCT }
+            val next = AnomalyTitlePunctuationPolicy.trimEdges(
+                text.replace(MATTER_HEAD_FILLER, "").replace(MATTER_TAIL_FILLER, ""),
+            ) { it in MATTER_PUNCT }
             if (next == text) return text
             text = next
         }

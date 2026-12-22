@@ -58,6 +58,7 @@ class ColdStartFirstScreenStore(
         val seated: Boolean = false,
         val merges: List<InboxTriageHeapMergeRule> = emptyList(),
         val ignoredSurgeTopics: List<String> = emptyList(),
+        val ignoredSurgeSeeds: Map<String, String> = emptyMap(),
     )
 
     @Serializable
@@ -114,6 +115,7 @@ class ColdStartFirstScreenStore(
                 userRules = InboxTriageUserRules(
                     merges = InboxTriageHeapUserPolicy.withRuleTitles(raw.merges, raw.heapRecords),
                     ignoredSurgeTopics = raw.ignoredSurgeTopics,
+                    ignoredSurgeSeeds = raw.ignoredSurgeSeeds,
                 ),
             )
         }
@@ -169,6 +171,7 @@ class ColdStartFirstScreenStore(
                     seated = raw.seated,
                     merges = InboxTriageHeapUserPolicy.withRuleTitles(raw.userRules.merges, raw.heapRecords),
                     ignoredSurgeTopics = raw.userRules.ignoredSurgeTopics,
+                    ignoredSurgeSeeds = raw.userRules.ignoredSurgeSeeds,
                 )
             },
             datePrefixOfComplete = slice.datePrefixOfComplete,

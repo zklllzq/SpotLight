@@ -197,7 +197,8 @@ fun LlmTaskRouter.clearNpuRuntimeCacheOnlyForSlot(
                     val shouldRemove = name == ".mnn_cache_version" ||
                         MmapCacheClearPolicy.isRuntimeCachefileName(name) ||
                         OpenClRuntimeCachePolicy.isChunkProgressFileName(name) ||
-                        OpenClRuntimeCachePolicy.isReadySnapshotFileName(name)
+                        OpenClRuntimeCachePolicy.isReadySnapshotFileName(name) ||
+                        OpenClRuntimeCachePolicy.isRuntimeChunkLimitsFileName(name)
                     if (shouldRemove && f.delete()) removed++
                 }
             }

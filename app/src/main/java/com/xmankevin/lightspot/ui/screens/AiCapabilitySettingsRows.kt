@@ -12,7 +12,6 @@ internal data class AiCapabilityRow(
     val title: String,
     val subtitle: String,
     val currentChoice: String?,
-    val choiceLabelOverride: String? = null,
     val forcedLevelDisplay: String,
 )
 
@@ -73,15 +72,17 @@ internal fun aiCapabilityBaseRows(uiState: LlmSettingsUiState): List<AiCapabilit
     ),
 )
 
-private fun groupChoiceDistinct(uiState: LlmSettingsUiState, groupId: String): List<String> =
+/** 合并组只有一个开关，不出现混合配置。还没读到的子项不把整组按成关闭。 */
+internal fun groupSwitchChoice(uiState: LlmSettingsUiState, groupId: String): String =
     LlmSettingsViewModel.mergedCapabilityGroups.getValue(groupId)
-        .map { uiState.capabilityChoices[it.key] ?: it.defaultChoice }
-        .distinct()
+        .firstNotNullOfOrNull { cap -> uiState.capabilityChoices[cap.key]?.takeIf { it != ModelChoice.DISABLED } }
+        ?: ModelChoice.DISABLED
 
-private fun groupForcedDistinct(uiState: LlmSettingsUiState, groupId: String): List<Int> =
+private fun groupForcedLevel(uiState: LlmSettingsUiState, groupId: String): Int =
     LlmSettingsViewModel.mergedCapabilityGroups.getValue(groupId)
-        .map { uiState.capabilityForcedLevels[it.key] ?: 0 }
-        .distinct()
+        .firstOrNull()
+        ?.let { uiState.capabilityForcedLevels[it.key] }
+        ?: 0
 
 /** 合并能力组行（速览 / 分流 / 画像 / 主题跟进 / 问题与研究 / 回顾与认知洞察）。 */
 internal fun aiCapabilityMergedRows(uiState: LlmSettingsUiState): List<AiCapabilityRow> {
@@ -95,35 +96,15 @@ private fun aiCapabilityMergedRowsUnfiltered(uiState: LlmSettingsUiState): List<
         id = "capability_group:article_decision",
         title = "AI 速览",
         subtitle = "快速预览单篇资讯的信息",
-        currentChoice = run {
-            val v = groupChoiceDistinct(uiState, "article_decision")
-            if (v.size == 1) v.first() else null
-        },
-        choiceLabelOverride = run {
-            val v = groupChoiceDistinct(uiState, "article_decision")
-            if (v.size == 1) null else "混合配置（按子能力）"
-        },
-        forcedLevelDisplay = run {
-            val lv = groupForcedDistinct(uiState, "article_decision")
-            if (lv.size == 1) forcedLevelLabel(lv.first()) else "混合配置（按子能力）"
-        }
+        currentChoice = groupSwitchChoice(uiState, "article_decision"),
+        forcedLevelDisplay = forcedLevelLabel(groupForcedLevel(uiState, "article_decision")),
     ),
     AiCapabilityRow(
         id = "capability_group:inbox_triage",
         title = "AI 分流",
         subtitle = "分流 24 小时内未读资讯",
-        currentChoice = run {
-            val v = groupChoiceDistinct(uiState, "inbox_triage")
-            if (v.size == 1) v.first() else null
-        },
-        choiceLabelOverride = run {
-            val v = groupChoiceDistinct(uiState, "inbox_triage")
-            if (v.size == 1) null else "混合配置（按子能力）"
-        },
-        forcedLevelDisplay = run {
-            val lv = groupForcedDistinct(uiState, "inbox_triage")
-            if (lv.size == 1) forcedLevelLabel(lv.first()) else "混合配置（按子能力）"
-        }
+        currentChoice = groupSwitchChoice(uiState, "inbox_triage"),
+        forcedLevelDisplay = forcedLevelLabel(groupForcedLevel(uiState, "inbox_triage")),
     ),
     AiCapabilityRow(
         id = "capability:${AiCapability.AI_USER_PROFILE.key}",
@@ -139,52 +120,22 @@ private fun aiCapabilityMergedRowsUnfiltered(uiState: LlmSettingsUiState): List<
         id = "capability_group:topic_follow",
         title = "AI 主题跟进",
         subtitle = "主题时间线、分歧对照、缺失视角、关注对象分析",
-        currentChoice = run {
-            val v = groupChoiceDistinct(uiState, "topic_follow")
-            if (v.size == 1) v.first() else null
-        },
-        choiceLabelOverride = run {
-            val v = groupChoiceDistinct(uiState, "topic_follow")
-            if (v.size == 1) null else "混合配置（按子能力）"
-        },
-        forcedLevelDisplay = run {
-            val lv = groupForcedDistinct(uiState, "topic_follow")
-            if (lv.size == 1) forcedLevelLabel(lv.first()) else "混合配置（按子能力）"
-        }
+        currentChoice = groupSwitchChoice(uiState, "topic_follow"),
+        forcedLevelDisplay = forcedLevelLabel(groupForcedLevel(uiState, "topic_follow")),
     ),
     AiCapabilityRow(
         id = "capability_group:research_tracking",
         title = "AI 问题与研究",
         subtitle = "问题盒子进展回捞与研究简报生成",
-        currentChoice = run {
-            val v = groupChoiceDistinct(uiState, "research_tracking")
-            if (v.size == 1) v.first() else null
-        },
-        choiceLabelOverride = run {
-            val v = groupChoiceDistinct(uiState, "research_tracking")
-            if (v.size == 1) null else "混合配置（按子能力）"
-        },
-        forcedLevelDisplay = run {
-            val lv = groupForcedDistinct(uiState, "research_tracking")
-            if (lv.size == 1) forcedLevelLabel(lv.first()) else "混合配置（按子能力）"
-        }
+        currentChoice = groupSwitchChoice(uiState, "research_tracking"),
+        forcedLevelDisplay = forcedLevelLabel(groupForcedLevel(uiState, "research_tracking")),
     ),
     AiCapabilityRow(
         id = "capability_group:review_insight",
         title = "AI 回顾与认知洞察",
         subtitle = "读后回顾、认知地图、兴趣漂移与盲点发现",
-        currentChoice = run {
-            val v = groupChoiceDistinct(uiState, "review_insight")
-            if (v.size == 1) v.first() else null
-        },
-        choiceLabelOverride = run {
-            val v = groupChoiceDistinct(uiState, "review_insight")
-            if (v.size == 1) null else "混合配置（按子能力）"
-        },
-        forcedLevelDisplay = run {
-            val lv = groupForcedDistinct(uiState, "review_insight")
-            if (lv.size == 1) forcedLevelLabel(lv.first()) else "混合配置（按子能力）"
-        }
+        currentChoice = groupSwitchChoice(uiState, "review_insight"),
+        forcedLevelDisplay = forcedLevelLabel(groupForcedLevel(uiState, "review_insight")),
     ),
 )
 

@@ -27,7 +27,7 @@ import com.xmankevin.lightspot.ui.shell.AppShellScrollStore
 class SettingsSubPageScrollStates internal constructor(
     val cloudLlm: ScrollState,
     val deepseek: ScrollState,
-    val aiCapability: ScrollState,
+    val aiCapability: LazyListState,
     val configImportExport: ScrollState,
     val podcastPersonalization: ScrollState,
     val dataCleanup: ScrollState,
@@ -121,7 +121,7 @@ fun rememberSettingsSubPageScrollStates(
         store,
         liveScrollEpoch(store, epochs, "settings:deepseek"),
     )
-    val aiCapability = restoredColumnScroll(
+    val aiCapability = restoredLazyScroll(
         "settings:ai_capability",
         store,
         liveScrollEpoch(store, epochs, "settings:ai_capability"),

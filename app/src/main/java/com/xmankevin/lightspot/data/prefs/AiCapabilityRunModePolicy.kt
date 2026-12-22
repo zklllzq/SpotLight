@@ -18,13 +18,14 @@ fun aiCapabilityChoiceAllowed(
 ): Boolean {
     val onDevice = aiCapabilityOnDeviceReady(rowId, availability)
     val podcast = rowId == "podcast"
-    val cloudText = availability.deepSeekReady
-    val podcastVoice = !podcast || availability.volcReady
+    // 播客「始终使用云端 / 无网络时端侧」的云端是豆包，不走 DeepSeek。
+    // 只有「端云协同」用 DeepSeek 写稿，再交给系统朗读。
+    val cloudReady = if (podcast) availability.volcReady else availability.deepSeekReady
     return when (choice) {
         ModelChoice.ALWAYS_ON_DEVICE -> onDevice
-        ModelChoice.ON_DEVICE_WHEN_OFFLINE -> onDevice && cloudText && podcastVoice
-        ModelChoice.CLOUD_ONLY -> cloudText && podcastVoice
-        ModelChoice.CLOUD_TEXT_SYSTEM_TTS -> podcast && cloudText
+        ModelChoice.ON_DEVICE_WHEN_OFFLINE -> onDevice && cloudReady
+        ModelChoice.CLOUD_ONLY -> cloudReady
+        ModelChoice.CLOUD_TEXT_SYSTEM_TTS -> podcast && availability.deepSeekReady
         else -> false
     }
 }
@@ -39,6 +40,13 @@ private fun aiCapabilityChoices(rowId: String): List<String> = buildList {
 fun aiCapabilityCanEnable(rowId: String, availability: AiCapabilityRunAvailability): Boolean =
     aiCapabilityChoices(rowId).any { aiCapabilityChoiceAllowed(rowId, it, availability) }
 
+/** 总开关打不开时的提示。AI 搜索只认 DeepSeek 和 Embedding，不认 Main。 */
+fun aiCapabilityEnableBlockedMessage(rowId: String): String = when (rowId) {
+    "semantic_search" -> "需要先配置 DeepSeek 密钥，或导入 Embedding 模型"
+    "podcast" -> "需要先配置豆包账号或 DeepSeek 密钥，或导入 Main 模型"
+    else -> "需要先配置 DeepSeek 密钥，或导入 Main 模型"
+}
+
 fun aiCapabilityFirstAllowedChoice(
     rowId: String,
     availability: AiCapabilityRunAvailability,
@@ -52,17 +60,22 @@ fun aiCapabilityChoiceBlockMessage(
     if (aiCapabilityChoiceAllowed(rowId, choice, availability)) return null
     val onDevice = aiCapabilityOnDeviceReady(rowId, availability)
     val podcast = rowId == "podcast"
+    val missingOnDevice = if (rowId == "semantic_search") {
+        "需要先导入 Embedding 模型"
+    } else {
+        "需要先导入 Main 模型"
+    }
     return when (choice) {
-        ModelChoice.ALWAYS_ON_DEVICE -> "需要先导入端侧模型"
+        ModelChoice.ALWAYS_ON_DEVICE -> missingOnDevice
         ModelChoice.ON_DEVICE_WHEN_OFFLINE -> when {
-            !onDevice -> "需要先导入端侧模型"
-            !availability.deepSeekReady -> "需要先配置 DeepSeek 密钥"
-            podcast && !availability.volcReady -> "需要先配置火山引擎账号"
+            !onDevice -> missingOnDevice
+            podcast && !availability.volcReady -> "需要先配置豆包账号"
+            !podcast && !availability.deepSeekReady -> "需要先配置 DeepSeek 密钥"
             else -> "当前不能使用这个运行方式"
         }
         ModelChoice.CLOUD_ONLY -> when {
-            !availability.deepSeekReady -> "需要先配置 DeepSeek 密钥"
-            podcast && !availability.volcReady -> "需要先配置火山引擎账号"
+            podcast && !availability.volcReady -> "需要先配置豆包账号"
+            !podcast && !availability.deepSeekReady -> "需要先配置 DeepSeek 密钥"
             else -> "当前不能使用这个运行方式"
         }
         ModelChoice.CLOUD_TEXT_SYSTEM_TTS -> "需要先配置 DeepSeek 密钥"

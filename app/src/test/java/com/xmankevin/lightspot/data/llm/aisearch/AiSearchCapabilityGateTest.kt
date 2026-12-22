@@ -12,7 +12,7 @@ class AiSearchCapabilityGateTest {
         assertTrue(canSelectOnDeviceAiSearch(AiSearchSetting.EMBEDDING, embedDeployed = true, mainDeployed = false).allowed)
         val blocked = canSelectOnDeviceAiSearch(AiSearchSetting.EMBEDDING, embedDeployed = false, mainDeployed = true)
         assertFalse(blocked.allowed)
-        assertEquals("需要导入 Embedding 模型", blocked.toast)
+        assertEquals("需要先导入 Embedding 模型", blocked.toast)
     }
 
     @Test
@@ -24,13 +24,13 @@ class AiSearchCapabilityGateTest {
                 mainDeployed = true,
             ).allowed,
         )
-        assertFalse(
-            canSelectOnDeviceAiSearch(
-                AiSearchSetting.EMBEDDING_PLUS_MAIN,
-                embedDeployed = true,
-                mainDeployed = false,
-            ).allowed,
+        val missingMain = canSelectOnDeviceAiSearch(
+            AiSearchSetting.EMBEDDING_PLUS_MAIN,
+            embedDeployed = true,
+            mainDeployed = false,
         )
+        assertFalse(missingMain.allowed)
+        assertEquals("需要先导入 Main 模型", missingMain.toast)
     }
 
     @Test

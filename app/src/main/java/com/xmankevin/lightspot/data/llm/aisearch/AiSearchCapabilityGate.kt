@@ -16,16 +16,16 @@ fun canSelectOnDeviceAiSearch(
         AiSearchSetting.EMBEDDING -> if (embedDeployed) {
             AiSearchCapabilityDecision(allowed = true)
         } else {
-            AiSearchCapabilityDecision(allowed = false, toast = "需要导入 Embedding 模型")
+            AiSearchCapabilityDecision(allowed = false, toast = "需要先导入 Embedding 模型")
         }
         AiSearchSetting.EMBEDDING_PLUS_MAIN -> when {
             embedDeployed && mainDeployed -> AiSearchCapabilityDecision(allowed = true)
             !embedDeployed && !mainDeployed -> AiSearchCapabilityDecision(
                 allowed = false,
-                toast = "需要导入 Embedding、Main 模型",
+                toast = "需要先导入 Embedding 模型和 Main 模型",
             )
-            !embedDeployed -> AiSearchCapabilityDecision(allowed = false, toast = "需要导入 Embedding 模型")
-            else -> AiSearchCapabilityDecision(allowed = false, toast = "需要导入 Main 模型")
+            !embedDeployed -> AiSearchCapabilityDecision(allowed = false, toast = "需要先导入 Embedding 模型")
+            else -> AiSearchCapabilityDecision(allowed = false, toast = "需要先导入 Main 模型")
         }
     }
 }

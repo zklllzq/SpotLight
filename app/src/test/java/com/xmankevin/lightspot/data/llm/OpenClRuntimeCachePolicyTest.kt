@@ -23,7 +23,7 @@ class OpenClRuntimeCachePolicyTest {
         assertFalse(OpenClRuntimeCachePolicy.isSerialChunkCacheReady(dir))
         assertEquals(setOf(1), OpenClRuntimeCachePolicy.inferCompletedSizes(dir))
         assertArrayEquals(
-            intArrayOf(64, 128, 256, 512),
+            intArrayOf(2, 4, 8, 16, 32, 64, 128, 256, 512),
             OpenClRuntimeCachePolicy.sizesNeedingWarmup(dir),
         )
     }
@@ -33,8 +33,21 @@ class OpenClRuntimeCachePolicyTest {
         val dir = tmp.newFolder("opencl_full")
         val f = java.io.File(dir, "model_1_mnn_cachefile.bin")
         f.writeBytes(ByteArray(3_700_000))
+        OpenClRuntimeCachePolicy.markRuntimeChunkLimits(dir)
         assertTrue(OpenClRuntimeCachePolicy.isSerialChunkCacheReady(dir))
         assertArrayEquals(intArrayOf(), OpenClRuntimeCachePolicy.sizesNeedingWarmup(dir))
+    }
+
+    @Test
+    fun legacyFullCache_withoutRuntimeLimits_recompilesPaddedSizes() {
+        val dir = tmp.newFolder("opencl_legacy")
+        java.io.File(dir, "model_1_mnn_cachefile.bin").writeBytes(ByteArray(3_700_000))
+        OpenClRuntimeCachePolicy.markSerialComplete(dir)
+        assertTrue(OpenClRuntimeCachePolicy.isSerialChunkCacheReady(dir))
+        assertArrayEquals(
+            intArrayOf(2, 4, 8, 16, 32),
+            OpenClRuntimeCachePolicy.sizesNeedingWarmup(dir),
+        )
     }
 
     @Test
@@ -45,7 +58,7 @@ class OpenClRuntimeCachePolicyTest {
         OpenClRuntimeCachePolicy.recordCompletedSize(dir, 64)
         assertEquals(setOf(1, 64), OpenClRuntimeCachePolicy.inferCompletedSizes(dir))
         assertArrayEquals(
-            intArrayOf(128, 256, 512),
+            intArrayOf(2, 4, 8, 16, 32, 128, 256, 512),
             OpenClRuntimeCachePolicy.sizesNeedingWarmup(dir),
         )
     }
@@ -61,7 +74,7 @@ class OpenClRuntimeCachePolicyTest {
         assertFalse(OpenClRuntimeCachePolicy.isSerialChunkCacheReady(dir))
         assertFalse(OpenClRuntimeCachePolicy.snapshotReadyCache(dir))
         assertArrayEquals(
-            intArrayOf(1, 64, 128, 256, 512),
+            OpenClChunkWarmupSizes.SERIAL,
             OpenClRuntimeCachePolicy.sizesNeedingWarmup(dir),
         )
     }
@@ -83,7 +96,10 @@ class OpenClRuntimeCachePolicyTest {
             OpenClChunkWarmupSizes.GPU_RUNTIME.toSet(),
             OpenClRuntimeCachePolicy.inferCompletedSizes(dir),
         )
-        assertArrayEquals(intArrayOf(), OpenClRuntimeCachePolicy.sizesNeedingWarmup(dir))
+        assertArrayEquals(
+            intArrayOf(2, 4, 8, 16, 32),
+            OpenClRuntimeCachePolicy.sizesNeedingWarmup(dir),
+        )
     }
 
     @Test
@@ -93,13 +109,13 @@ class OpenClRuntimeCachePolicyTest {
         OpenClRuntimeCachePolicy.markSerialComplete(dir)
         assertFalse(OpenClRuntimeCachePolicy.isSerialChunkCacheReady(dir))
         assertArrayEquals(
-            intArrayOf(64, 128, 256, 512),
+            intArrayOf(2, 4, 8, 16, 32, 64, 128, 256, 512),
             OpenClRuntimeCachePolicy.sizesNeedingWarmup(dir),
         )
     }
 
     @Test
-    fun sidecarComplete_withReadySnapshot_needsNoWarmupAfterRestore() {
+    fun sidecarComplete_withReadySnapshot_stillRecompilesLegacyPaddedSizes() {
         val dir = tmp.newFolder("opencl_snap_small")
         val live = java.io.File(dir, "model_1_mnn_cachefile.bin")
         live.writeBytes(ByteArray(2_500_000))
@@ -110,7 +126,10 @@ class OpenClRuntimeCachePolicyTest {
         assertFalse(OpenClRuntimeCachePolicy.isSerialChunkCacheReady(dir))
         assertTrue(OpenClRuntimeCachePolicy.restoreReadyCacheIfClobbered(dir))
         assertTrue(OpenClRuntimeCachePolicy.isSerialChunkCacheReady(dir))
-        assertArrayEquals(intArrayOf(), OpenClRuntimeCachePolicy.sizesNeedingWarmup(dir))
+        assertArrayEquals(
+            intArrayOf(2, 4, 8, 16, 32),
+            OpenClRuntimeCachePolicy.sizesNeedingWarmup(dir),
+        )
     }
 
     @Test

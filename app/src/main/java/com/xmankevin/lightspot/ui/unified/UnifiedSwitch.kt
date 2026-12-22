@@ -22,11 +22,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp as lerpColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
@@ -144,7 +146,9 @@ private fun LiquidToggleSwitch(
     val selectedState = rememberUpdatedState(checked)
     val onChangeState = rememberUpdatedState(onCheckedChange)
     val enabledState = rememberUpdatedState(enabled)
+    val touchSlopState = rememberUpdatedState(LocalViewConfiguration.current.touchSlop)
     var didDrag by remember { mutableStateOf(false) }
+    var dragTravel by remember { mutableStateOf(Offset.Zero) }
     var fraction by remember { mutableFloatStateOf(if (checked) 1f else 0f) }
     val animation = remember(scope) {
         DampedDragAnimation(
@@ -154,7 +158,10 @@ private fun LiquidToggleSwitch(
             visibilityThreshold = 0.001f,
             initialScale = 1f,
             pressedScale = 1.5f,
-            onDragStarted = {},
+            onDragStarted = {
+                didDrag = false
+                dragTravel = Offset.Zero
+            },
             onDragStopped = {
                 if (!enabledState.value) return@DampedDragAnimation
                 if (didDrag) {
@@ -165,10 +172,14 @@ private fun LiquidToggleSwitch(
                     fraction = if (selectedState.value) 0f else 1f
                     onChangeState.value(fraction == 1f)
                 }
+                dragTravel = Offset.Zero
             },
             onDrag = { _, dragAmount ->
                 if (!enabledState.value) return@DampedDragAnimation
-                if (!didDrag) didDrag = dragAmount.x != 0f
+                dragTravel += dragAmount
+                if (!didDrag && liquidToggleTreatAsDrag(dragTravel.getDistance(), touchSlopState.value)) {
+                    didDrag = true
+                }
                 val delta = dragAmount.x / dragWidth
                 fraction = if (isLtr) {
                     (fraction + delta).fastCoerceIn(0f, 1f)
@@ -230,3 +241,7 @@ private fun LiquidToggleSwitch(
         )
     }
 }
+
+/** 位移不超过系统点击阈值时仍按点击切换；超过才按拖动落点。 */
+internal fun liquidToggleTreatAsDrag(travelPx: Float, touchSlopPx: Float): Boolean =
+    travelPx > touchSlopPx

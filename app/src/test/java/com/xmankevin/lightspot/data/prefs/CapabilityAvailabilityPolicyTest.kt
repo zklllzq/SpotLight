@@ -92,6 +92,21 @@ class CapabilityAvailabilityPolicyTest {
     }
 
     @Test
+    fun loseApiKey_doesNotDisablePodcastCloudOnly() {
+        val choices = mapOf(
+            AiCapability.PODCAST.key to ModelChoice.CLOUD_ONLY,
+            AiCapability.MULTI_SUMMARY.key to ModelChoice.CLOUD_ONLY,
+        )
+        val disabled = CapabilityAvailabilityPolicy.capabilitiesToForceDisable(
+            previous = hasAll,
+            current = hasAll.copy(deepSeekKeyPresent = false),
+            currentChoiceByCapabilityKey = choices,
+        )
+        assertTrue(AiCapability.MULTI_SUMMARY.key in disabled)
+        assertTrue(AiCapability.PODCAST.key !in disabled)
+    }
+
+    @Test
     fun loseMain_disablesAlwaysOnDevice() {
         val choices = mapOf(
             AiCapability.HOME_INBOX_TRIAGE.key to ModelChoice.ALWAYS_ON_DEVICE,
