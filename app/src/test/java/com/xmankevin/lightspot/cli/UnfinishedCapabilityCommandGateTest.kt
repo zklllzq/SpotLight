@@ -9,7 +9,7 @@ class UnfinishedCapabilityCommandGateTest {
     fun hiddenGroupsAreGated() {
         assertTrue(UnfinishedCapabilityCommandGate.applies("capability_group:topic_follow"))
         assertTrue(UnfinishedCapabilityCommandGate.applies("capability_group:research_tracking"))
-        assertTrue(UnfinishedCapabilityCommandGate.applies(" capability_group:review_insight "))
+        assertFalse(UnfinishedCapabilityCommandGate.applies(" capability_group:review_insight "))
     }
 
     @Test

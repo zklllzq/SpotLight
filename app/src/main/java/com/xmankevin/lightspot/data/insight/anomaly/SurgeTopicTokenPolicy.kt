@@ -8,6 +8,9 @@ import com.xmankevin.lightspot.data.insight.triage.isEventPhraseTopic
  * 不从长标题里硬切三个字；纯符号、单字、短外文碎片不上报。
  */
 object SurgeTopicTokenPolicy {
+    /** 检索和骤增计数的切词长度，不是组名上限；组名上限见 [AnomalyTopicPolicy.MAX_CHARS]。 */
+    private const val TOKEN_MAX_CHARS = 12
+
     /** 标题里能当骤增组名的事件短语。检索仍用 [tokensInTitle]。 */
     fun eventPhrasesInTitle(title: String): List<String> =
         tokensInTitle(title).filter { isEventPhraseTopic(it) }
@@ -29,7 +32,7 @@ object SurgeTopicTokenPolicy {
             }
             // 一整句中文超过 12 字时，整句会被丢掉，检索词只剩句尾短碎片（如「被严重误读了」）。
             // 留开头 8 字和结尾 6 字，搜索和命中都还能对上这篇的话题。
-            if (tokenKind == 1 && token.length > 12) {
+            if (tokenKind == 1 && token.length > TOKEN_MAX_CHARS) {
                 val head = token.take(8)
                 val tail = token.takeLast((token.length - 8).coerceIn(4, 8))
                 if (isReportable(head, 1)) out.add(head)
@@ -59,7 +62,7 @@ object SurgeTopicTokenPolicy {
         if (kind == 2 && token.length < 4) return false
         if (kind == 2 && token.lowercase() in ENGLISH_STOP) return false
         if (kind == 1 && token in CJK_LEAD_IN) return false
-        if (token.length > 12) return false
+        if (token.length > TOKEN_MAX_CHARS) return false
         return true
     }
 

@@ -43,7 +43,6 @@ object CliProductSurface {
         "watchlist",
         "question_box",
         "brief_builder",
-        "reading_insights",
         "config_import_export",
         "data_cleanup",
         "permission_check",
@@ -95,7 +94,7 @@ object CliProductSurface {
             )
         }
         settingsL2Keys.forEach { key ->
-            val gate = if (key in setOf("watchlist", "question_box", "brief_builder", "reading_insights")) {
+            val gate = if (key in setOf("watchlist", "question_box", "brief_builder")) {
                 "research_tools"
             } else {
                 null

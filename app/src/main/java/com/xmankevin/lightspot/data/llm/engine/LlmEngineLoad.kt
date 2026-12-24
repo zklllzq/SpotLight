@@ -33,7 +33,6 @@ internal class LlmEngineLoad(
         includeDraft: Boolean = false,
         forceCpuForRetry: Boolean? = null,
         taskType: LlmTaskRouter.TaskType? = null,
-        allowCpuGpuForValidation: Boolean = false,
         forcedLevel: Int = 0,
         @Suppress("UNUSED_PARAMETER", "DeprecatedCallableAddReplaceWith")
         preferDraftAsMain: Boolean = false,

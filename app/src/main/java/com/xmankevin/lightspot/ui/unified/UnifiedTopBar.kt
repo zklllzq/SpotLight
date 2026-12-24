@@ -91,6 +91,7 @@ internal val TopBarToolbarTopPadding = 4.dp
 private fun UnifiedTopBarPrimaryToolbarRow(
     toolbarRowStartPadding: Dp,
     toolbarBottomPadding: Dp,
+    growForSubtitle: Boolean = false,
     content: @Composable RowScope.() -> Unit,
 ) {
     Row(
@@ -102,7 +103,13 @@ private fun UnifiedTopBarPrimaryToolbarRow(
                 end = TopBarToolbarEndPadding,
                 bottom = toolbarBottomPadding,
             )
-            .height(TopBarHomeSearchRowHeight),
+            .then(
+                if (growForSubtitle) {
+                    Modifier.heightIn(min = TopBarHomeSearchRowHeight)
+                } else {
+                    Modifier.height(TopBarHomeSearchRowHeight)
+                },
+            ),
         verticalAlignment = Alignment.CenterVertically,
         content = content,
     )
@@ -210,6 +217,8 @@ fun UnifiedTopBar(
     /** 左侧返回/收起按钮的 contentDescription；不传时 backIcon 用「取消」、默认箭头用「返回」 */
     backContentDescription: String? = null,
     title: String? = null,
+    /** 主标题下方的副标题；书房主列表用来显示累计使用时长。 */
+    subtitleContent: @Composable (() -> Unit)? = null,
     searchContent: @Composable RowScope.() -> Unit = {},
     filterContent: @Composable (() -> Unit)? = null,
     filterVisible: Boolean = true,
@@ -359,6 +368,7 @@ fun UnifiedTopBar(
                     UnifiedTopBarPrimaryToolbarRow(
                         toolbarRowStartPadding = toolbarRowStartPadding,
                         toolbarBottomPadding = toolbarBottomPadding,
+                        growForSubtitle = subtitleContent != null,
                     ) {
                         if (onBack != null) {
                             val backDesc = backContentDescription ?: when {
@@ -395,26 +405,29 @@ fun UnifiedTopBar(
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxWidth()
-                                .height(TopBarHomeSearchRowHeight),
+                                .heightIn(min = TopBarHomeSearchRowHeight),
                             contentAlignment = Alignment.CenterStart,
                         ) {
-                            when {
-                                titleContent != null -> titleContent()
-                                title != null -> Text(
-                                    displayCopyForUi(title, DisplayTextKind.Title),
-                                    style = MaterialTheme.typography.labelLarge.copy(
-                                        fontSize = 18.sp,
-                                        lineHeight = androidx.compose.ui.unit.TextUnit.Unspecified
-                                    ),
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 4.dp),
-                                    textAlign = TextAlign.Start
-                                )
-                                else -> { /* empty */ }
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                when {
+                                    titleContent != null -> titleContent()
+                                    title != null -> Text(
+                                        displayCopyForUi(title, DisplayTextKind.Title),
+                                        style = MaterialTheme.typography.labelLarge.copy(
+                                            fontSize = 18.sp,
+                                            lineHeight = androidx.compose.ui.unit.TextUnit.Unspecified
+                                        ),
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 4.dp),
+                                        textAlign = TextAlign.Start
+                                    )
+                                    else -> { /* empty */ }
+                                }
+                                subtitleContent?.invoke()
                             }
                         }
                         Spacer(Modifier.width(titleToActionsSpacing))

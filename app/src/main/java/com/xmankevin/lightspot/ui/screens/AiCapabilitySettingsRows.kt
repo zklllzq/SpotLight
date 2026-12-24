@@ -130,13 +130,6 @@ private fun aiCapabilityMergedRowsUnfiltered(uiState: LlmSettingsUiState): List<
         currentChoice = groupSwitchChoice(uiState, "research_tracking"),
         forcedLevelDisplay = forcedLevelLabel(groupForcedLevel(uiState, "research_tracking")),
     ),
-    AiCapabilityRow(
-        id = "capability_group:review_insight",
-        title = "AI 回顾与认知洞察",
-        subtitle = "读后回顾、认知地图、兴趣漂移与盲点发现",
-        currentChoice = groupSwitchChoice(uiState, "review_insight"),
-        forcedLevelDisplay = forcedLevelLabel(groupForcedLevel(uiState, "review_insight")),
-    ),
 )
 
 /** 「端侧后端」菜单当前选中档位；合并组内子能力档位不一致时返回 -1（无选中）。 */

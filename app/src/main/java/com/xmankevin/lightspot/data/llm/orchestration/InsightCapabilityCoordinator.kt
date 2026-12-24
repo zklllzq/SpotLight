@@ -2,12 +2,10 @@ package com.xmankevin.lightspot.data.llm.orchestration
 import android.util.Log
 import com.xmankevin.lightspot.data.insight.store.BriefDraftEntry
 import com.xmankevin.lightspot.data.insight.store.InsightStatusMeta
-import com.xmankevin.lightspot.data.insight.store.ReadingInsightSnapshot
 import com.xmankevin.lightspot.data.insight.store.TopicInsight
 import com.xmankevin.lightspot.data.model.FeedItem
 import com.xmankevin.lightspot.data.prefs.AiCapability
 import com.xmankevin.lightspot.data.prefs.BriefBuilderDataStore
-import com.xmankevin.lightspot.data.prefs.ReadingInsightsDataStore
 import com.xmankevin.lightspot.data.prefs.TopicInsightDataStore
 import java.util.UUID
 
@@ -15,14 +13,13 @@ import com.xmankevin.lightspot.data.llm.AiCapabilityDisabledException
 import com.xmankevin.lightspot.data.llm.AiCapabilityRunners
 import com.xmankevin.lightspot.data.llm.LlmTaskRouter
 /**
- * 主题分析 / 读后回顾 / 简报 / 关注对象：何时跑 + 落库。
+ * 主题分析 / 简报 / 关注对象：何时跑 + 落库。
  * 推理只订 [AiCapabilityRunners]，不订 Router 的 generate/build。
  */
 class InsightCapabilityCoordinator(
     private val runners: AiCapabilityRunners,
     private val router: LlmTaskRouter,
     private val topicInsightStore: TopicInsightDataStore,
-    private val readingInsightsStore: ReadingInsightsDataStore,
     private val briefBuilderStore: BriefBuilderDataStore,
 ) {
     suspend fun refreshTopicInsight(topicKey: String, items: List<FeedItem>): Unit = com.xmankevin.lightspot.util.perf.PerfTrace.asyncSection("InsightCapabilityCoordinator.refreshTopicInsight") {
@@ -63,37 +60,6 @@ class InsightCapabilityCoordinator(
                     generatedAt = System.currentTimeMillis(),
                     inputSignature = signature,
                 ),
-            ),
-        )
-    }
-
-    suspend fun refreshReadingInsights(highlights: List<String>, topics: List<String>): Unit = com.xmankevin.lightspot.util.perf.PerfTrace.asyncSection("InsightCapabilityCoordinator.refreshReadingInsights") {
-        val usableHighlights = highlights.map { it.trim() }.filter { it.isNotBlank() }
-        val usableTopics = topics.map { it.trim() }.filter { it.isNotBlank() }
-        if (usableHighlights.isEmpty() && usableTopics.isEmpty()) return
-        val period = "近期"
-        val existing = readingInsightsStore.getAll().firstOrNull { it.periodLabel == period }
-        if (existing != null && System.currentTimeMillis() - existing.generatedAt < STALE_MS) return
-        val review = runIfEnabled(AiCapability.HOME_AI_REVIEW) {
-            runners.homeAiReview.generateDailyReview(usableHighlights.ifEmpty { usableTopics }).getOrNull().orEmpty()
-        }
-        val map = runIfEnabled(AiCapability.COGNITIVE_MAP) {
-            runners.cognitiveMap.buildCognitiveMapSummary(usableTopics.ifEmpty { usableHighlights }).getOrNull().orEmpty()
-        }
-        val drift = runIfEnabled(AiCapability.INTEREST_DRIFT) {
-            runners.interestDrift.buildInterestDriftInsight(usableTopics.ifEmpty { usableHighlights }).getOrNull().orEmpty()
-        }
-        if (review.isNullOrEmpty() && map.isNullOrEmpty() && drift.isNullOrEmpty()) return
-        val driftLines = drift.orEmpty()
-        readingInsightsStore.append(
-            ReadingInsightSnapshot(
-                id = UUID.randomUUID().toString(),
-                periodLabel = period,
-                generatedAt = System.currentTimeMillis(),
-                focusTopics = map?.takeIf { it.isNotEmpty() } ?: usableTopics.take(6),
-                driftTopics = driftLines.take(2),
-                blindSpots = driftLines.drop(2),
-                suggestions = review.orEmpty(),
             ),
         )
     }

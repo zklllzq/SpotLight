@@ -513,7 +513,7 @@ class LlmSettingsViewModel(
                         val dynamicShapeNote = when (dynamicShape) {
                             true -> "；支持动态形状"
                             false -> "；不支持动态形状"
-                            null -> "；动态形状检测未完成（主模型已能加载）"
+                            null -> ""
                         }
                         "${slot.displayName}加载校验通过$dynamicShapeNote"
                     } else {
@@ -562,7 +562,7 @@ class LlmSettingsViewModel(
                     val draftShapeNote = when (draftDynamicShape) {
                         true -> "；支持动态形状"
                         false -> "；不支持动态形状"
-                        null -> "；动态形状检测未完成"
+                        null -> ""
                     }
                     "${slot.displayName} 加载校验通过$draftShapeNote"
                 } else {

@@ -830,6 +830,10 @@ class CliFingerContractTest {
         CliHitTargets.clear()
         assertFalse(CliArrivePolicy.alreadyOnTargetSurface("tab=2;sub=more_settings", hdr, false))
         assertTrue(CliArrivePolicy.alreadyOnTargetSurface("tab=2;sub=more_settings", hdr, true))
+        val readingMore = CliListScrollSurfaces.byId.getValue("list.scroll.my_ai_profile_reading")
+        assertEquals("settings.profile.reading.more", readingMore.settingsL3Command)
+        assertFalse(CliArrivePolicy.alreadyOnTargetSurface("tab=2;sub=my_ai_profile", readingMore, false))
+        assertTrue(CliArrivePolicy.alreadyOnTargetSurface("tab=2;sub=my_ai_profile", readingMore, true))
     }
 
     @Test

@@ -23,6 +23,7 @@ class ConfigExportImportRuntime internal constructor(
     internal val content: ConfigImportContentStores,
     internal val ai: ConfigImportAiStores,
     internal val podcast: ConfigImportPodcastStores,
+    internal val usageDuration: com.xmankevin.lightspot.data.usage.AppUsageDurationRuntime? = null,
 ) {
     internal fun streamDependencies(
         context: Context,
@@ -32,6 +33,7 @@ class ConfigExportImportRuntime internal constructor(
         content = content,
         ai = ai,
         podcast = podcast,
+        usageDuration = usageDuration,
         onProgress = onProgress,
     )
 

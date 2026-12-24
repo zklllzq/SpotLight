@@ -14,6 +14,8 @@ object AppShellScrollKeys {
 
     fun inferenceDetail(namespace: String, taskId: String): String = "$namespace:inference:$taskId"
 
+    fun profileReadingMore(namespace: String): String = "$namespace:profile_reading_more"
+
     fun forSubPage(route: SubPageRoute): List<String> = when (route) {
         SubPageRoute.CloudLlm -> listOf("settings:cloud_llm")
         SubPageRoute.Deepseek -> listOf("settings:deepseek")
@@ -30,7 +32,6 @@ object AppShellScrollKeys {
         SubPageRoute.QuestionBox -> listOf("settings:question_box")
         SubPageRoute.NotInterested -> listOf("settings:not_interested")
         SubPageRoute.BriefBuilder -> listOf("settings:brief_builder")
-        SubPageRoute.ReadingInsights -> listOf("settings:reading_insights")
         SubPageRoute.MyAiProfile -> listOf("settings:my_ai_profile")
         SubPageRoute.TopicClassification -> listOf(
             "settings:topic_classification",
@@ -49,5 +50,6 @@ object AppShellScrollKeys {
         is ChildPaneRoute.Podcast -> emptyList()
         ChildPaneRoute.HdrVerification -> listOf(HDR_VERIFICATION)
         ChildPaneRoute.LiveVerification -> listOf(LIVE_VERIFICATION)
+        ChildPaneRoute.ProfileReadingMore -> listOf(profileReadingMore(namespace))
     }
 }

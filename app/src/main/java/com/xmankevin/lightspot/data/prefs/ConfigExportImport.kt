@@ -22,8 +22,10 @@ import com.xmankevin.lightspot.data.insight.triage.exportValue
 import com.xmankevin.lightspot.data.insight.store.ArticleInsight
 import com.xmankevin.lightspot.data.insight.store.ReadLaterEntry
 import com.xmankevin.lightspot.data.llm.InferenceTaskRecord
+import com.xmankevin.lightspot.data.llm.prevec.VectorStore
 import com.xmankevin.lightspot.data.model.FeedItem
 import com.xmankevin.lightspot.data.source.FeedRepository
+import com.xmankevin.lightspot.data.source.FeedSource
 import com.xmankevin.lightspot.data.source.NotInterestedFeedItemRecovery
 import com.xmankevin.lightspot.util.image.FeedCoverLoadCoordinator
 import kotlinx.coroutines.Dispatchers
@@ -75,7 +77,11 @@ object ConfigExportImport {
 
     suspend fun readFromDataStores(
         runtime: ConfigExportImportRuntime,
-    ): ExportedConfig {
+    ): ExportedConfig = assembleExportedConfig(collectExportAssembly(runtime))
+
+    private suspend fun collectExportAssembly(
+        runtime: ConfigExportImportRuntime,
+    ): ExportAssembly {
         val favoritesDataStore = runtime.content.favoritesDataStore
         val readLinksDataStore = runtime.content.readLinksDataStore
         val rssSourceDataStore = runtime.content.rssSourceDataStore
@@ -94,6 +100,7 @@ object ConfigExportImport {
         val onDeviceLlmDataStore = runtime.ai.onDeviceLlmDataStore
         val articleInsightDataStore = runtime.ai.articleInsightDataStore
         val vectorStore = runtime.ai.vectorStore
+        val notInterestedVectorStore = runtime.ai.notInterestedVectorStore
         val vectorizedLinksDataStore = runtime.ai.vectorizedLinksDataStore
         val inboxTriageDataStore = runtime.ai.inboxTriageDataStore
         val inferenceTaskHistoryDataStore = runtime.ai.inferenceTaskHistoryDataStore
@@ -110,38 +117,14 @@ object ConfigExportImport {
             feedRepository.getCachedOnly().filter { it.link in favoriteLinkSet },
         ).associateBy { it.link }
         // 仅导出收藏文章；已读、show_original 仅在此列表中，已读未收藏的不导出已读，未收藏的不导出 show_original
-        val favoriteArticles = favoriteLinks.mapNotNull { link ->
-            val item = cachedByLink[link] ?: return@mapNotNull null
-            val trans = feedRepository.getTranslationCache(link)
-            val showOriginal = showOriginalDataStore.getShowOriginal(link) ?: true
-            val showOriginalTitleInList = if (trans != null && trans.translatedTitle.isNotBlank())
-                showOriginalTitleInListDataStore.getShowOriginalTitleInList(link) else null
-            // 导出时若无封面则从正文首图补全，便于导出文件含封面 URL 并写入 image_cache_data
-            val coverUrl = item.imageUrl?.takeIf { it.isNotBlank() }
-                ?: item.imageUrls.firstOrNull()?.takeIf { it.isNotBlank() }
-                ?: item.descriptionHtml?.let { html ->
-                    try {
-                        org.jsoup.Jsoup.parse(html, item.link).select("img[src]").firstOrNull()?.attr("abs:src")?.takeIf { it.startsWith("http", ignoreCase = true) }
-                    } catch (_: Exception) { null }
-                }
-            val imageUrlsExport = if (item.imageUrls.isNotEmpty()) item.imageUrls else coverUrl?.let { listOf(it) } ?: emptyList()
-            ExportedFavoriteArticle(
-                link = link,
-                isRead = link in readLinks,
-                title = item.title,
-                coverImageUrl = coverUrl,
-                imageUrls = imageUrlsExport,
-                description = item.description.takeIf { it.isNotBlank() },
-                descriptionHtml = item.descriptionHtml?.takeIf { it.isNotBlank() },
-                pubDate = item.pubDate,
-                source = item.source,
-                translatedTitle = trans?.translatedTitle?.takeIf { it.isNotBlank() },
-                translatedBody = trans?.translatedBody?.takeIf { it.isNotBlank() },
-                translatedGeneratedAt = trans?.generatedAt?.takeIf { it > 0L },
-                showOriginal = showOriginal,
-                showOriginalTitleInList = showOriginalTitleInList
-            )
-        }
+        val favoriteArticles = exportFavoriteArticles(
+            favoriteLinks = favoriteLinks,
+            cachedByLink = cachedByLink,
+            readLinks = readLinks,
+            feedRepository = feedRepository,
+            showOriginalDataStore = showOriginalDataStore,
+            showOriginalTitleInListDataStore = showOriginalTitleInListDataStore,
+        )
         val articleInsights = withContext(Dispatchers.IO) {
             articleInsightDataStore.getAll().takeIf { it.isNotEmpty() }
         }
@@ -164,23 +147,7 @@ object ConfigExportImport {
         val customTopics = topicClassificationDataStore.getCustomTopics()
         val hiddenTags = topicClassificationDataStore.getHiddenTags()
         val tagRenameAliases = topicClassificationDataStore.getTagRenameAliases()
-        val llmSettings = ExportedLlmSettings(
-            modelChoiceMultiSummary = onDeviceLlmDataStore.modelChoiceMultiSummary.first(),
-            modelChoiceFavoriteSummary = onDeviceLlmDataStore.modelChoiceFavoriteSummary.first(),
-            modelChoiceTranslation = onDeviceLlmDataStore.modelChoiceTranslation.first(),
-            modelChoiceTopicClassify = onDeviceLlmDataStore.modelChoiceTopicClassify.first(),
-            modelChoiceSemanticSearch = onDeviceLlmDataStore.modelChoiceSemanticSearch.first(),
-            modelChoicePodcast = onDeviceLlmDataStore.modelChoicePodcast.first(),
-            modelChoicePodcastTts = onDeviceLlmDataStore.modelChoicePodcastTts.first(),
-            useLookahead = null,
-            capabilityModelChoices = onDeviceLlmDataStore.exportAllCapabilityModelChoices(),
-            capabilityForcedLevels = onDeviceLlmDataStore.exportAllCapabilityForcedLevels(),
-            capabilityCloudModels = onDeviceLlmDataStore.exportAllCapabilityCloudModels(),
-            capabilityForcedLevelSchema = CAPABILITY_FORCED_LEVEL_SCHEMA_V14617,
-            embeddingBackendMode = onDeviceLlmDataStore.getEmbeddingBackendMode(),
-            modelResidencyEnabled = onDeviceLlmDataStore.getModelResidencyEnabled(),
-            preVecForegroundAllowed = onDeviceLlmDataStore.getPreVecForegroundAllowed(),
-        )
+        val llmSettings = exportLlmSettings(onDeviceLlmDataStore)
         val (vectorStoreDim, vectorStoreEntries) = if (vectorStore != null && vectorStore.isAvailable()) {
             val dim = vectorStore.getDimension()
             if (dim > 0 && favoriteLinks.isNotEmpty()) {
@@ -188,25 +155,11 @@ object ConfigExportImport {
                 if (vecs.isNotEmpty()) dim to vecs.mapValues { it.value.toList() } else null to null
             } else null to null
         } else null to null
+        val (notInterestedVectorStoreDim, notInterestedVectorStoreEntries) =
+            exportIndependentVectorStore(notInterestedVectorStore)
         val vectorizedLinksList = vectorizedLinksDataStore?.let { withContext(Dispatchers.IO) { it.getVectorizedLinks().toList() } }
         val enhancedLinksList = vectorizedLinksDataStore?.let { withContext(Dispatchers.IO) { it.getEnhancedLinks().toList() } }
-        val podcastSettings = ExportedPodcastSettings(
-            defaultStyle = podcastSettingsDataStore.defaultStyle.first(),
-            scriptLengthTier = podcastSettingsDataStore.scriptLengthTier.first(),
-            articleScriptLengthTier = podcastSettingsDataStore.articleScriptLengthTier.first(),
-            dailyScriptLengthTier = podcastSettingsDataStore.dailyScriptLengthTier.first(),
-            topicScriptLengthTier = podcastSettingsDataStore.topicScriptLengthTier.first(),
-            voiceId = podcastSettingsDataStore.selectedVoiceId.first(),
-            playbackSpeed = podcastSettingsDataStore.playbackSpeed.first(),
-            audioFormat = podcastSettingsDataStore.audioFormat.first(),
-            progressMemoryEnabled = podcastSettingsDataStore.progressMemoryEnabled.first(),
-            autoContinuePlayback = podcastSettingsDataStore.autoContinuePlayback.first(),
-            cloudInferenceDebugMode = com.xmankevin.lightspot.debugpack.exportedCloudInferenceDebugMode(),
-            trackCrossfadeDurationSeconds = PodcastSettingsDataStore.trackCrossfadeDurationSecondsFromMs(
-                podcastSettingsDataStore.trackCrossfadeDurationMs.first()
-            ),
-            bgmVolumePercent = podcastSettingsDataStore.bgmVolumePercent.first(),
-        )
+        val podcastSettings = exportPodcastSettings(podcastSettingsDataStore)
         val volcApiKey = volcEngineTtsDataStore.getApiKeyForConfigExport()
         val volcAppId = volcEngineTtsDataStore.getAppId().trim().takeIf { it.isNotBlank() }
         val volcAccessKey = volcEngineTtsDataStore.getAccessKey().trim().takeIf { it.isNotBlank() }
@@ -248,48 +201,227 @@ object ConfigExportImport {
         val readLinksExport = readLinksDataStore.getReadLinksWithTimestamps().takeIf { it.isNotEmpty() }
         val liquidGlassEnabledExport: Boolean? = null
         val hdrDisplayEnabledExport = hdrDisplaySettingsDataStore?.hdrDisplayEnabled?.first()
-        return ExportedConfig(
-            version = CONFIG_VERSION,
-            schemaVersion = CONFIG_VERSION,
+        val usageDurationExport = runtime.usageDuration?.exportDurationMs()?.let {
+            com.xmankevin.lightspot.data.usage.usageDurationForExport(it)
+        }
+        return ExportAssembly(
             favoriteLinks = favoriteLinks,
             favoriteArticles = favoriteArticles,
-            rssSources = sources.map { RssSourceEntry(it.url, it.name) },
-            deepseekApiKey = apiKey,
-            showOriginalByLink = null,
-            imageCacheData = null,
+            sources = sources,
+            apiKey = apiKey,
             favoriteAutoSummaries = favoriteAutoSummaries,
             searchHistory = searchHistory,
-            tagToTopic = tagToTopic.takeIf { it.isNotEmpty() },
-            customTopics = customTopics.toList().takeIf { it.isNotEmpty() },
-            hiddenTags = hiddenTags.toList().takeIf { it.isNotEmpty() },
-            tagRenameAliases = tagRenameAliases.takeIf { it.isNotEmpty() },
+            tagToTopic = tagToTopic,
+            customTopics = customTopics,
+            hiddenTags = hiddenTags,
+            tagRenameAliases = tagRenameAliases,
             llmSettings = llmSettings,
             articleInsights = articleInsights,
             vectorStoreDim = vectorStoreDim,
             vectorStoreEntries = vectorStoreEntries,
-            vectorizedLinks = vectorizedLinksList?.takeIf { it.isNotEmpty() },
-            enhancedLinks = enhancedLinksList?.takeIf { it.isNotEmpty() },
+            vectorizedLinksList = vectorizedLinksList,
+            enhancedLinksList = enhancedLinksList,
             podcastSettings = podcastSettings,
-            modelChoicePodcast = llmSettings.modelChoicePodcast,
-            modelChoicePodcastTts = llmSettings.modelChoicePodcastTts,
-            volcEngineApiKey = volcApiKey,
-            volcEngineAppId = volcAppId,
-            volcEngineAccessKey = volcAccessKey,
-            volcEngineInstanceId = volcInstanceId,
-            favoritePodcasts = favoritePodcastsList.takeIf { it.isNotEmpty() },
+            volcApiKey = volcApiKey,
+            volcAppId = volcAppId,
+            volcAccessKey = volcAccessKey,
+            volcInstanceId = volcInstanceId,
+            favoritePodcastsList = favoritePodcastsList,
             articleAutoCacheMode = articleAutoCacheMode,
-            readLater = readLaterExport,
-            notInterested = notInterestedTimestampsExport,
-            notInterestedEntries = notInterestedEntriesExport,
-            notInterestedFeedSnapshots = notInterestedFeedSnapshotsExport,
-            inboxTriage = inboxTriageExport,
-            aiUserProfile = aiUserProfileExport,
-            aiProfileRefreshSettings = aiProfileRefreshSettingsExport,
-            inferenceTaskHistory = inferenceTaskHistoryExport,
-            readLinks = readLinksExport,
-            liquidGlassEnabled = liquidGlassEnabledExport,
-            hdrDisplayEnabled = hdrDisplayEnabledExport,
+            readLaterExport = readLaterExport,
+            notInterestedTimestampsExport = notInterestedTimestampsExport,
+            notInterestedEntriesExport = notInterestedEntriesExport,
+            notInterestedFeedSnapshotsExport = notInterestedFeedSnapshotsExport,
+            notInterestedVectorStoreDim = notInterestedVectorStoreDim,
+            notInterestedVectorStoreEntries = notInterestedVectorStoreEntries,
+            inboxTriageExport = inboxTriageExport,
+            aiUserProfileExport = aiUserProfileExport,
+            aiProfileRefreshSettingsExport = aiProfileRefreshSettingsExport,
+            inferenceTaskHistoryExport = inferenceTaskHistoryExport,
+            readLinksExport = readLinksExport,
+            liquidGlassEnabledExport = liquidGlassEnabledExport,
+            hdrDisplayEnabledExport = hdrDisplayEnabledExport,
+            usageDurationExport = usageDurationExport,
         )
+    }
+
+    private data class ExportAssembly(
+        val favoriteLinks: List<String>,
+        val favoriteArticles: List<ExportedFavoriteArticle>,
+        val sources: List<FeedSource>,
+        val apiKey: String,
+        val favoriteAutoSummaries: Map<String, ExportedFavoriteAutoSummary>?,
+        val searchHistory: List<ExportedSearchHistoryEntry>,
+        val tagToTopic: Map<String, String>,
+        val customTopics: Collection<String>,
+        val hiddenTags: Collection<String>,
+        val tagRenameAliases: Map<String, String>,
+        val llmSettings: ExportedLlmSettings,
+        val articleInsights: Map<String, ArticleInsight>?,
+        val vectorStoreDim: Int?,
+        val vectorStoreEntries: Map<String, List<Float>>?,
+        val vectorizedLinksList: List<String>?,
+        val enhancedLinksList: List<String>?,
+        val podcastSettings: ExportedPodcastSettings,
+        val volcApiKey: String?,
+        val volcAppId: String?,
+        val volcAccessKey: String?,
+        val volcInstanceId: String?,
+        val favoritePodcastsList: List<PodcastEntry>,
+        val articleAutoCacheMode: String,
+        val readLaterExport: ExportedReadLater?,
+        val notInterestedTimestampsExport: Map<String, Long>?,
+        val notInterestedEntriesExport: Map<String, ExportedNotInterestedEntry>?,
+        val notInterestedFeedSnapshotsExport: Map<String, FeedItem>?,
+        val notInterestedVectorStoreDim: Int?,
+        val notInterestedVectorStoreEntries: Map<String, List<Float>>?,
+        val inboxTriageExport: ExportedInboxTriage?,
+        val aiUserProfileExport: ExportedAiUserProfile?,
+        val aiProfileRefreshSettingsExport: ExportedAiProfileRefreshSettings?,
+        val inferenceTaskHistoryExport: List<InferenceTaskRecord>?,
+        val readLinksExport: Map<String, Long>?,
+        val liquidGlassEnabledExport: Boolean?,
+        val hdrDisplayEnabledExport: Boolean?,
+        val usageDurationExport: Long?,
+    )
+
+    private fun assembleExportedConfig(parts: ExportAssembly): ExportedConfig = ExportedConfig(
+        version = CONFIG_VERSION,
+        schemaVersion = CONFIG_VERSION,
+        favoriteLinks = parts.favoriteLinks,
+        favoriteArticles = parts.favoriteArticles,
+        rssSources = parts.sources.map { RssSourceEntry(it.url, it.name) },
+        deepseekApiKey = parts.apiKey,
+        showOriginalByLink = null,
+        imageCacheData = null,
+        favoriteAutoSummaries = parts.favoriteAutoSummaries,
+        searchHistory = parts.searchHistory,
+        tagToTopic = parts.tagToTopic.takeIf { it.isNotEmpty() },
+        customTopics = parts.customTopics.toList().takeIf { it.isNotEmpty() },
+        hiddenTags = parts.hiddenTags.toList().takeIf { it.isNotEmpty() },
+        tagRenameAliases = parts.tagRenameAliases.takeIf { it.isNotEmpty() },
+        llmSettings = parts.llmSettings,
+        articleInsights = parts.articleInsights,
+        vectorStoreDim = parts.vectorStoreDim,
+        vectorStoreEntries = parts.vectorStoreEntries,
+        vectorizedLinks = parts.vectorizedLinksList?.takeIf { it.isNotEmpty() },
+        enhancedLinks = parts.enhancedLinksList?.takeIf { it.isNotEmpty() },
+        podcastSettings = parts.podcastSettings,
+        modelChoicePodcast = parts.llmSettings.modelChoicePodcast,
+        modelChoicePodcastTts = parts.llmSettings.modelChoicePodcastTts,
+        volcEngineApiKey = parts.volcApiKey,
+        volcEngineAppId = parts.volcAppId,
+        volcEngineAccessKey = parts.volcAccessKey,
+        volcEngineInstanceId = parts.volcInstanceId,
+        favoritePodcasts = parts.favoritePodcastsList.takeIf { it.isNotEmpty() },
+        articleAutoCacheMode = parts.articleAutoCacheMode,
+        readLater = parts.readLaterExport,
+        notInterested = parts.notInterestedTimestampsExport,
+        notInterestedEntries = parts.notInterestedEntriesExport,
+        notInterestedFeedSnapshots = parts.notInterestedFeedSnapshotsExport,
+        notInterestedVectorStoreDim = parts.notInterestedVectorStoreDim,
+        notInterestedVectorStoreEntries = parts.notInterestedVectorStoreEntries,
+        inboxTriage = parts.inboxTriageExport,
+        aiUserProfile = parts.aiUserProfileExport,
+        aiProfileRefreshSettings = parts.aiProfileRefreshSettingsExport,
+        inferenceTaskHistory = parts.inferenceTaskHistoryExport,
+        readLinks = parts.readLinksExport,
+        liquidGlassEnabled = parts.liquidGlassEnabledExport,
+        hdrDisplayEnabled = parts.hdrDisplayEnabledExport,
+        appUsageDurationMs = parts.usageDurationExport,
+    )
+    private suspend fun exportFavoriteArticles(
+        favoriteLinks: List<String>,
+        cachedByLink: Map<String, FeedItem>,
+        readLinks: Set<String>,
+        feedRepository: FeedRepository,
+        showOriginalDataStore: ShowOriginalDataStore,
+        showOriginalTitleInListDataStore: ShowOriginalTitleInListDataStore,
+    ): List<ExportedFavoriteArticle> = favoriteLinks.mapNotNull { link ->
+        val item = cachedByLink[link] ?: return@mapNotNull null
+        val trans = feedRepository.getTranslationCache(link)
+        val showOriginal = showOriginalDataStore.getShowOriginal(link) ?: true
+        val showOriginalTitleInList = if (trans != null && trans.translatedTitle.isNotBlank()) {
+            showOriginalTitleInListDataStore.getShowOriginalTitleInList(link)
+        } else {
+            null
+        }
+        val coverUrl = item.imageUrl?.takeIf { it.isNotBlank() }
+            ?: item.imageUrls.firstOrNull()?.takeIf { it.isNotBlank() }
+            ?: item.descriptionHtml?.let { html ->
+                try {
+                    org.jsoup.Jsoup.parse(html, item.link).select("img[src]").firstOrNull()?.attr("abs:src")
+                        ?.takeIf { it.startsWith("http", ignoreCase = true) }
+                } catch (_: Exception) {
+                    null
+                }
+            }
+        val imageUrlsExport = if (item.imageUrls.isNotEmpty()) item.imageUrls else coverUrl?.let { listOf(it) } ?: emptyList()
+        ExportedFavoriteArticle(
+            link = link,
+            isRead = link in readLinks,
+            title = item.title,
+            coverImageUrl = coverUrl,
+            imageUrls = imageUrlsExport,
+            description = item.description.takeIf { it.isNotBlank() },
+            descriptionHtml = item.descriptionHtml?.takeIf { it.isNotBlank() },
+            pubDate = item.pubDate,
+            source = item.source,
+            translatedTitle = trans?.translatedTitle?.takeIf { it.isNotBlank() },
+            translatedBody = trans?.translatedBody?.takeIf { it.isNotBlank() },
+            translatedGeneratedAt = trans?.generatedAt?.takeIf { it > 0L },
+            showOriginal = showOriginal,
+            showOriginalTitleInList = showOriginalTitleInList,
+        )
+    }
+
+    private suspend fun exportLlmSettings(onDeviceLlmDataStore: OnDeviceLlmDataStore): ExportedLlmSettings =
+        ExportedLlmSettings(
+            modelChoiceMultiSummary = onDeviceLlmDataStore.modelChoiceMultiSummary.first(),
+            modelChoiceFavoriteSummary = onDeviceLlmDataStore.modelChoiceFavoriteSummary.first(),
+            modelChoiceTranslation = onDeviceLlmDataStore.modelChoiceTranslation.first(),
+            modelChoiceTopicClassify = onDeviceLlmDataStore.modelChoiceTopicClassify.first(),
+            modelChoiceSemanticSearch = onDeviceLlmDataStore.modelChoiceSemanticSearch.first(),
+            modelChoicePodcast = onDeviceLlmDataStore.modelChoicePodcast.first(),
+            modelChoicePodcastTts = onDeviceLlmDataStore.modelChoicePodcastTts.first(),
+            useLookahead = null,
+            capabilityModelChoices = onDeviceLlmDataStore.exportAllCapabilityModelChoices(),
+            capabilityForcedLevels = onDeviceLlmDataStore.exportAllCapabilityForcedLevels(),
+            capabilityCloudModels = onDeviceLlmDataStore.exportAllCapabilityCloudModels(),
+            capabilityForcedLevelSchema = CAPABILITY_FORCED_LEVEL_SCHEMA_V14617,
+            embeddingBackendMode = onDeviceLlmDataStore.getEmbeddingBackendMode(),
+            modelResidencyEnabled = onDeviceLlmDataStore.getModelResidencyEnabled(),
+            preVecForegroundAllowed = onDeviceLlmDataStore.getPreVecForegroundAllowed(),
+        )
+
+    private suspend fun exportPodcastSettings(podcastSettingsDataStore: PodcastSettingsDataStore): ExportedPodcastSettings =
+        ExportedPodcastSettings(
+            defaultStyle = podcastSettingsDataStore.defaultStyle.first(),
+            scriptLengthTier = podcastSettingsDataStore.scriptLengthTier.first(),
+            articleScriptLengthTier = podcastSettingsDataStore.articleScriptLengthTier.first(),
+            dailyScriptLengthTier = podcastSettingsDataStore.dailyScriptLengthTier.first(),
+            topicScriptLengthTier = podcastSettingsDataStore.topicScriptLengthTier.first(),
+            voiceId = podcastSettingsDataStore.selectedVoiceId.first(),
+            playbackSpeed = podcastSettingsDataStore.playbackSpeed.first(),
+            audioFormat = podcastSettingsDataStore.audioFormat.first(),
+            progressMemoryEnabled = podcastSettingsDataStore.progressMemoryEnabled.first(),
+            autoContinuePlayback = podcastSettingsDataStore.autoContinuePlayback.first(),
+            cloudInferenceDebugMode = com.xmankevin.lightspot.debugpack.exportedCloudInferenceDebugMode(),
+            trackCrossfadeDurationSeconds = PodcastSettingsDataStore.trackCrossfadeDurationSecondsFromMs(
+                podcastSettingsDataStore.trackCrossfadeDurationMs.first(),
+            ),
+            bgmVolumePercent = podcastSettingsDataStore.bgmVolumePercent.first(),
+        )
+
+    private suspend fun exportIndependentVectorStore(
+        store: VectorStore?,
+    ): Pair<Int?, Map<String, List<Float>>?> {
+        if (store == null || !store.isAvailable()) return null to null
+        val dim = store.getDimension()
+        val ids = store.getAllIds()
+        if (dim <= 0 || ids.isEmpty()) return dim.takeIf { it > 0 } to null
+        val vecs = store.getVectorsByIds(ids)
+        return if (vecs.isEmpty()) dim to null else dim to vecs.mapValues { it.value.toList() }
     }
 
     suspend fun collectAndFillImageCacheData(

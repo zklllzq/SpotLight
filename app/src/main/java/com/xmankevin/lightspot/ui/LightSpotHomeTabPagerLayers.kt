@@ -1,6 +1,5 @@
 package com.xmankevin.lightspot.ui
 
-
 import android.content.Context
 import androidx.activity.compose.BackHandler
 import com.xmankevin.lightspot.ui.unified.ParentChildDividerGlowHost
@@ -849,8 +848,9 @@ internal fun LightSpotHomeTabPagerLayers(
                                 onWatchlistClick = { onSelectSubPage("watchlist") },
                                 onQuestionBoxClick = { onSelectSubPage("question_box") },
                                 onBriefBuilderClick = { onSelectSubPage("brief_builder") },
-                                onReadingInsightsClick = { onSelectSubPage("reading_insights") },
                                 onConfigImportExportClick = { onSelectSubPage("config_import_export") },
+                                blendTopBarWithNavigationRail = useNavRail,
+                                coveredBySubPage = !useNavRail && activeSubPage != null,
                                 onDataCleanupClick = { onSelectSubPage("data_cleanup") },
                                 onPermissionCheckClick = { onSelectSubPage("permission_check") },
                                 onNotInterestedClick = { onSelectSubPage("not_interested") },
@@ -973,7 +973,7 @@ internal fun LightSpotHomeTabPagerLayers(
                                     is ChildPaneRoute.ArticleFromSettings,
                                     is ChildPaneRoute.InferenceTaskDetail,
                                     is ChildPaneRoute.HdrVerification,
-                                    is ChildPaneRoute.LiveVerification,
+                                    is ChildPaneRoute.LiveVerification, is ChildPaneRoute.ProfileReadingMore,
                                     null -> false
                                     else -> true
                                 }

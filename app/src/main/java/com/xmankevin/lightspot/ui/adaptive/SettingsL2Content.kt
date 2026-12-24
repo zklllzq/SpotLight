@@ -39,7 +39,6 @@ import com.xmankevin.lightspot.ui.screens.PermissionCheckScreen
 import com.xmankevin.lightspot.ui.screens.PodcastPersonalizationScreen
 import com.xmankevin.lightspot.ui.screens.QuestionBoxScreen
 import com.xmankevin.lightspot.ui.screens.ReadLaterScreen
-import com.xmankevin.lightspot.ui.screens.ReadingInsightsScreen
 import com.xmankevin.lightspot.ui.screens.RssSettingsScreen
 import com.xmankevin.lightspot.ui.screens.TopicClassificationScreen
 import com.xmankevin.lightspot.ui.screens.WatchlistScreen
@@ -272,18 +271,11 @@ fun SettingsL2Content(
                 )
             }
         }
-        SubPageRoute.ReadingInsights -> {
-            if (com.xmankevin.lightspot.ui.FeatureFlags.showResearchTools) {
-                ReadingInsightsScreen(
-                    onBack = callbacks.onBack,
-                    listState = scroll.readingInsights,
-                )
-            }
-        }
         SubPageRoute.MyAiProfile -> {
             MyAiProfileScreen(
                 onBack = callbacks.onBack,
                 onOpenArticle = callbacks.onOpenArticleLink,
+                onOpenReadingMore = { settingsChildStack.pushProfileReadingMore() },
                 listState = scroll.myAiProfile,
             )
         }

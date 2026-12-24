@@ -37,6 +37,7 @@ internal fun bindConfigExportImportRuntime(container: AppContainer) {
             onDeviceLlmDataStore = container.onDeviceLlmDataStore,
             articleInsightDataStore = container.articleInsightDataStore,
             vectorStore = container.vectorStore,
+            notInterestedVectorStore = container.notInterestedVectorStore,
             vectorizedLinksDataStore = container.vectorizedLinksDataStore,
             inboxTriageDataStore = container.inboxTriageDataStore,
             inferenceTaskHistoryDataStore = container.inferenceTaskHistoryDataStore,
@@ -48,5 +49,6 @@ internal fun bindConfigExportImportRuntime(container: AppContainer) {
             volcEngineTtsDataStore = container.volcEngineTtsDataStore,
             podcastDataStore = container.podcastDataStore,
         ),
+        usageDuration = UsageDurationGraph.requireRuntime(),
     )
 }

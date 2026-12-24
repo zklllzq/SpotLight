@@ -72,9 +72,13 @@ class ReadingInsightsDataStore(private val context: Context, private val db: Lis
         return db.query { rows.readList(it) }
     }
 
-    suspend fun append(snapshot: ReadingInsightSnapshot) {
+    /** 同一周期只留最新一份；读旧行和写新行在同一个事务里。 */
+    suspend fun upsertByPeriod(snapshot: ReadingInsightSnapshot) {
         legacy.ensure()
         db.edit(listOf(rows.ns)) { tx ->
+            rows.readList(tx)
+                .filter { it.periodLabel == snapshot.periodLabel }
+                .forEach { tx.delete(rows.ns, it.id) }
             putSnapshot(tx, snapshot)
             tx.deleteAll(rows.ns, tx.rows(rows.ns).drop(MAX_SNAPSHOTS).map { it.key })
         }

@@ -95,6 +95,11 @@ fun ChildPaneStackState.pushLiveVerification() {
     push(ChildPaneRoute.LiveVerification)
 }
 
+fun ChildPaneStackState.pushProfileReadingMore() {
+    if (top is ChildPaneRoute.ProfileReadingMore) return
+    push(ChildPaneRoute.ProfileReadingMore)
+}
+
 /**
  * 弹出栈顶并处理关联副作用（关闭文章、无其它文章帧时 closeArticle；如果仍有文章则还原最顶部的文章状态以规避内存泄露与状态不同步）。
  */
@@ -128,6 +133,7 @@ fun ChildPaneStackState.popWithSideEffects(
         is ChildPaneRoute.Podcast,
         is ChildPaneRoute.InferenceTaskDetail,
         is ChildPaneRoute.HdrVerification,
+        is ChildPaneRoute.ProfileReadingMore,
         is ChildPaneRoute.LiveVerification -> {
             // 弹出了非文章层级（含 HDR 验证 L3）
             if (newTop is ChildPaneRoute.ArticleFromSettings) {

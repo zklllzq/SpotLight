@@ -31,6 +31,8 @@ class SettingsScreenNoAppContainerGuardTest {
         "ui/screens/DataCleanupScreen.kt" to "fun DataCleanupScreen(",
         "ui/screens/AiCapabilitySettingsScreen.kt" to "fun AiCapabilitySettingsScreen(",
         "ui/screens/MyAiProfileScreen.kt" to "fun MyAiProfileScreen(",
+        "ui/screens/MyAiProfileReadingMoreScreen.kt" to "fun MyAiProfileReadingMoreScreen(",
+        "ui/screens/SettingsScreen.kt" to "fun SettingsScreen(",
     )
 
     private val listScreens = listOf(
@@ -41,7 +43,6 @@ class SettingsScreenNoAppContainerGuardTest {
         "ui/screens/WatchlistScreen.kt" to "fun WatchlistScreen(",
         "ui/screens/QuestionBoxScreen.kt" to "fun QuestionBoxScreen(",
         "ui/screens/BriefBuilderScreen.kt" to "fun BriefBuilderScreen(",
-        "ui/screens/ReadingInsightsScreen.kt" to "fun ReadingInsightsScreen(",
         "ui/screens/PodcastScreen.kt" to "fun PodcastScreen(",
     )
 

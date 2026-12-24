@@ -33,7 +33,6 @@ private val PortraitSettingsL2SlidePageIds = listOf(
     "question_box",
     "not_interested",
     "brief_builder",
-    "reading_insights",
     "my_ai_profile",
 )
 
@@ -121,7 +120,7 @@ private fun portraitSettingsL2PageVisible(
 ): Boolean {
     if (!hostVisible || openSubPage != id) return false
     return when (id) {
-        "watchlist", "question_box", "brief_builder", "reading_insights" ->
+        "watchlist", "question_box", "brief_builder" ->
             FeatureFlags.showResearchTools
         else -> true
     }

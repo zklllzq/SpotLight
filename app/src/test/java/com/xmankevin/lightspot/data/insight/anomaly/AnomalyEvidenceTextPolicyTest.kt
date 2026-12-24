@@ -68,4 +68,42 @@ class AnomalyEvidenceTextPolicyTest {
             AnomalyEvidenceTextPolicy.displayTitle("很多人抄底抄在半山腰，却不知道趋势反转需要确认信号.163.com"),
         )
     }
+
+    @Test
+    fun newspaperTitleDropsBylineAndBodyGlue() {
+        assertEquals(
+            "涉及商业秘密还要过“脱密关”",
+            AnomalyEvidenceTextPolicy.displayTitle(
+                "涉及商业秘密还要过“脱密关” □ 本报记者 刘中全 办案法官商淼告诉记者",
+            ),
+        )
+        assertEquals(
+            "涉及商业秘密还要过“脱密关”",
+            AnomalyEvidenceTextPolicy.displayTitle("涉及商业秘密还要过“脱密关” 本报记者 刘中全"),
+        )
+        assertEquals(
+            "记者节当天多家报社推出特刊",
+            AnomalyEvidenceTextPolicy.displayTitle("记者节当天多家报社推出特刊"),
+        )
+    }
+
+    @Test
+    fun bylineNeedsARealReporterNotJustASymbol() {
+        listOf(
+            "iPhone 18 系列 ■ 发布会全程回顾",
+            "多家厂商参会 ● 记者会内容整理",
+            "优秀新闻工作者 记者节特别报道",
+        ).forEach { assertEquals(it, AnomalyEvidenceTextPolicy.withoutBylineTail(it)) }
+        assertEquals(
+            "多地推进老旧小区改造",
+            AnomalyEvidenceTextPolicy.withoutBylineTail("多地推进老旧小区改造 □ 法治日报全媒体记者 张三 近日"),
+        )
+    }
+
+    @Test
+    fun snippetThatIsTitlePlusBylineStillKeepsItsCard() {
+        val title = "涉及商业秘密还要过“脱密关”"
+        assertEquals(title, AnomalyEvidenceTextPolicy.displaySummary("$title □ 本报记者 刘中全 办案法官告诉记者，", title))
+        assertNull(AnomalyEvidenceTextPolicy.displaySummary(title, title))
+    }
 }

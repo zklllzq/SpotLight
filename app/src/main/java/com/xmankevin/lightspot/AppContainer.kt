@@ -602,7 +602,6 @@ object AppContainer {
             runners = aiRunners,
             router = llmTaskRouter,
             topicInsightStore = topicInsightDataStore,
-            readingInsightsStore = readingInsightsDataStore,
             briefBuilderStore = briefBuilderDataStore,
         )
         processLifecycleCoordinator.refreshModelChoiceSnapshot(llmTaskRouter)

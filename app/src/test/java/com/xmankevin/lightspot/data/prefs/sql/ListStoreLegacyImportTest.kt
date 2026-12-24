@@ -209,7 +209,7 @@ class ListStoreLegacyImportTest {
     @Test
     fun readingInsights_newestFirstCappedAtFifty() = runBlocking {
         val store = ReadingInsightsDataStore(app, ListSqlStore(app))
-        for (i in 1..52) store.append(ReadingInsightSnapshot(id = "s$i", periodLabel = "p", generatedAt = i.toLong()))
+        for (i in 1..52) store.upsertByPeriod(ReadingInsightSnapshot(id = "s$i", periodLabel = "p$i", generatedAt = i.toLong()))
         val all = store.getAll()
         assertEquals(50, all.size)
         assertEquals("s52", all.first().id)

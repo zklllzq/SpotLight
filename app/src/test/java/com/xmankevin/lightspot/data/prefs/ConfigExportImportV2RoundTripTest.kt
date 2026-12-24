@@ -43,6 +43,7 @@ class ConfigExportImportV2RoundTripTest {
         assertNull(parsed.notInterested)
         assertNull(parsed.readLinks)
         assertNull(parsed.notInterestedFeedSnapshots)
+        assertNull(parsed.notInterestedVectorStoreEntries)
         assertNull(parsed.readLater)
         assertNull(parsed.inboxTriage)
         assertNull(parsed.inferenceTaskHistory)

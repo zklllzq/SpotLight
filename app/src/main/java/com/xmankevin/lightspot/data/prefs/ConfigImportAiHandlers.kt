@@ -63,6 +63,32 @@ internal val configImportAiHandlers: List<ConfigImportKeyHandler> = listOf(
     ConfigImportKeyHandler("vector_store_dim") { jsonReader, _, state, _ ->
         state.importedVectorStoreDim = jsonReader.nextInt()
     },
+    ConfigImportKeyHandler("not_interested_vector_store_dim") { jsonReader, _, _, _ ->
+        if (jsonReader.peek() == JsonStreamToken.NULL) jsonReader.nextNull() else jsonReader.nextInt()
+    },
+    ConfigImportKeyHandler("not_interested_vector_store_entries") { jsonReader, deps, _, progress ->
+                if (jsonReader.peek() == JsonStreamToken.NULL) {
+                    jsonReader.nextNull()
+                } else {
+                    val niStore = deps.ai.notInterestedVectorStore
+                    jsonReader.beginObject()
+                    while (jsonReader.hasNext()) {
+                        val link = jsonReader.nextName()
+                        jsonReader.beginArray()
+                        val floats = mutableListOf<Float>()
+                        while (jsonReader.hasNext()) {
+                            floats.add(jsonReader.nextDouble().toFloat())
+                        }
+                        jsonReader.endArray()
+                        if (niStore != null && niStore.isAvailable() && floats.isNotEmpty()) {
+                            val arr = FloatArray(floats.size) { floats[it] }
+                            niStore.insert(link, arr)
+                        }
+                        progress.coStep()
+                    }
+                    jsonReader.endObject()
+                }
+    },
     ConfigImportKeyHandler("vector_store_entries") { jsonReader, deps, _, progress ->
                 if (jsonReader.peek() == JsonStreamToken.NULL) {
                     jsonReader.nextNull()

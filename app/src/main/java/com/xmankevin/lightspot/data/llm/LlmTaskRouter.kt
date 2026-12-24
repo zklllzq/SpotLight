@@ -675,7 +675,6 @@ class LlmTaskRouter(
         includeDraft: Boolean = false,
         forceCpuForRetry: Boolean? = null,
         taskType: TaskType? = null,
-        allowCpuGpuForValidation: Boolean = false,
         forcedLevel: Int = 0,
         @Suppress("UNUSED_PARAMETER", "DeprecatedCallableAddReplaceWith")
         preferDraftAsMain: Boolean = false,
@@ -685,7 +684,6 @@ class LlmTaskRouter(
         includeDraft = includeDraft,
         forceCpuForRetry = forceCpuForRetry,
         taskType = taskType,
-        allowCpuGpuForValidation = allowCpuGpuForValidation,
         forcedLevel = forcedLevel,
         preferDraftAsMain = preferDraftAsMain,
         capability = capability,
@@ -766,7 +764,7 @@ class LlmTaskRouter(
     suspend fun isEngineLoadable(): Boolean = ensureEngineLoaded()
 
     /**
-     * 供设置页按槽位校验主模型/Embedding 加载（不包含 Draft）。校验时强制 CPU、校验通过后立即卸载。
+     * 供设置页按槽位校验主模型/Embedding 加载（不包含 Draft）。加载方式与正常推理一致；只卸载这次校验自己加载的，原本就在用的留着。
      * @param slot 要校验的槽位（SUMMARY 走主引擎，EMBED 走 Embedding 引擎）
      * @return true 表示加载成功
      */
@@ -776,18 +774,21 @@ class LlmTaskRouter(
         return try {
             val result = when (slot) {
                 ModelSlot.SUMMARY -> {
-                    val loaded = ensureEngineLoaded(slot, forceCpuForRetry = true, allowCpuGpuForValidation = true)
-                    if (loaded) {
-                        engine.unloadModel()
-                        true
-                    } else false
+                    // 校验走与正常推理相同的自动回落（Hexagon → OpenCL → CPU），
+                    // 不能强制 CPU：强制 CPU 在可用内存不足时会直接失败，而模型本身仍能推理。
+                    val alreadyLoaded = engine.isLoaded()
+                    val loaded = ensureEngineLoaded(slot)
+                    if (loaded && !alreadyLoaded) engine.unloadModel()
+                    loaded
                 }
                 ModelSlot.EMBED -> {
-                    val loaded = ensureEmbeddingLoaded()
-                    if (loaded) {
+                    // 设置页校验是用户主动操作，不能走后台让路门控；推迟会被当成加载失败。
+                    val alreadyLoaded = MnnEmbeddingNative.isLoaded()
+                    val loaded = ensureEmbeddingLoaded(interactiveUserSearch = true)
+                    if (loaded && !alreadyLoaded && !runtime.flags.isPreVectorizationEncodeActive()) {
                         EmbeddingNpuGate.withStandaloneNpuEmbedding { MnnEmbeddingNative.unloadModel() }
-                        true
-                    } else false
+                    }
+                    loaded
                 }
                 ModelSlot.TTS -> {
                     Log.d(TAG, "validateSlotLoad: TTS 槽位已废弃（端侧播客使用系统 TTS）")

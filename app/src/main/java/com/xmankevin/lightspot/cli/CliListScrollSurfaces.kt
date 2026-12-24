@@ -13,7 +13,10 @@ data class CliListScrollRail(
     val landscape: String,
     /** 到达设置页之前，先走这条已有命令（搜索结果不在设置列表里）。 */
     val viaCommand: String? = null,
-)
+) {
+    /** 叠在设置子页上面的 L3：只有自己的视口挂上才算到，没到就整条跑 [viaCommand]。 */
+    val settingsL3Command: String? get() = viaCommand.takeIf { arrive == CliArriveKind.SETTINGS }
+}
 
 object CliListScrollSurfaces {
     val rails: List<CliListScrollRail> = listOf(
@@ -28,8 +31,16 @@ object CliListScrollSurfaces {
         rail("list.scroll.question_box", "settings_sub_lazy", CliArriveKind.SETTINGS, "问题盒子列表滑动", "横屏右栏问题盒子滑动", settingsPage = "question_box"),
         rail("list.scroll.watchlist", "settings_sub_lazy", CliArriveKind.SETTINGS, "关注列表滑动", "横屏右栏关注列表滑动", settingsPage = "watchlist"),
         rail("list.scroll.brief_builder", "settings_sub_lazy", CliArriveKind.SETTINGS, "简报列表滑动", "横屏右栏简报滑动", settingsPage = "brief_builder"),
-        rail("list.scroll.reading_insights", "settings_sub_lazy", CliArriveKind.SETTINGS, "阅读洞察列表滑动", "横屏右栏阅读洞察滑动", settingsPage = "reading_insights"),
         rail("list.scroll.my_ai_profile", "my_ai_profile", CliArriveKind.SETTINGS, "画像近期阅读滑动", "横屏右栏画像阅读滑动", settingsPage = "my_ai_profile"),
+        rail(
+            "list.scroll.my_ai_profile_reading",
+            "my_ai_profile_reading",
+            CliArriveKind.SETTINGS,
+            "近期阅读全量滑动",
+            "横屏右栏近期阅读全量滑动",
+            settingsPage = "my_ai_profile",
+            viaCommand = "settings.profile.reading.more",
+        ),
         rail("list.scroll.rss", "settings_sub_lazy", CliArriveKind.SETTINGS, "RSS 列表滑动", "横屏右栏 RSS 滑动", settingsPage = "rss"),
         rail(
             "list.scroll.ai_search_result",

@@ -1,6 +1,12 @@
 package com.xmankevin.lightspot.data.insight.triage
 
 /**
+ * 分流组名、异常组主题、阅读洞察短语共用的字数上限。
+ * 写不下就不成立，禁止从中间截断。
+ */
+internal const val EventPhraseTopicMaxChars = 16
+
+/**
  * 分流组名和骤增话题都要能读成一件事：主体加上发生了什么。
  * 整段只有一个人名，或只有一个词，不算话题。
  * 用户手写的分组名不走这里。

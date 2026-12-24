@@ -1,5 +1,6 @@
 package com.xmankevin.lightspot.data.insight.anomaly
 
+import com.xmankevin.lightspot.data.insight.triage.EventPhraseTopicMaxChars
 import com.xmankevin.lightspot.data.insight.triage.isEventPhraseTopic
 
 /**
@@ -9,7 +10,7 @@ import com.xmankevin.lightspot.data.insight.triage.isEventPhraseTopic
  */
 internal object AnomalyTopicPolicy {
     /** 主题最多这么多个字，空白不计。 */
-    const val MAX_CHARS = 16
+    const val MAX_CHARS = EventPhraseTopicMaxChars
 
     /** 合格就返回收拾好首尾的主题，不合格返回 null。 */
     fun qualify(raw: String): String? {

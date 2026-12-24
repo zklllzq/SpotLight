@@ -163,7 +163,6 @@ class DesignChangeLedgerGuardTest {
         "nav.settings.watchlist",
         "nav.settings.question_box",
         "nav.settings.brief_builder",
-        "nav.settings.reading_insights",
         "nav.settings.config_import_export",
         "nav.settings.data_cleanup",
         "nav.settings.permission_check",

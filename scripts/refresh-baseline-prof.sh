@@ -26,6 +26,14 @@
 #   ANDROID_SERIAL=<serial> ./scripts/refresh-baseline-prof.sh
 #
 # 保留文件头部手写的类规则（第一行 "# --- generated" 之前），其后整段替换为生成规则。
+#
+# 进页选点（写死）：
+#   只点 observe.ui.screen 里已经整段落在列表空档里的目标。
+#   空档上沿避开筛选行和横屏顶栏，下沿避开回顶钮和竖屏底栏。
+#   观察里 tappable=true 仍可能只露出一截，或下沿压在回顶钮/底栏上，这种卡开不成。
+#   卡比空档矮时要整张在空档里；卡比空档高时要铺满空档。判定跟开文命令同一套。
+#   找目标时整页甩。目标已经在屏上、只是还没铺进空档时，按还差的距离甩一截。
+#   不用固定 0.12 来回碎滑。
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -51,12 +59,13 @@ SETTINGS_PAGES=(
   watchlist
   question_box
   brief_builder
-  reading_insights
   config_import_export
   data_cleanup
   permission_check
   not_interested
 )
+# 设置列表顺序。打开前用来判断目标行在当前屏的上面还是下面。
+SETTINGS_LIST_ORDER="my_ai_profile,cloud_llm,deepseek,ai_capability_settings,inference_tasks,rss,podcast_personalization,topic_classification,read_later,not_interested,watchlist,question_box,brief_builder,config_import_export,permission_check,data_cleanup,more_settings"
 
 lsctl_run() {
   echo "lsctl $*" >&2
@@ -108,10 +117,121 @@ scroll_home_pages() {
   for i in 1 2 3; do lsctl_run list.scroll.home; done
 }
 
-# 正文三甩只开屏幕上已经出现过的长文。库里的下标和首页列表不是同一套。
-# 2500 字按设备长边（竖屏高度）标定。横屏视口更矮，一屏装得下的字更少，门槛按当前屏幕高度同比缩小。
+# 打开设置子页前，先把这一行整页滑进可点空档。
+# 行中心落在应用底栏上时，打开命令仍会去点，结果点进底栏。
+place_settings_row() {
+  local page="$1" row="nav.settings.$1" i state
+  lsctl_run nav.tab.settings
+  for i in 1 2 3 4 5 6; do
+    lsctl_run observe.ui
+    state="$(python3 - "$ROOT" "$row" "$SETTINGS_LIST_ORDER" <<'PY'
+import json, pathlib, sys
+root = pathlib.Path(sys.argv[1])
+row_id = sys.argv[2]
+order = [item for item in sys.argv[3].split(",") if item]
+files = sorted((root / "cli-sessions").glob("session-*/commands/*/response.json"), key=lambda p: p.stat().st_mtime)
+if not files:
+    print("missing")
+    raise SystemExit
+data = json.loads(files[-1].read_text(encoding="utf-8"))
+screen = (((data.get("observe") or {}).get("ui") or {}).get("screen") or [])
+tab_top = None
+node = None
+visible = []
+tab_nodes = []
+for item in screen:
+    node_id = str(item.get("id") or "")
+    if node_id == row_id:
+        node = item
+    if node_id.startswith("nav.settings.") and node_id != "nav.settings.back":
+        visible.append(node_id[len("nav.settings."):])
+    if node_id.startswith("nav.tab."):
+        tab_nodes.append((
+            float(item.get("top") or 0),
+            float(item.get("bottom") or 0),
+        ))
+if tab_nodes:
+    screen_bottom = max(bottom for _, bottom in tab_nodes)
+    for top, bottom in tab_nodes:
+        if top > screen_bottom * 0.75 and bottom > screen_bottom * 0.85:
+            tab_top = top if tab_top is None else min(tab_top, top)
+if node is not None:
+    top = float(node.get("top") or 0)
+    bottom = float(node.get("bottom") or 0)
+    center = (top + bottom) / 2.0
+    safe_bottom = tab_top if tab_top is not None else 10**9
+    if bottom - top >= 48 and center < safe_bottom and node.get("tappable") is not False:
+        print("ready")
+    elif center >= safe_bottom or bottom > safe_bottom:
+        print("down")
+    else:
+        print("up")
+    raise SystemExit
+want = row_id[len("nav.settings."):]
+want_i = order.index(want) if want in order else -1
+seen = [order.index(key) for key in visible if key in order]
+if want_i >= 0 and seen and want_i < min(seen):
+    print("up")
+else:
+    print("down")
+PY
+)"
+    if [[ "$state" == ready ]]; then
+      return 0
+    fi
+    if [[ "$state" == up ]]; then
+      lsctl_run list.scroll.settings --arg dir=up
+    else
+      lsctl_run list.scroll.settings
+    fi
+  done
+  lsctl_run observe.ui
+  if python3 - "$ROOT" "$row" <<'PY'
+import json, pathlib, sys
+root = pathlib.Path(sys.argv[1])
+row_id = sys.argv[2]
+files = sorted((root / "cli-sessions").glob("session-*/commands/*/response.json"), key=lambda p: p.stat().st_mtime)
+if not files:
+    raise SystemExit(1)
+data = json.loads(files[-1].read_text(encoding="utf-8"))
+screen = (((data.get("observe") or {}).get("ui") or {}).get("screen") or [])
+tab_top = None
+node = None
+tab_nodes = []
+for item in screen:
+    node_id = str(item.get("id") or "")
+    if node_id == row_id:
+        node = item
+    if node_id.startswith("nav.tab."):
+        tab_nodes.append((
+            float(item.get("top") or 0),
+            float(item.get("bottom") or 0),
+        ))
+if tab_nodes:
+    screen_bottom = max(bottom for _, bottom in tab_nodes)
+    for top, bottom in tab_nodes:
+        if top > screen_bottom * 0.75 and bottom > screen_bottom * 0.85:
+            tab_top = top if tab_top is None else min(tab_top, top)
+if node is None:
+    raise SystemExit(1)
+top = float(node.get("top") or 0)
+bottom = float(node.get("bottom") or 0)
+center = (top + bottom) / 2.0
+safe_bottom = tab_top if tab_top is not None else 10**9
+raise SystemExit(0 if bottom - top >= 48 and center < safe_bottom else 1)
+PY
+  then
+    return 0
+  fi
+  echo "设置行还不能点：$row" >&2
+  return 1
+}
+
+# 正文三甩只开已经整段落在列表空档里的长文。
+# 库里的下标和首页列表不是同一套。
+# 2500 字按设备长边（竖屏高度）标定。横屏视口更矮，门槛按当前屏幕高度同比缩小。
 fling_long_article() {
-  local dir link i screen_w screen_h long_edge min_chars
+  local dir link i screen_w screen_h long_edge min_chars decision
   dir="$(mktemp -d)"
   if ! adb exec-out run-as "$DEBUG_PKG" cat databases/lightspot_lists.db > "$dir/lightspot_lists.db"; then
     rm -rf "$dir"
@@ -155,65 +275,32 @@ with open(out, "w", encoding="utf-8") as fh:
             fh.write(f"{size}\t{key}\n")
 PY
   link=""
-  for i in 1 2 3 4 5 6 7 8; do
+  for i in 1 2 3 4 5 6 7 8 9 10 11 12; do
     lsctl_run observe.ui
-    link="$(python3 - "$dir/long.txt" "$ROOT" "$screen_h" "$long_edge" <<'PY'
-import pathlib, sys
-table = {}
-for line in open(sys.argv[1], encoding="utf-8"):
-    size, url = line.rstrip("\n").split("\t", 1)
-    table[url] = int(size)
-root = pathlib.Path(sys.argv[2])
-screen_h = float(sys.argv[3])
-long_edge = float(sys.argv[4])
-# 横屏视口是短边。筛选行和回顶钮会压住卡片一角，整张「full」几乎不出现。
-short_viewport = screen_h + 1 < long_edge
-files = sorted((root / "cli-sessions").glob("session-*/commands/*/response.json"), key=lambda p: p.stat().st_mtime)
-screen = []
-if files:
-    import json
-    data = json.loads(files[-1].read_text(encoding="utf-8"))
-    screen = ((data.get("observe") or {}).get("ui") or {}).get("screen") or []
-
-def card_tappable(node):
-    state = (node.get("state") or {}).get("visible")
-    if state == "full":
-        return True
-    if not short_viewport or state != "partial":
-        return False
-    top = float(node.get("top") or 0)
-    bottom = float(node.get("bottom") or 0)
-    height = bottom - top
-    if height <= 1:
-        return False
-    overlap = min(bottom, screen_h) - max(top, 0.0)
-    center = (top + bottom) / 2.0
-    return overlap >= height * 0.7 and 0.0 <= center <= screen_h
-
-# 竖屏只点整张露在顶栏和底栏之间的卡。横屏再接受大部分落在视口里的卡。
-cards = [
-    str(node.get("id"))[len("article.card."):]
-    for node in screen
-    if str(node.get("id", "")).startswith("article.card.") and card_tappable(node)
-]
-best = None
-for url in cards:
-    size = table.get(url, 0)
-    if size and (best is None or size > best[0]):
-        best = (size, url)
-if best:
-    print(best[1])
-    print(f"长文 {best[0]} 字", file=sys.stderr)
-PY
-)"
-    if [[ -n "$link" ]]; then
+    decision="$(python3 "$ROOT/scripts/baseline_walk_pick.py" long "$ROOT" "$dir/long.txt" "$screen_w" "$screen_h")"
+    kind="${decision%%$'\t'*}"
+    rest="${decision#*$'\t'}"
+    id="${rest%%$'\t'*}"
+    fraction="${rest##*$'\t'}"
+    if [[ "$kind" == OPEN && -n "$id" ]]; then
+      link="$id"
       break
     fi
-    lsctl_run list.scroll.home
+    if [[ "$kind" == UP ]]; then
+      if [[ "$fraction" == 1 || "$fraction" == 1.00 ]]; then
+        lsctl_run list.scroll.home --arg dir=up
+      else
+        lsctl_run list.scroll.home --arg dir=up --arg fraction="$fraction"
+      fi
+    elif [[ "$fraction" == 1 || "$fraction" == 1.00 ]]; then
+      lsctl_run list.scroll.home
+    else
+      lsctl_run list.scroll.home --arg fraction="$fraction"
+    fi
   done
   rm -rf "$dir"
   if [[ -z "$link" ]]; then
-    echo "滑过的首页里没有长文（正文至少 ${min_chars} 字，视口高 ${screen_h}）" >&2
+    echo "滑过的首页里没有整段落在空档里的长文（正文至少 ${min_chars} 字，视口高 ${screen_h}）" >&2
     return 1
   fi
   echo "长文甩滑：$link" >&2
@@ -240,10 +327,12 @@ walk_debug_pages() {
   fling_long_article
   scroll_home_pages
 
+  place_settings_row data_cleanup
   lsctl_run serial --id pane-leftover --run
   # 子页盖住底栏时点不到 TAB。先回到设置列表，把设置子页走完。
   lsctl_run nav.settings.back
   for page in "${SETTINGS_PAGES[@]}"; do
+    place_settings_row "$page"
     lsctl_run "nav.settings.$page"
     lsctl_run nav.settings.back
   done
@@ -267,12 +356,12 @@ walk_debug_pages() {
   lsctl_run list.scroll.topic_heap
 }
 
-# 查看更多必须是屏上那颗、而且这个专题文章够多，里面才甩得动。
+# 查看更多必须整颗落在列表空档里，而且这个专题文章够多，里面才甩得动。
 # 顶栏筛选那一排不是查看更多。
 # 这个入口只在 AI 分流列表里。普通列表没有。找的时候先拨到 AI 分流，
-# 中途被拨回普通列表也先拨回来，再观察、再滑动。
+# 中途被拨回普通列表也先拨回来，再观察、再整页滑动。
 open_large_topic_heap() {
-  local dir link i
+  local dir link i found kind id screen_w screen_h
   dir="$(mktemp -d)"
   if ! adb exec-out run-as "$DEBUG_PKG" cat databases/lightspot_lists.db > "$dir/lightspot_lists.db"; then
     rm -rf "$dir"
@@ -299,67 +388,35 @@ with open(sys.argv[2], "w", encoding="utf-8") as fh:
         if heap_id and len(members) >= 8:
             fh.write(f"{len(members)}\t{heap_id}\n")
 PY
+  read -r screen_w screen_h < <(screen_pixels)
   link=""
-  locked=""
   for i in 1 2 3 4 5 6 7 8 9 10 11 12; do
     lsctl_run home.feed.mode --enabled 1
     lsctl_run observe.ui
-    found="$(python3 - "$dir/heaps.txt" "$ROOT" "$locked" <<'PY'
-import pathlib, sys
-counts = {}
-for line in open(sys.argv[1], encoding="utf-8"):
-    size, heap_id = line.rstrip("\n").split("\t", 1)
-    counts[heap_id] = int(size)
-locked = sys.argv[3]
-root = pathlib.Path(sys.argv[2])
-files = sorted((root / "cli-sessions").glob("session-*/commands/*/response.json"), key=lambda p: p.stat().st_mtime)
-hits = []
-if files:
-    import json
-    data = json.loads(files[-1].read_text(encoding="utf-8"))
-    hits = ((data.get("observe") or {}).get("ui") or {}).get("hits") or []
-hitset = {str(hit) for hit in hits}
-if locked and f"home.heap.more.{locked}" in hitset:
-    print(f"MORE\t{locked}")
-    print(f"专题 {locked} {counts.get(locked, 0)} 篇", file=sys.stderr)
-    raise SystemExit
-best_more = None
-best_title = None
-for heap_id, size in counts.items():
-    if size < 8:
-        continue
-    if f"home.heap.more.{heap_id}" in hitset and (best_more is None or size > best_more[0]):
-        best_more = (size, heap_id)
-    if f"home.heap.title.{heap_id}" in hitset and (best_title is None or size > best_title[0]):
-        best_title = (size, heap_id)
-if best_more:
-    print(f"MORE\t{best_more[1]}")
-    print(f"专题 {best_more[1]} {best_more[0]} 篇", file=sys.stderr)
-elif best_title:
-    print(f"TITLE\t{best_title[1]}")
-    print(f"看见专题标题 {best_title[1]} {best_title[0]} 篇，查看更多在下面", file=sys.stderr)
-elif locked:
-    print(f"TITLE\t{locked}")
-PY
-)"
+    found="$(python3 "$ROOT/scripts/baseline_walk_pick.py" more "$ROOT" "$dir/heaps.txt" "$screen_w" "$screen_h")"
     kind="${found%%$'\t'*}"
-    id="${found#*$'\t'}"
-    if [[ "$kind" == MORE && -n "$id" && "$id" != "$kind" ]]; then
+    rest="${found#*$'\t'}"
+    id="${rest%%$'\t'*}"
+    fraction="${rest##*$'\t'}"
+    if [[ "$kind" == MORE && -n "$id" ]]; then
       link="$id"
       break
     fi
-    if [[ "$kind" == TITLE && -n "$id" && "$id" != "$kind" ]]; then
-      locked="$id"
-      # 查看更多就在这组标题下三篇之后。整页甩会跳过它，只往下挪一截。
-      lsctl_run list.scroll.home --arg fraction=0.12
-      continue
+    if [[ "$kind" == UP ]]; then
+      if [[ "$fraction" == 1 || "$fraction" == 1.00 ]]; then
+        lsctl_run list.scroll.home --arg dir=up
+      else
+        lsctl_run list.scroll.home --arg dir=up --arg fraction="$fraction"
+      fi
+    elif [[ "$fraction" == 1 || "$fraction" == 1.00 ]]; then
+      lsctl_run list.scroll.home
+    else
+      lsctl_run list.scroll.home --arg fraction="$fraction"
     fi
-    locked=""
-    lsctl_run list.scroll.home
   done
   rm -rf "$dir"
   if [[ -z "$link" ]]; then
-    echo "屏上没有文章够多的查看更多" >&2
+    echo "屏上没有文章够多、并且整颗落在空档里的查看更多" >&2
     return 1
   fi
   echo "查看更多：$link" >&2
@@ -471,7 +528,7 @@ while [[ $# -gt 0 ]]; do
     --carry-from)
       [[ -f "${2:-}" ]] || { echo "--carry-from 需要已有的 baseline 文件" >&2; exit 2; }
       CARRY_FROM="$(cd "$(dirname "$2")" && pwd)/$(basename "$2")"; shift 2 ;;
-    -h|--help) sed -n '2,25p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,32p' "$0"; exit 0 ;;
     *) echo "未知参数: $1" >&2; exit 2 ;;
   esac
 done
@@ -540,6 +597,13 @@ if [[ "$DEBUG_NAV" == 1 ]]; then
       else
         adb shell am start -n "$DEBUG_PKG/com.xmankevin.lightspot.MainActivity" >/dev/null
       fi
+      # 冷启动后先等首页观察出来，再走进页。
+      for _ in 1 2 3 4 5 6 7 8; do
+        if "$ROOT/scripts/lsctl" observe.ui >/dev/null; then
+          break
+        fi
+        sleep 1
+      done
       walk_debug_pages
     done
   fi

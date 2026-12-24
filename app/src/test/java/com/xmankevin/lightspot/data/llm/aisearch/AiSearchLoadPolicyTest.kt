@@ -6,7 +6,7 @@ import org.junit.Test
 class AiSearchLoadPolicyTest {
 
     @Test
-    fun interactive_search_never_defers() {
+    fun interactive_user_load_never_defers() {
         assertEquals(
             false,
             shouldDeferEmbeddingLoad(

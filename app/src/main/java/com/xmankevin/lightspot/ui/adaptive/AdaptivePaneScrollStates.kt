@@ -41,7 +41,6 @@ class SettingsSubPageScrollStates internal constructor(
     val questionBox: LazyListState,
     val notInterested: LazyListState,
     val briefBuilder: LazyListState,
-    val readingInsights: LazyListState,
     val myAiProfile: LazyListState,
     val topicClassification: LazyListState,
     val topicClassificationTopicRow: LazyListState,
@@ -187,11 +186,6 @@ fun rememberSettingsSubPageScrollStates(
         store,
         liveScrollEpoch(store, epochs, "settings:brief_builder"),
     )
-    val readingInsights = restoredLazyScroll(
-        "settings:reading_insights",
-        store,
-        liveScrollEpoch(store, epochs, "settings:reading_insights"),
-    )
     val myAiProfile = restoredLazyScroll(
         "settings:my_ai_profile",
         store,
@@ -234,7 +228,6 @@ fun rememberSettingsSubPageScrollStates(
         questionBox,
         notInterested,
         briefBuilder,
-        readingInsights,
         myAiProfile,
         topicClassification,
         topicClassificationTopicRow,
@@ -258,7 +251,6 @@ fun rememberSettingsSubPageScrollStates(
             questionBox = questionBox,
             notInterested = notInterested,
             briefBuilder = briefBuilder,
-            readingInsights = readingInsights,
             myAiProfile = myAiProfile,
             topicClassification = topicClassification,
             topicClassificationTopicRow = topicClassificationTopicRow,

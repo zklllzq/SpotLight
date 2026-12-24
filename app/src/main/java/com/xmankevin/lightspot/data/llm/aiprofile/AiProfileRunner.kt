@@ -239,6 +239,7 @@ class AiProfileRunner(
                     followLayerDiffHint = "",
                 )
                 rt.aiUserProfileDataStore.setProfile(syncedOnly)
+                refreshReadingInsightLayer(syncedOnly, foregroundTaskId)
                 Log.i(TAG, "profile run produced no visible change trigger=$trigger, sync metadata only")
                 return@withContext RunResult(
                     success = true,
@@ -255,6 +256,7 @@ class AiProfileRunner(
             }
             rt.aiUserProfileDataStore.setProfile(profile)
             FollowAttentionRank.refreshTopicSnapshot()
+            refreshReadingInsightLayer(profile, foregroundTaskId)
 
             RunResult(
                 success = true,
@@ -278,6 +280,26 @@ class AiProfileRunner(
                 failureReason = e.message?.take(120) ?: "未知错误",
                 durationMs = (System.currentTimeMillis() - t0).coerceAtLeast(1L),
             )
+        }
+    }
+
+    /** 画像已经写好；洞察这一层失败只记日志，不把画像任务判成失败。 */
+    private suspend fun refreshReadingInsightLayer(profile: AiUserProfile, foregroundTaskId: String?) {
+        try {
+            generateReadingInsightLayer(
+                router = llmTaskRouter,
+                store = rt.readingInsightsDataStore,
+                profile = profile,
+                favoriteTitles = rt.favoriteAutoSummaryDataStore.getAll().values.map { it.oneLineSummary },
+                readLaterTitles = rt.readLaterDataStore.getAll().values.map { it.title },
+                notInterestedTitles = profile.notInterestedSampleTitles,
+                podcastTitles = rt.podcastDataStore.getFavoritePodcasts().map { it.title },
+                foregroundTaskId = foregroundTaskId,
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "reading insight layer failed, profile kept", e)
         }
     }
 
@@ -611,6 +633,6 @@ class AiProfileRunner(
 
     companion object {
         /** 改提示词或输入预处理就 +1；见 docs/architecture/constraints.md ADR-06。 */
-        const val PROMPT_VERSION = 1
+        const val PROMPT_VERSION = 2
     }
 }

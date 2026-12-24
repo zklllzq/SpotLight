@@ -31,7 +31,8 @@ object AnomalyEvidenceTextPolicy {
 
     fun displaySummary(raw: String, title: String): String? {
         val clause = oneClause(raw, maxLen = 48) ?: return null
-        if (clause == title) return null
+        // 去掉署名后才和标题一样的，原来就有这张卡，照常留下。
+        if (clause == title && withoutBylineTail(raw) == raw.trim()) return null
         return clause
     }
 
@@ -54,6 +55,7 @@ object AnomalyEvidenceTextPolicy {
             if (after.length >= 6) text = after
         }
         while (text.startsWith("#")) text = text.removePrefix("#").trim()
+        text = withoutBylineTail(text)
         text = text.replace(GLUED_HOST, "").trim().trimEnd('.', '·', '-', ':', '：', '/', '、')
         if (text.length < 6) return null
         val end = text.indexOfAny(charArrayOf('。', '！', '？', '!', '?'))
@@ -63,6 +65,22 @@ object AnomalyEvidenceTextPolicy {
         if (pause in 8 until maxLen) return text.substring(0, pause).trim()
         return null
     }
+
+    /**
+     * 报纸电子版和搜索摘要常把标题、署名、正文粘成一句，只留署名前面的标题。
+     * 必须真有署名才截：标题里单独的方块、圆点，或「记者节」「记者会」都不算。
+     */
+    fun withoutBylineTail(raw: String): String {
+        val text = raw.trim()
+        val start = BYLINE_TAIL.find(text)?.range?.first ?: return text
+        if (start < 6) return text
+        return text.substring(0, start).trim().trimEnd('，', ',', '、', '；', ';', ':', '：')
+    }
+
+    private val BYLINE_TAIL = Regex(
+        """\s*[□■●◆▪▫]\s*(?:本报(?:记者|讯|特派记者|通讯员|评论员)|[\u4e00-\u9fff]{0,8}(?:记者|通讯员|评论员)(?=[\s:：]|$))""" +
+            """|\s+本报(?:记者|讯|特派记者|通讯员|评论员)""",
+    )
 
     private val GLUED_HOST = Regex(
         """(?i)(?:\s*[.·]\s*|\s+)(?:[a-z0-9-]+\.)+(?:com|cn|net|org|qq\.com)(?:\.[a-z]{2})?$""",

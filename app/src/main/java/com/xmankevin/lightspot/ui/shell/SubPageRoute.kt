@@ -19,7 +19,6 @@ sealed class SubPageRoute(val id: String) {
     data object Watchlist : SubPageRoute("watchlist")
     data object QuestionBox : SubPageRoute("question_box")
     data object BriefBuilder : SubPageRoute("brief_builder")
-    data object ReadingInsights : SubPageRoute("reading_insights")
     data object ConfigImportExport : SubPageRoute("config_import_export")
     data object DataCleanup : SubPageRoute("data_cleanup")
     data object PermissionCheck : SubPageRoute("permission_check")
@@ -45,7 +44,6 @@ sealed class SubPageRoute(val id: String) {
             Watchlist,
             QuestionBox,
             BriefBuilder,
-            ReadingInsights,
             ConfigImportExport,
             DataCleanup,
             PermissionCheck,

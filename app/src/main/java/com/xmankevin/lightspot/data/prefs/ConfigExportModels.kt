@@ -71,6 +71,10 @@ data class ExportedConfig(
     @SerialName("not_interested_entries") val notInterestedEntries: Map<String, ExportedNotInterestedEntry>? = null,
     /** 不感兴趣资讯 [FeedItem] 快照（link -> 项）；导入后恢复标题/时间/封面，避免仅 link 占位（1970）。 */
     @SerialName("not_interested_feed_snapshots") val notInterestedFeedSnapshots: Map<String, FeedItem>? = null,
+    /** 不感兴趣独立向量库维度；与主库 [vectorStoreDim] 分开。 */
+    @SerialName("not_interested_vector_store_dim") val notInterestedVectorStoreDim: Int? = null,
+    /** 不感兴趣独立向量库全部条目；导入写回不感兴趣库，不写主库。 */
+    @SerialName("not_interested_vector_store_entries") val notInterestedVectorStoreEntries: Map<String, List<Float>>? = null,
     /** AI 分流桶：已分流 link 集合 + 首页三组展示快照（buckets）。 */
     @SerialName("inbox_triage") val inboxTriage: ExportedInboxTriage? = null,
     /** 读者 AI 画像快照（纯加法字段）。 */
@@ -95,6 +99,8 @@ data class ExportedConfig(
     @SerialName("liquid_glass_enabled") val liquidGlassEnabled: Boolean? = null,
     /** HDR 显示总开关（1.4.7.09+ 纯加法，不抬高 CONFIG_VERSION；旧包缺失为 null，导入跳过）。 */
     @SerialName("hdr_display_enabled") val hdrDisplayEnabled: Boolean? = null,
+    /** 累计使用时长（毫秒）。纯加法字段；旧包缺失为 null，导入保留本机。 */
+    @SerialName("app_usage_duration_ms") val appUsageDurationMs: Long? = null,
 )
 
 /** 收藏文章 block 缓存导出条目（与 [ArticleBlockCacheEntry] 对齐，字段可选以兼容旧包）。 */

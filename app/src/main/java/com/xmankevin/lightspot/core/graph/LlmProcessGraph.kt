@@ -131,6 +131,10 @@ internal fun bindAiProfileRuntime(container: AppContainer) {
         notInterestedDataStore = container.notInterestedDataStore,
         favoritesDataStore = container.favoritesDataStore,
         notInterestedVectorStore = container.notInterestedVectorStore,
+        readingInsightsDataStore = container.readingInsightsDataStore,
+        readLaterDataStore = container.readLaterDataStore,
+        podcastDataStore = container.podcastDataStore,
+        favoriteAutoSummaryDataStore = container.favoriteAutoSummaryDataStore,
     )
 }
 

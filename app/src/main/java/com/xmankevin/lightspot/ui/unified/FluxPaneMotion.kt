@@ -726,8 +726,7 @@ fun FluxGrowPage(
                             entryFill,
                             grow.progress.value,
                         )
-                        drawRect(
-                        when {
+                        val shell = when {
                             dissolveToBead -> androidx.compose.ui.graphics.lerp(
                                 pageShell,
                                 beadColor,
@@ -736,8 +735,14 @@ fun FluxGrowPage(
                             // 收回卡片：前段保持页面底色，后段才溶成这张卡的底色。
                             dissolveStyle -> podcastCloseCardShell(pageColor, entryFill, grow.progress.value)
                             else -> pageShell
-                        },
-                    )
+                        }
+                        if (entry == UnifiedAuroraTransitionFill &&
+                            grow.progress.value < 0.98f
+                        ) {
+                            drawUnifiedAuroraTransitionFill()
+                        } else {
+                            drawRect(shell)
+                        }
                     },
             ) {
                 Box(

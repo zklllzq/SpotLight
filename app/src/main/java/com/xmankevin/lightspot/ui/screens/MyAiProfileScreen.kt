@@ -46,6 +46,9 @@ import com.xmankevin.lightspot.ui.screens.home.topFeedCoverUrlsForPrefetchItems
 import com.xmankevin.lightspot.ui.business.feed.feedCoverPrefetchEntries
 import com.xmankevin.lightspot.ui.unified.UnifiedCard
 import com.xmankevin.lightspot.ui.unified.UnifiedCardGroupPosition
+import com.xmankevin.lightspot.ui.unified.UnifiedCardRow
+import com.xmankevin.lightspot.ui.unified.icon.UnifiedIcon
+import com.xmankevin.lightspot.ui.unified.icon.UnifiedIconSize
 import com.xmankevin.lightspot.ui.unified.UnifiedFlowTagRow
 import com.xmankevin.lightspot.ui.unified.UnifiedMenu
 import com.xmankevin.lightspot.ui.unified.UnifiedMenuItem
@@ -59,10 +62,13 @@ import com.xmankevin.lightspot.ui.unified.display.displayCopyForUi
 import com.xmankevin.lightspot.ui.unified.showDisplayToast
 import com.xmankevin.lightspot.util.display.DisplayTextKind
 
+private const val ReadingPreviewCount = 3
+
 @Composable
 fun MyAiProfileScreen(
     onBack: () -> Unit,
     onOpenArticle: (link: String) -> Unit = {},
+    onOpenReadingMore: () -> Unit = {},
     listState: LazyListState,
     viewModel: MyAiProfileViewModel = viewModel(factory = MyAiProfileViewModel.Factory()),
 ) {
@@ -107,9 +113,9 @@ fun MyAiProfileScreen(
             }
         }
     }
-    val feedItemsForCopy = remember(readingFeedEntries) {
-        readingFeedEntries.map { it.feedItem }
-    }
+    // 本页只外露最新三条，展示副本和封面预热也只按这三条算。
+    val readingPreview = remember(readingFeedEntries) { readingFeedEntries.take(ReadingPreviewCount) }
+    val feedItemsForCopy = remember(readingPreview) { readingPreview.map { it.feedItem } }
     val displayCopy = rememberFeedSidecarDisplayCopy(feedItemsForCopy)
     val coverPrefetchEntries = remember(feedItemsForCopy) {
         { feedCoverPrefetchEntries(feedItemsForCopy) { "reading_${it.link}" } }
@@ -141,7 +147,7 @@ fun MyAiProfileScreen(
                     newsFeedScroll.onBackToTopProgress(
                         inProgress,
                         if (inProgress) {
-                            topFeedCoverUrlsForPrefetchItems(readingFeedEntries.map { it.feedItem })
+                            topFeedCoverUrlsForPrefetchItems(feedItemsForCopy)
                         } else {
                             emptyList()
                         },
@@ -164,10 +170,12 @@ fun MyAiProfileScreen(
                     profile = profile,
                     isRefreshing = uiState.isRefreshing,
                     loadingLabel = uiState.loadingLabel,
+                    vectorCount = uiState.niVectorCount,
                     onRefresh = viewModel::refreshProfile,
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
+            myAiProfileInsightItems(uiState, viewModel)
             persistedProfile?.let { p ->
                 if (p.topFollowTopics.isNotEmpty()) {
                     item(key = "topics_spacer") {
@@ -248,7 +256,7 @@ fun MyAiProfileScreen(
                         )
                     }
                     itemsIndexed(
-                        items = readingFeedEntries,
+                        items = readingPreview,
                         key = { _, entry -> "reading_${entry.feedItem.link}" },
                     ) { index, entry ->
                         MyAiProfileReadingFeedRow(
@@ -263,6 +271,37 @@ fun MyAiProfileScreen(
                             ),
                             onClick = { viewModel.onReadingFactClick(entry.feedItem.link) },
                         )
+                    }
+                    if (readingFeedEntries.size > ReadingPreviewCount) {
+                        item(key = "reading_more") {
+                            Spacer(modifier = Modifier.height(12.dp))
+                            UnifiedCard(
+                                onClick = onOpenReadingMore,
+                                modifier = Modifier.fillMaxWidth(),
+                                groupPosition = UnifiedCardGroupPosition.Single,
+                                anchorKey = "my_ai_profile_reading",
+                                cliId = "settings.profile.reading.more",
+                            ) {
+                                UnifiedCardRow(
+                                    modifier = Modifier.fillMaxWidth().padding(16.dp),
+                                    leading = {
+                                        DisplayText(
+                                            text = "查看更多",
+                                            kind = DisplayTextKind.Body,
+                                            style = MaterialTheme.typography.bodyLarge,
+                                        )
+                                    },
+                                    trailing = {
+                                        UnifiedIcon(
+                                            image = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            size = UnifiedIconSize.Dp20,
+                                        )
+                                    },
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -315,7 +354,7 @@ private fun MyAiProfileRefreshSettingRows(
             ) {
                 AiProfileDebounceTier.entries.forEach { tier ->
                     UnifiedMenuItem(
-                        text = { DisplayText(tier.displayLabel()) },
+                        text = { DisplayText(tier.displayLabel(), kind = DisplayTextKind.Button) },
                         onClick = {
                             onDebounceSelected(tier)
                             debounceMenuExpanded = false
@@ -340,7 +379,7 @@ private fun MyAiProfileRefreshSettingRows(
             ) {
                 AiProfileDailyCapTier.entries.forEach { tier ->
                     UnifiedMenuItem(
-                        text = { DisplayText(tier.displayLabel()) },
+                        text = { DisplayText(tier.displayLabel(), kind = DisplayTextKind.Button) },
                         onClick = {
                             onDailyCapSelected(tier)
                             capMenuExpanded = false
@@ -411,7 +450,7 @@ private fun ProfileNotInterestedSampleContentCard(
     }
 }
 
-private data class MyAiProfileReadingFeedEntry(
+internal data class MyAiProfileReadingFeedEntry(
     val fact: AiProfileReadingFactRecord,
     val feedItem: FeedItem,
 )
@@ -428,7 +467,7 @@ internal fun resolveReadingFactFormattedTitle(
     return displayCopyForUi(raw, DisplayTextKind.Title)
 }
 
-private fun buildReadingFactMetaPreview(fact: AiProfileReadingFactRecord): FeedCardMetaPreview {
+internal fun buildReadingFactMetaPreview(fact: AiProfileReadingFactRecord): FeedCardMetaPreview {
     return FeedCardMetaPreview(
         label = triageLabelText(fact.triageLabel),
         body = "阅读深度 ${(fact.engagementRatio * 100).toInt()}%",
@@ -437,7 +476,7 @@ private fun buildReadingFactMetaPreview(fact: AiProfileReadingFactRecord): FeedC
 }
 
 @Composable
-private fun MyAiProfileReadingFeedRow(
+internal fun MyAiProfileReadingFeedRow(
     index: Int,
     entry: MyAiProfileReadingFeedEntry,
     isRead: Boolean,

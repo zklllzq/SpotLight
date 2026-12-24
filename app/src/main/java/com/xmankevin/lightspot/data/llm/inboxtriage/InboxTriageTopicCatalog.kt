@@ -1,5 +1,6 @@
 package com.xmankevin.lightspot.data.llm.inboxtriage
 import com.xmankevin.lightspot.data.insight.triage.InboxTriageHeapFitCache
+import com.xmankevin.lightspot.data.insight.triage.EventPhraseTopicMaxChars
 import com.xmankevin.lightspot.data.insight.triage.isEventPhraseTopic
 import com.xmankevin.lightspot.data.insight.triage.absorbUncategorizedIntoIncomingHeaps
 import com.xmankevin.lightspot.data.insight.triage.inboxTriageItemPubMsForTopicRank
@@ -24,7 +25,7 @@ internal const val InboxTriageMinNamedHeapMembers = 1
 internal const val InboxTriageNovelHeapMinMembers = 2
 
 /** 组标题上限。禁止整句新闻标题截成乱名。 */
-internal const val InboxTriageHeapTitleMaxChars = 12
+internal const val InboxTriageHeapTitleMaxChars = EventPhraseTopicMaxChars
 
 private val TopicIdNoiseRegex = Regex("[\\s|｜`*#•·-]+")
 private val HeapTitleClauseSplitRegex = Regex("[，,。；;：:！!？?]")
@@ -188,7 +189,7 @@ internal fun seedTopicCatalogFromMergeRules(
     return out
 }
 
-/** 已关注专题进编目：保留全称，禁止 12 字 sanitize 把长关注名丢掉。有同名堆则沿用其 heapId。 */
+/** 已关注专题进编目：保留全称，禁止按组名上限 sanitize 把长关注名丢掉。有同名堆则沿用其 heapId。 */
 internal fun seedTopicCatalogFromFollowedTitles(
     titles: Collection<String>,
     existingHeaps: List<InboxTriageHeapRecord> = emptyList(),

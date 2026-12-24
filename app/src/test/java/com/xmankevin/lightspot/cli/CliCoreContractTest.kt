@@ -146,13 +146,14 @@ class CliCoreContractTest {
 
     @Test
     fun featureGateUnavailable() {
-        val entry = CliCatalog.requireRegistered("nav.settings.reading_insights")
+        val entry = CliCatalog.requireRegistered("nav.settings.brief_builder")
         val col = CliDispatchRules.evaluate(
             entry,
             CliDispatchContext(warm = ready, featureEnabled = false, wired = true),
         )
         assertEquals(CliCommandOutcome.UNAVAILABLE, col.outcome)
         assertTrue(col.reason.orEmpty().contains("没有这项"))
+        assertTrue(CliCatalog.get("nav.settings.reading_insights") == null)
     }
 
     @Test

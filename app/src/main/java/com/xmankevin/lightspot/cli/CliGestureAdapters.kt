@@ -65,9 +65,7 @@ object CliGestureAdapters {
         if (CliArrivePolicy.alreadyOnTargetSurface(route, rail, CliArrivePolicy.alreadyOnListViewport(rail.surface))) {
             return null
         }
-        if (rail.viaCommand == "debug.hdr.verification" || rail.viaCommand == "debug.live.verification") {
-            return CliUserGesture.run(rail.viaCommand, emptyMap())
-        }
+        rail.settingsL3Command?.let { return CliUserGesture.run(it, emptyMap()) }
         return when (rail.arrive) {
             CliArriveKind.TAB_HOME -> {
                 CliStepArrive.tab(CliTabIndex.HOME, "nav.tab.home")?.let { return it }

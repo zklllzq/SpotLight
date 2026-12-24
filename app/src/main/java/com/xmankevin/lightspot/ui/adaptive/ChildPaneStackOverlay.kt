@@ -140,7 +140,8 @@ fun ChildPaneStackOverlay(
                     is ChildPaneRoute.ArticleFromSettings,
                     is ChildPaneRoute.InferenceTaskDetail,
                     is ChildPaneRoute.HdrVerification,
-                    is ChildPaneRoute.LiveVerification -> {
+                    is ChildPaneRoute.LiveVerification,
+                    is ChildPaneRoute.ProfileReadingMore -> {
                         // Push 详情/文章时底层只留背景，避免双 LazyColumn。
                         Box(
                             Modifier
@@ -312,6 +313,7 @@ internal fun LandscapeChildPaneStackAnimatedOverlay(
             is ChildPaneRoute.InferenceTaskDetail -> top.taskId
             ChildPaneRoute.HdrVerification -> "hdr_verification"
             ChildPaneRoute.LiveVerification -> "live_verification"
+            ChildPaneRoute.ProfileReadingMore -> "profile_reading_more"
             else -> null
         },
         anchorIdentity = rememberChildStackLayerIdentity(stack, articlePresentationTab),
@@ -514,6 +516,14 @@ private fun RenderRoute(
         is ChildPaneRoute.LiveVerification -> {
             DebugLiveVerificationPage(
                 onBack = { stack.popWithSideEffects(viewModel, articleSession, articlePresentationTab) },
+            )
+        }
+        is ChildPaneRoute.ProfileReadingMore -> {
+            com.xmankevin.lightspot.ui.screens.MyAiProfileReadingMoreScreen(
+                onBack = { stack.popWithSideEffects(viewModel, articleSession, articlePresentationTab) },
+                onOpenArticle = { link ->
+                    stack.pushSettingsArticle(link, viewModel, articleSession, isDark)
+                },
             )
         }
         is ChildPaneRoute.None -> Box(Modifier.size(0.dp))

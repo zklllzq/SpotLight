@@ -5,13 +5,13 @@ import com.xmankevin.lightspot.util.time.parsePubDateForLabel
 import java.time.LocalDate
 
 /**
- * 异常组证据卡发布时间口径（抽日期 / 升级刷新）。
+ * 异常组证据卡落盘口径（抽日期 / 外部标题去署名 / 升级刷新）。
  *
  * 搜索服务的结构化发布时间优先；缺失时 URL 路径带日优先于搜索 snippet。
  * URL 只有年月时只给 `yyyy-MM`，不补日；snippet 里同年月（或未写年月）的精确日期优先。
  * 升级后 [refreshAnomalyEvidenceTimes] 把落盘旧标签按本口径重写一遍（不联网）。
  */
-internal const val EVIDENCE_TIME_PARSE_REV = 3
+internal const val EVIDENCE_TIME_PARSE_REV = 4
 
 /** 升 rev 时递增，[AnomalyWebEnricher] 见变化后清 LRU。 */
 @Volatile
@@ -89,12 +89,20 @@ internal fun extractEvidenceTimelineDate(snippet: String, url: String, summary: 
 }
 
 /**
- * 按新口径刷新单条异常提醒上的证据时间（不联网、不改 cachedArticlePubDate）。
+ * 按新口径刷新单条异常提醒上的证据时间和外部标题（不联网、不改本地资讯的标题与 cachedArticlePubDate）。
  */
 internal fun refreshAnomalyEvidenceTimes(alert: AnomalyAlert): AnomalyAlert {
-    val oldTimeline = alert.timeline.orEmpty()
-    val oldSources = alert.evidenceSources.orEmpty()
-    if (oldTimeline.isEmpty() && oldSources.isEmpty()) return alert
+    val storedTimeline = alert.timeline.orEmpty()
+    val storedSources = alert.evidenceSources.orEmpty()
+    if (storedTimeline.isEmpty() && storedSources.isEmpty()) return alert
+    val oldTimeline = storedTimeline.map { point ->
+        if (point.cachedArticleLink.isNotBlank()) point
+        else point.copy(summary = AnomalyEvidenceTextPolicy.withoutBylineTail(point.summary))
+    }
+    val oldSources = storedSources.map { source ->
+        if (source.cachedArticleLink.isNotBlank()) source
+        else source.copy(title = AnomalyEvidenceTextPolicy.withoutBylineTail(source.title))
+    }
 
     val refreshedTimeline = oldTimeline.map { point ->
         val fromUrl = extractEvidenceUrlDate(point.url)
@@ -131,9 +139,11 @@ internal fun refreshAnomalyEvidenceTimes(alert: AnomalyAlert): AnomalyAlert {
     }
 
     val mergedTimeline = if (extras.isEmpty()) refreshedTimeline else refreshedTimeline + extras
-    val timelineChanged = mergedTimeline != oldTimeline
-    if (!timelineChanged) return alert
-    return alert.copy(timeline = mergedTimeline.takeIf { it.isNotEmpty() })
+    if (mergedTimeline == storedTimeline && oldSources == storedSources) return alert
+    return alert.copy(
+        timeline = mergedTimeline.takeIf { it.isNotEmpty() },
+        evidenceSources = oldSources.takeIf { it.isNotEmpty() },
+    )
 }
 
 internal fun refreshAnomalyEvidenceTimesList(alerts: List<AnomalyAlert>): List<AnomalyAlert> =

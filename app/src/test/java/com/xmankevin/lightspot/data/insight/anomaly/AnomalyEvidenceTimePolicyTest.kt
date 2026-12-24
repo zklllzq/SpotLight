@@ -213,4 +213,28 @@ class AnomalyEvidenceTimePolicyTest {
     fun parseRevConstantIsPositive() {
         assertTrue(EVIDENCE_TIME_PARSE_REV >= 1)
     }
+
+    @Test
+    fun storedWebTitlesLoseBylineButLocalAndLongOnesStay() {
+        val glued = "涉及商业秘密还要过“脱密关” □ 本报记者 刘中全 办案法官商淼告诉记者"
+        val long = "这是一条四十三到四十八个字之间的正常摘要，它原来就完整显示在证据卡上面，升级之后也不能被多切掉一段"
+        val url = "http://epaper.legaldaily.com.cn/fzrb/content/20261223/Articel06002GN.htm"
+        val alert = AnomalyAlert(
+            "商业秘密话题骤增", AnomalyAlert.Kind.SURGE, emptyList(), "sig",
+            evidenceSources = listOf(
+                AnomalyAlert.EvidenceSource("epaper.legaldaily.com.cn", glued, url),
+                AnomalyAlert.EvidenceSource("local.com", glued, "https://local.com/a", cachedArticleLink = "https://local.com/a"),
+            ),
+            timeline = listOf(
+                AnomalyAlert.TimelinePoint("2026-12-23", glued, "epaper.legaldaily.com.cn", url),
+                AnomalyAlert.TimelinePoint("2026-12-22", long, "b.com", "https://b.com/x"),
+            ),
+        )
+        val once = refreshAnomalyEvidenceTimes(alert)
+        assertEquals("涉及商业秘密还要过“脱密关”", once.evidenceSources!![0].title)
+        assertEquals(glued, once.evidenceSources[1].title)
+        assertEquals("涉及商业秘密还要过“脱密关”", once.timeline!![0].summary)
+        assertEquals(long, once.timeline[1].summary)
+        assertEquals(once, refreshAnomalyEvidenceTimes(once))
+    }
 }

@@ -95,7 +95,17 @@ class ToolchainPinGuardTest {
     @Test
         fun upgradeAndReadme_followOpenSourceLayout() {
             val upgrade = locate("UPGRADE.md").readCode()
-            assertTrue(upgrade.contains("**当前版本**：`1.5.1.03`（versionCode `15103`）"))
+            assertTrue(upgrade.contains("**当前版本**：`1.5.1.04`（versionCode `15104`）"))
+            val current104 = upgrade.substringAfter("## 1.5.1.04").substringBefore("## 1.5.1.03")
+            assertTrue("1.5.1.04 须写书房顶栏与使用时长", current104.contains("书房") && current104.contains("不到 1 分钟"))
+            assertTrue("1.5.1.04 须写计时范围", current104.contains("预向量化") && current104.contains("排队不算"))
+            assertTrue("1.5.1.04 须写里程表滚动", current104.contains("里程表") && current104.contains("淡入淡出"))
+            assertTrue("1.5.1.04 须写阅读洞察并进我的习惯", current104.contains("阅读洞察") && current104.contains("我的习惯"))
+            assertTrue("1.5.1.04 须写周期与补一篇", current104.contains("近 30 天") && current104.contains("补一篇"))
+            assertTrue("1.5.1.04 须写关闭画像后洞察停止", current104.contains("AI 画像关闭"))
+            assertTrue("1.5.1.04 须写删除独立页", current104.contains("独立页") && current104.contains("当作没有这项"))
+            assertTrue("1.5.1.04 须写导入导出叠加时长", current104.contains("叠加") && current104.contains("清理数据不清"))
+            assertTrue("1.5.1.04 须写覆盖安装不搬数据", current104.contains("15103→15104") && current104.contains("不搬数据"))
             val current103 = upgrade.substringAfter("## 1.5.1.03").substringBefore("## 1.5.1.02")
             assertTrue("1.5.1.03 须写爱范儿首次打开全文", current103.contains("爱范儿") && current103.contains("重新加载"))
             assertTrue("1.5.1.03 须写关闭 AI 收藏后不加收藏", current103.contains("AI 收藏") && current103.contains("收藏态"))
@@ -161,7 +171,7 @@ class ToolchainPinGuardTest {
             assertFalse("禁止一句「优化动画」", upgrade.contains("优化动画"))
             assertFalse(upgrade.contains("sk-"))
             val readme = locate("README.md").readCode()
-            assertTrue(readme.contains("当前版本：1.5.1.03"))
+            assertTrue(readme.contains("当前版本：1.5.1.04"))
             assertTrue(readme.contains("聚光灯"))
             assertTrue("README 须说明私人字段没有内置默认", readme.contains("没有内置默认"))
             assertTrue(readme.contains("UPGRADE.md"))
@@ -292,10 +302,10 @@ class ToolchainPinGuardTest {
         }
 
     @Test
-        fun currentPackage_pins15103() {
+        fun currentPackage_pins15104() {
             val app = locate("app/build.gradle.kts").readCode()
-            assertTrue(app.contains("versionCode = 15103"))
-            assertTrue(app.contains("""versionName = "1.5.1.03""""))
+            assertTrue(app.contains("versionCode = 15104"))
+            assertTrue(app.contains("""versionName = "1.5.1.04""""))
             assertFalse(app.contains("versionCode = 14914"))
             assertTrue(app.contains("JavaVersion.VERSION_25"))
             assertTrue(app.contains("ndkVersion = ndkVer") || app.contains("30.0.16248370"))

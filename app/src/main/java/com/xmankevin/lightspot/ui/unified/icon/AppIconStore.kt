@@ -223,7 +223,6 @@ object AppIconStore {
     val ReadLater = Icons.Outlined.BookmarkAdded
     val QuestionBox = Icons.Outlined.Quiz
     val BriefBuilder = Icons.AutoMirrored.Outlined.Article
-    val ReadingInsights = Icons.Outlined.Insights
     val AiUserProfile = Icons.Outlined.FaceRetouchingNatural
     val HearOutline = TabHearOutlineIcon
     val HearFilled = TabHearFilledIcon

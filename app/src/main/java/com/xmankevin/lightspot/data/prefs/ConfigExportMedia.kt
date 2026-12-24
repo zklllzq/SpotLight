@@ -349,6 +349,19 @@ internal object ConfigExportMedia {
                     jsonWriter.name("not_interested_feed_snapshots")
                     jsonWriter.encode(JsonPreferenceStore.serializerOf<Map<String, FeedItem>>(), map)
                 }
+                config.notInterestedVectorStoreDim?.let { dim ->
+                    jsonWriter.name("not_interested_vector_store_dim").value(dim.toLong())
+                }
+                config.notInterestedVectorStoreEntries?.takeIf { it.isNotEmpty() }?.let { entries ->
+                    jsonWriter.name("not_interested_vector_store_entries")
+                    jsonWriter.beginObject()
+                    for ((link, vecList) in entries) {
+                        jsonWriter.name(link)
+                        val sanitized = vecList.map { f -> if (f.isFinite()) f else 0f }
+                        jsonWriter.encode(JsonPreferenceStore.serializerOf<List<Float>>(), sanitized)
+                    }
+                    jsonWriter.endObject()
+                }
                 config.inboxTriage?.let { triage ->
                     jsonWriter.name("inbox_triage")
                     jsonWriter.encode(ExportedInboxTriage.serializer(), triage)

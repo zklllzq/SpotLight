@@ -1,0 +1,61 @@
+package com.xmankevin.lightspot.ui.unified
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.unit.dp
+import com.xmankevin.lightspot.util.display.DisplayTextKind
+
+@Composable
+fun UnifiedInsightTopicBar(
+    topic: String,
+    percent: Int,
+    colorIndex: Int,
+    modifier: Modifier = Modifier,
+) {
+    val color = UnifiedAuroraLegendPalette[colorIndex % UnifiedAuroraLegendPalette.size]
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            DisplayText(
+                text = topic,
+                kind = DisplayTextKind.Title,
+                style = MaterialTheme.typography.bodySmall,
+            )
+            DisplayText(
+                text = "${percent}%",
+                kind = DisplayTextKind.Body,
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(8.dp)
+                .clip(RoundedCornerShape(4.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(percent.coerceIn(0, 100) / 100f)
+                    .height(8.dp)
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(color),
+            )
+        }
+    }
+}

@@ -218,6 +218,7 @@ data class ReadingInsightSnapshot(
     val focusTopics: List<String> = emptyList(),
     val driftTopics: List<String> = emptyList(),
     val blindSpots: List<String> = emptyList(),
+    /** 只为读旧数据保留；周期结论改为展示时现算，不再写入。 */
     val suggestions: List<String> = emptyList(),
 )
 

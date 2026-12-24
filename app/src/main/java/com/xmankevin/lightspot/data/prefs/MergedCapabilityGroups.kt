@@ -19,11 +19,6 @@ object MergedCapabilityGroups {
             AiCapability.QUESTION_BOX,
             AiCapability.BRIEF_BUILDER
         ),
-        "review_insight" to listOf(
-            AiCapability.HOME_AI_REVIEW,
-            AiCapability.COGNITIVE_MAP,
-            AiCapability.INTEREST_DRIFT
-        )
     )
 
     /** 若 [cap] 属于某合并组，返回该组 [groupId]，否则 null（端侧模型 variant 用 per-capability 键）。 */

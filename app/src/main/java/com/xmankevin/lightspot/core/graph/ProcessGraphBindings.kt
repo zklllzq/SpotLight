@@ -11,6 +11,7 @@ import com.xmankevin.lightspot.AppContainer
  * 新增 Graph 时把 bind 加到对应阶段；缺装配由 `RuntimeBindWiringGuardTest` 直接判红。
  */
 internal fun bindEarlyProcessGraphs(container: AppContainer) {
+    bindUsageDurationRuntime(container)
     bindPreVecDependencies(container)
     bindForegroundCapabilityRuntime(container)
     bindFeedCacheCleanupRuntime(container)

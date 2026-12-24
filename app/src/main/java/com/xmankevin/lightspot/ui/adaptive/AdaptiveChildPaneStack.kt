@@ -19,6 +19,8 @@ sealed class ChildPaneRoute {
     data object HdrVerification : ChildPaneRoute()
     /** 设置 L2（更多设置）之上的 L3：Live Photo 验证（Debug）。 */
     data object LiveVerification : ChildPaneRoute()
+    /** 设置 L2（我的习惯）之上的 L3：近期阅读全量。 */
+    data object ProfileReadingMore : ChildPaneRoute()
 }
 
 fun ChildPaneRoute.encode(): String = when (this) {
@@ -28,12 +30,14 @@ fun ChildPaneRoute.encode(): String = when (this) {
     is ChildPaneRoute.Podcast -> "podcast:$podcastEntryId"
     is ChildPaneRoute.HdrVerification -> "hdr_verification"
     is ChildPaneRoute.LiveVerification -> "live_verification"
+    is ChildPaneRoute.ProfileReadingMore -> "profile_reading_more"
 }
 
 fun decodeChildPaneRoute(encoded: String): ChildPaneRoute {
     if (encoded == "none") return ChildPaneRoute.None
     if (encoded == "hdr_verification") return ChildPaneRoute.HdrVerification
     if (encoded == "live_verification") return ChildPaneRoute.LiveVerification
+    if (encoded == "profile_reading_more") return ChildPaneRoute.ProfileReadingMore
     val sep = encoded.indexOf(':')
     if (sep <= 0 || sep >= encoded.length - 1) return ChildPaneRoute.None
     val kind = encoded.substring(0, sep)

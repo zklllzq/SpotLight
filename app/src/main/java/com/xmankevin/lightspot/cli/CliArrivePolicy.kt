@@ -52,9 +52,7 @@ object CliArrivePolicy {
         rail: CliListScrollRail,
         viewportPresent: Boolean,
     ): Boolean {
-        if (rail.viaCommand == "debug.hdr.verification" || rail.viaCommand == "debug.live.verification") {
-            return viewportPresent
-        }
+        if (rail.settingsL3Command != null) return viewportPresent
         return when (rail.arrive) {
             CliArriveKind.NONE -> viewportPresent
             CliArriveKind.TAB_HOME -> {

@@ -12,6 +12,10 @@ import com.xmankevin.lightspot.util.article.ArticleBlockSidecarPersistence
 
 /** 内容类 store：RSS / 收藏 / 已读 / 展示偏好 / 稍后读 / 不感兴趣 / 收藏媒体侧车 / 显示开关。 */
 internal val configImportContentHandlers: List<ConfigImportKeyHandler> = listOf(
+    ConfigImportKeyHandler("app_usage_duration_ms") { jsonReader, _, state, _ ->
+        if (jsonReader.peek() == JsonStreamToken.NULL) jsonReader.nextNull()
+        else state.importedAppUsageDurationMs = jsonReader.nextLong()
+    },
     ConfigImportKeyHandler("rss_sources") { jsonReader, deps, state, _ ->
                 if (jsonReader.peek() == JsonStreamToken.NULL) {
                     jsonReader.nextNull()

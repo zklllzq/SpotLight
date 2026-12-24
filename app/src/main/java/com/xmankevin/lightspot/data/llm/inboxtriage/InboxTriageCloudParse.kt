@@ -15,7 +15,7 @@ internal const val CLOUD_INBOX_TRIAGE_PARALLELISM = 5
 /** 云端 / 端侧分类共用系统提示（端侧再拼 [LlmTaskRouter.NO_THINK]）。 */
 internal const val INBOX_TRIAGE_CLASSIFIER_SYSTEM_PROMPT =
     "你是资讯分流分类器。最终输出只能是多行「索引|类别|堆名」，类别仅 NOW/LATER/SKIP。" +
-        "堆名必须是不超过12字的事件短语，先写主体再写发生的事，同一事件必须抄同一堆名。禁止只写一个人名或一个词。" +
+        "堆名必须是不超过${InboxTriageHeapTitleMaxChars}字的事件短语，先写主体再写发生的事，同一事件必须抄同一堆名。禁止只写一个人名或一个词。" +
         "对不上建议专题且不是多篇同一新事件则第三列留空。禁止给每一条另起堆名。" +
         "同一机型别名必须同一堆名。禁止把无关资讯塞进最近口袋。禁止两三个大口袋。" +
         "禁止 markdown、禁止表格、禁止解释。"

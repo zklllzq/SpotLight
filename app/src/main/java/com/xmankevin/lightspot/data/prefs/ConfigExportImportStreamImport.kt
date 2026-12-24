@@ -107,6 +107,7 @@ internal data class ConfigImportStreamState(
     var importedArticleAutoCacheMode: String? = null,
     var importedLiquidGlassEnabled: Boolean? = null,
     var importedHdrDisplayEnabled: Boolean? = null,
+    var importedAppUsageDurationMs: Long? = null,
     var importedAiUserProfile: ExportedAiUserProfile? = null,
     var importedAiProfileRefreshSettings: ExportedAiProfileRefreshSettings? = null,
 )
@@ -136,6 +137,7 @@ internal class ConfigImportAiStores(
     val onDeviceLlmDataStore: OnDeviceLlmDataStore,
     val articleInsightDataStore: ArticleInsightDataStore,
     val vectorStore: VectorStore? = null,
+    val notInterestedVectorStore: VectorStore? = null,
     val vectorizedLinksDataStore: VectorizedLinksDataStore? = null,
     val inboxTriageDataStore: InboxTriageDataStore? = null,
     val inferenceTaskHistoryDataStore: InferenceTaskHistoryDataStore? = null,
@@ -156,6 +158,7 @@ internal class ConfigImportStreamDependencies(
     val content: ConfigImportContentStores,
     val ai: ConfigImportAiStores,
     val podcast: ConfigImportPodcastStores,
+    val usageDuration: com.xmankevin.lightspot.data.usage.AppUsageDurationRuntime? = null,
     val onProgress: (suspend (ConfigImportStage, Int) -> Unit)? = null,
 )
 
@@ -259,6 +262,7 @@ internal suspend fun parseAndApplyConfigImportStream(
     state.importedHdrDisplayEnabled?.let { enabled ->
         deps.content.hdrDisplaySettingsDataStore?.setHdrDisplayEnabled(enabled)
     }
+    deps.usageDuration?.applyImportedDuration(state.importedAppUsageDurationMs)
 
     if (state.importedTagToTopicMap.isNotEmpty()) {
         val current = deps.ai.topicClassificationDataStore.getTagToTopic()

@@ -492,7 +492,6 @@ SETTINGS_PAGE_PLAIN = {
     "brief_builder": "进简报",
     "permission_check": "进权限检查",
     "config_import_export": "进导入导出",
-    "reading_insights": "进阅读洞察",
     "hdr": "进 HDR 设置",
     "live": "进实况设置",
 }

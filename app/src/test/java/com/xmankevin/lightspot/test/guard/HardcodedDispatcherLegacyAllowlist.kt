@@ -128,7 +128,6 @@ internal val HardcodedDispatcherLegacyAllowlist: Set<String> = setOf(
     "ui/screens/PodcastViewModel.kt IO=1 Default=1 Unconfined=0",
     "ui/screens/QuestionBoxViewModel.kt IO=3 Default=0 Unconfined=0",
     "ui/screens/ReadLaterViewModel.kt IO=4 Default=0 Unconfined=0",
-    "ui/screens/ReadingInsightsViewModel.kt IO=1 Default=0 Unconfined=0",
     "ui/screens/TopicClassificationScreen.kt IO=0 Default=1 Unconfined=0",
     "ui/screens/TopicClassificationViewModel.kt IO=11 Default=0 Unconfined=0",
     "ui/screens/WatchlistViewModel.kt IO=1 Default=0 Unconfined=0",

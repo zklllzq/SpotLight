@@ -76,6 +76,7 @@ internal fun reconcilePortraitAfterLandscape(
         is ChildPaneRoute.ArticleFromSettings -> onOpenSubPage("inference_tasks")
         is ChildPaneRoute.HdrVerification -> onOpenSubPage("debug_settings")
         is ChildPaneRoute.LiveVerification -> onOpenSubPage("debug_settings")
+        is ChildPaneRoute.ProfileReadingMore -> onOpenSubPage("my_ai_profile")
         else -> Unit
     }
 }
@@ -164,5 +165,6 @@ internal fun childPaneHorizontalTransitionKey(route: ChildPaneRoute?): Any? = wh
     is ChildPaneRoute.Podcast -> "podcast:${route.podcastEntryId}"
     is ChildPaneRoute.HdrVerification -> "hdr_verification"
     is ChildPaneRoute.LiveVerification -> "live_verification"
+    is ChildPaneRoute.ProfileReadingMore -> "profile_reading_more"
     is ChildPaneRoute.None, null -> null
 }
