@@ -12,7 +12,7 @@ STAMP="$(date +%Y%m%d_%H%M%S)"
 LOGFILE="logcat_release_${STAMP}.log"
 PIDFILE="logcat_release_${STAMP}.pid"
 
-if ! adb devices | grep -qE '^\S+\s+device'; then
+if ! grep -qE '^\S+\s+device' < <(adb devices); then
   echo "错误: 未检测到已连接且可用的 adb 设备。" >&2
   exit 1
 fi

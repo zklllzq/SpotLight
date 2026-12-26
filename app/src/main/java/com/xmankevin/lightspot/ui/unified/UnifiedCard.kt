@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -243,6 +244,10 @@ fun UnifiedCard(
      * 显式 false 用于首帧落位，true 用于后续内容更新时的平滑高度变化。
      */
     animateContentSize: Boolean? = null,
+    /**
+     * true：卡片铺满父级给的高度。漂移宫格同一行要等高时用。
+     */
+    fillIncomingHeight: Boolean = false,
     cliId: String? = null,
     anchorKey: String? = null,
     content: @Composable () -> Unit
@@ -383,7 +388,7 @@ fun UnifiedCard(
         modifier = modifier
             .unifiedHitIf(cliId)
             .fillMaxWidth()
-            .wrapContentHeight()
+            .then(if (fillIncomingHeight) Modifier.fillMaxHeight() else Modifier.wrapContentHeight())
             .then(
                 when (animateContentSize) {
                     false -> Modifier

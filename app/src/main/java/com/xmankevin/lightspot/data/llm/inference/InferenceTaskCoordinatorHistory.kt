@@ -1,7 +1,6 @@
 package com.xmankevin.lightspot.data.llm.inference
 import android.util.Log
 import com.xmankevin.lightspot.util.power.formatOnDeviceStagePowerDetail
-import kotlinx.coroutines.launch
 
 import com.xmankevin.lightspot.data.llm.InferenceTaskCoordinator
 import com.xmankevin.lightspot.data.llm.InferenceTaskRecord
@@ -31,7 +30,7 @@ internal fun InferenceTaskCoordinator.captureWorkTerminalSnapshot(taskId: String
     )
 }
 
-    internal fun InferenceTaskCoordinator.writePerItemForegroundHistory(
+    internal suspend fun InferenceTaskCoordinator.writePerItemForegroundHistory(
         snapshot: WorkTerminalSnapshot,
         durationMs: Long,
         success: Boolean,
@@ -104,46 +103,44 @@ internal fun InferenceTaskCoordinator.captureWorkTerminalSnapshot(taskId: String
         }
         val historyTokens = if (isOpenClCompile) null else totalTokens
         val historyTokensPerSec = if (isOpenClCompile) null else tokensPerSec?.takeIf { it.isFinite() }
-        scope.launch {
-            historyRecorder.addRecord(
-                InferenceTaskRecord(
-                    taskId = snapshot.taskId,
-                    taskType = snapshot.taskType,
-                    backend = snapshot.backend,
-                    articleTitle = snapshot.articleTitle,
-                    articleLink = snapshot.articleLink,
-                    completedAt = System.currentTimeMillis(),
-                    durationMs = durationMs,
-                    success = success,
-                    totalTokens = historyTokens,
-                    tokensPerSec = historyTokensPerSec,
-                    modelPipeline = modelPipeline,
-                    pipelineDescription = pipelineDescription,
-                    searchResultLinks = aiSearchLinks,
-                    podcastType = podcastType,
-                    podcastStyle = podcastStyle,
-                    partialSuccess = partialSuccess,
-                    stageEvents = finalStageEvents,
-                    prefillUs = if (isOpenClCompile) null else mnnMetrics.prefillUs,
-                    decodeUs = if (isOpenClCompile) null else mnnMetrics.decodeUs,
-                    sampleUs = if (isOpenClCompile) null else mnnMetrics.sampleUs,
-                    promptLen = if (isOpenClCompile) null else mnnMetrics.promptLen,
-                    genSeqLen = if (isOpenClCompile) null else mnnMetrics.genSeqLen,
-                    hardwareBackend = if (isOpenClCompile) {
-                        modelPipeline
-                    } else {
-                        mnnMetrics.hardwareBackend ?: modelPipeline
-                    },
-                    httpStatus = cloudMetrics?.httpStatus,
-                    firstTokenMs = cloudMetrics?.firstTokenMs ?: derivedCloudTiming.first,
-                    streamMs = cloudMetrics?.streamMs ?: derivedCloudTiming.second,
-                    apiEndpoint = cloudMetrics?.apiEndpoint,
-                    traceId = snapshot.taskId.takeIf { it.isNotBlank() },
-                    failureReason = failureReason?.takeIf { !success },
-                ),
-                capturedExecutionLogLines = capturedLogs,
-            )
-        }
+        historyRecorder.addRecord(
+            InferenceTaskRecord(
+                taskId = snapshot.taskId,
+                taskType = snapshot.taskType,
+                backend = snapshot.backend,
+                articleTitle = snapshot.articleTitle,
+                articleLink = snapshot.articleLink,
+                completedAt = System.currentTimeMillis(),
+                durationMs = durationMs,
+                success = success,
+                totalTokens = historyTokens,
+                tokensPerSec = historyTokensPerSec,
+                modelPipeline = modelPipeline,
+                pipelineDescription = pipelineDescription,
+                searchResultLinks = aiSearchLinks,
+                podcastType = podcastType,
+                podcastStyle = podcastStyle,
+                partialSuccess = partialSuccess,
+                stageEvents = finalStageEvents,
+                prefillUs = if (isOpenClCompile) null else mnnMetrics.prefillUs,
+                decodeUs = if (isOpenClCompile) null else mnnMetrics.decodeUs,
+                sampleUs = if (isOpenClCompile) null else mnnMetrics.sampleUs,
+                promptLen = if (isOpenClCompile) null else mnnMetrics.promptLen,
+                genSeqLen = if (isOpenClCompile) null else mnnMetrics.genSeqLen,
+                hardwareBackend = if (isOpenClCompile) {
+                    modelPipeline
+                } else {
+                    mnnMetrics.hardwareBackend ?: modelPipeline
+                },
+                httpStatus = cloudMetrics?.httpStatus,
+                firstTokenMs = cloudMetrics?.firstTokenMs ?: derivedCloudTiming.first,
+                streamMs = cloudMetrics?.streamMs ?: derivedCloudTiming.second,
+                apiEndpoint = cloudMetrics?.apiEndpoint,
+                traceId = snapshot.taskId.takeIf { it.isNotBlank() },
+                failureReason = failureReason?.takeIf { !success },
+            ),
+            capturedExecutionLogLines = capturedLogs,
+        )
     }
 
     internal fun InferenceTaskCoordinator.resolveEnabledDependencyChain(chain: List<InferenceTaskState>): List<InferenceTaskState> {

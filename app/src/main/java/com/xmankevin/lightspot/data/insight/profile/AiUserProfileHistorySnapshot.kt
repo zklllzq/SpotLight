@@ -32,9 +32,7 @@ data class AiUserProfileHistorySnapshot(
                 if (notInterestedThemes.isNotEmpty()) {
                     appendLine("不感兴趣主题：${notInterestedThemes.joinToString("、")}")
                 }
-                if (notInterestedSampleTitles.isNotEmpty()) {
-                    appendLine("不感兴趣样例：${notInterestedSampleTitles.joinToString("、")}")
-                }
+                // 样例只留在快照字段里给库读写，展示文案不披露。
             }.trim(),
             DisplayTextKind.Body,
         )

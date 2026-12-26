@@ -82,6 +82,24 @@ def node_ready(node: dict | None, lane_top: float, lane_bottom: float, min_h: fl
     return fits(top, bottom, lane_top, lane_bottom)
 
 
+def short_viewport_ready(node: dict | None, screen_h: float, min_h: float) -> bool:
+    """矮视口接受露出大半、中心还在屏内的卡片。"""
+    if node is None or node.get("tappable") is False:
+        return False
+    if (node.get("state") or {}).get("visible") == "covered":
+        return False
+    top = float(node.get("top") or 0)
+    bottom = float(node.get("bottom") or 0)
+    height = bottom - top
+    if height < min_h:
+        return False
+    visible = min(bottom, screen_h) - max(top, 0.0)
+    if visible < height * 0.5:
+        return False
+    center = (top + bottom) / 2.0
+    return 0.0 <= center <= screen_h
+
+
 def scroll_hint(center: float, lane_top: float, lane_bottom: float) -> str:
     return "UP" if center < (lane_top + lane_bottom) / 2.0 else "DOWN"
 
@@ -110,7 +128,12 @@ def pick_long_article(root: pathlib.Path, long_txt: pathlib.Path, screen_w: floa
         center = (top + bottom) / 2.0
         if seen is None or size > seen[0]:
             seen = (size, center, top, bottom)
-        if node_ready(node, lane_top, lane_bottom, 80) and (best is None or size > best[0]):
+        ready = (
+            short_viewport_ready(node, screen_h, 80)
+            if screen_w > screen_h
+            else node_ready(node, lane_top, lane_bottom, 80)
+        )
+        if ready and (best is None or size > best[0]):
             best = (size, url)
     if best:
         print(f"OPEN\t{best[1]}\t0")

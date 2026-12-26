@@ -120,7 +120,9 @@ object LightSpotMigrationManifest {
             versionCode = code,
             noStorageChanges = true,
         )
-    }
+    } + listOf(
+        LightSpotV15105Migration.declaration(),
+    )
 
     fun registry(): MigrationRegistry = MigrationRegistry.fromDeclarations(declarations())
 

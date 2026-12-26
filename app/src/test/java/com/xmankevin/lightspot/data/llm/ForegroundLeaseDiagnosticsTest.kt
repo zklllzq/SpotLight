@@ -78,7 +78,7 @@ class ForegroundLeaseDiagnosticsTest {
             dependencyPredecessorTaskId = "profile-1",
         )
 
-        coordinator.taskCancelled("profile-1")
+        coordinator.taskCancelledNow("profile-1")
 
         val triage = coordinator.queueState.value.queuedTasks.single { it.taskId == "triage-1" }
         assertEquals(null, triage.dependencyPhase)

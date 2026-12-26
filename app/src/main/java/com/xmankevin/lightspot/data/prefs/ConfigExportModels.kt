@@ -6,6 +6,7 @@ import kotlinx.serialization.SerialName
 import com.xmankevin.lightspot.data.insight.profile.AiUserProfile
 import com.xmankevin.lightspot.data.insight.anomaly.AnomalyAlert
 import com.xmankevin.lightspot.data.insight.store.ArticleInsight
+import com.xmankevin.lightspot.data.insight.store.ReadingInsightSnapshot
 import com.xmankevin.lightspot.data.insight.store.ReadLaterEntry
 import com.xmankevin.lightspot.data.llm.InferenceTaskRecord
 import com.xmankevin.lightspot.data.model.FeedItem
@@ -213,6 +214,7 @@ data class ExportedAiUserProfile(
     @SerialName("follow_layer_diff_hint") val followLayerDiffHint: String = "",
     @SerialName("reading_facts") val readingFacts: List<ExportedReadingFact>? = null,
     @SerialName("reading_facts_updated_at_millis") val readingFactsUpdatedAtMillis: Long = 0L,
+    @SerialName("reading_insight_snapshots") val readingInsightSnapshots: List<ReadingInsightSnapshot>? = null,
 ) {
     fun toProfile(): AiUserProfile = AiUserProfile(
         readerSummary = readerSummary,
@@ -230,6 +232,7 @@ data class ExportedAiUserProfile(
         followLayerDiffHint = followLayerDiffHint,
         readingFacts = readingFacts.orEmpty().map { it.toRecord() },
         readingFactsUpdatedAtMillis = readingFactsUpdatedAtMillis,
+        readingInsightSnapshots = readingInsightSnapshots.orEmpty(),
     )
 
     companion object {
@@ -249,6 +252,7 @@ data class ExportedAiUserProfile(
             followLayerDiffHint = profile.followLayerDiffHint,
             readingFacts = profile.readingFacts.map { ExportedReadingFact.from(it) }.takeIf { it.isNotEmpty() },
             readingFactsUpdatedAtMillis = profile.readingFactsUpdatedAtMillis,
+            readingInsightSnapshots = profile.readingInsightSnapshots.takeIf { it.isNotEmpty() },
         )
     }
 }

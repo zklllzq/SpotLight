@@ -9,6 +9,8 @@ enum class ReadingInsightPeriod {
     THIS_WEEK,
     LAST_WEEK,
     LAST_30_DAYS,
+    LAST_90_DAYS,
+    LAST_HALF_YEAR,
 }
 
 data class ReadingInsightPeriodMetrics(
@@ -31,6 +33,8 @@ fun readingInsightPeriodStartMs(
             now.toLocalDate().with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
                 .minusWeeks(1).atStartOfDay(zone).toInstant().toEpochMilli()
         ReadingInsightPeriod.LAST_30_DAYS -> nowMs - 30L * 24L * 60L * 60L * 1000L
+        ReadingInsightPeriod.LAST_90_DAYS -> nowMs - 90L * 24L * 60L * 60L * 1000L
+        ReadingInsightPeriod.LAST_HALF_YEAR -> nowMs - 182L * 24L * 60L * 60L * 1000L
     }
 }
 
@@ -40,7 +44,11 @@ fun readingInsightPeriodEndMs(
     zone: ZoneId = ZoneId.systemDefault(),
 ): Long = when (period) {
     ReadingInsightPeriod.LAST_WEEK -> readingInsightPeriodStartMs(ReadingInsightPeriod.THIS_WEEK, nowMs, zone)
-    ReadingInsightPeriod.THIS_WEEK, ReadingInsightPeriod.LAST_30_DAYS -> nowMs + 1L
+    ReadingInsightPeriod.THIS_WEEK,
+    ReadingInsightPeriod.LAST_30_DAYS,
+    ReadingInsightPeriod.LAST_90_DAYS,
+    ReadingInsightPeriod.LAST_HALF_YEAR,
+    -> nowMs + 1L
 }
 
 fun readingInsightPeriodMetrics(

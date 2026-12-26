@@ -15,6 +15,7 @@ import com.xmankevin.lightspot.data.prefs.ImageCacheDataStore
 import com.xmankevin.lightspot.data.prefs.InboxTriageDataStore
 import com.xmankevin.lightspot.data.prefs.NativeArticleDataStore
 import com.xmankevin.lightspot.data.prefs.PodcastDataStore
+import com.xmankevin.lightspot.data.prefs.PodcastEntry
 import com.xmankevin.lightspot.data.prefs.ReadLaterDataStore
 import com.xmankevin.lightspot.data.prefs.ReadLinksDataStore
 import com.xmankevin.lightspot.data.prefs.SearchHistoryDataStore
@@ -38,6 +39,7 @@ class HomeLibrarySupport(
     val imageCacheDataStore: ImageCacheDataStore,
     val podcastDataStore: PodcastDataStore,
     val pdfArticleRepository: PdfArticleRepository,
+    val generatePodcast: suspend (PodcastEntry) -> Unit,
 ) {
     suspend fun addOrUpdateReadLaterEntry(entry: ReadLaterEntry) = readLaterDataStore.addOrUpdate(entry)
 }

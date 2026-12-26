@@ -118,7 +118,11 @@ internal fun PreVecScheduler.scheduleMainLoop() {
                     "mainLoop: 待处理 unvectorized=${snapshot.unvectorizedCount} needEnhance=${snapshot.needEnhanceCount}",
                 )
                 // Phase 1: 标准预向量化（全部完成后再进入增强阶段）
-                laneExecutor.runLaneToCompletion(PreVecLane.STANDARD, snapshot.unvectorizedCount)
+                if (snapshot.unvectorizedCount > 0) {
+                    laneExecutor.runLaneToCompletion(PreVecLane.STANDARD, snapshot.unvectorizedCount)
+                } else {
+                    Log.i(PREVEC_TAG, "mainLoop: 无待标准预向量化，跳过标准车道")
+                }
                 val afterStandard = snapshotPendingPreVectorizationWork()
                 val standardStillPending = (afterStandard?.unvectorizedCount ?: 0) > 0
                 if (standardStillPending) {
@@ -126,6 +130,10 @@ internal fun PreVecScheduler.scheduleMainLoop() {
                         PREVEC_TAG,
                         "mainLoop: 标准车道仍有待处理 unvectorized=${afterStandard?.unvectorizedCount}，跳过增强阶段",
                     )
+                    maybeRetryDeferPausedLanes()
+                    if ((afterStandard?.unvectorizedCount ?: 0) >= snapshot.unvectorizedCount) {
+                        delay(noProgressRecheckMs())
+                    }
                     if (!awaitIdleForIncrementalWork("standard-incomplete")) break
                     continue
                 }
@@ -139,6 +147,14 @@ internal fun PreVecScheduler.scheduleMainLoop() {
                         "mainLoop: 标准阶段结束，开始增强预向量化阶段 needEnhance=$enhancementPending",
                     )
                     laneExecutor.runLaneToCompletion(PreVecLane.ENHANCEMENT, enhancementPending)
+                    val enhancementLeft = snapshotPendingPreVectorizationWork()?.needEnhanceCount ?: 0
+                    maybeRetryDeferPausedLanes()
+                    if (enhancementLeft < enhancementPending) {
+                        wakeIncrementalPreVectorization()
+                    } else {
+                        // 一条都没做完（车道 Failed、加载让路）：隔一小段再判，禁止无间隔空转。
+                        delay(noProgressRecheckMs())
+                    }
                 }
                 Log.i(PREVEC_TAG, "mainLoop: 本轮处理结束，进入空闲等待")
                 if (!awaitIdleForIncrementalWork("round-complete")) break

@@ -3,7 +3,6 @@ package com.xmankevin.lightspot.data.prefs.sql
 import android.app.Application
 import androidx.test.core.app.ApplicationProvider
 import com.xmankevin.lightspot.data.insight.store.ReadLaterEntry
-import com.xmankevin.lightspot.data.insight.store.ReadingInsightSnapshot
 import com.xmankevin.lightspot.data.insight.store.TopicInsight
 import com.xmankevin.lightspot.data.podcast.PodcastPlaybackPositionRecord
 import com.xmankevin.lightspot.data.podcast.PodcastPlaybackPositionStore
@@ -11,7 +10,6 @@ import com.xmankevin.lightspot.data.podcast.SqlPodcastPlaybackPositionStore
 import com.xmankevin.lightspot.data.prefs.FavoriteAutoSummaryDataStore
 import com.xmankevin.lightspot.data.prefs.FavoriteAutoSummaryEntry
 import com.xmankevin.lightspot.data.prefs.PodcastDataStore
-import com.xmankevin.lightspot.data.prefs.ReadingInsightsDataStore
 import com.xmankevin.lightspot.data.prefs.ShowOriginalDataStore
 import com.xmankevin.lightspot.data.prefs.TopicInsightDataStore
 import com.xmankevin.lightspot.data.prefs.PodcastEntry
@@ -204,17 +202,6 @@ class ListStoreLegacyImportTest {
         assertEquals(true, store.getShowOriginal("c"))
         store.clearAll()
         assertNull(store.getShowOriginal("a"))
-    }
-
-    @Test
-    fun readingInsights_newestFirstCappedAtFifty() = runBlocking {
-        val store = ReadingInsightsDataStore(app, ListSqlStore(app))
-        for (i in 1..52) store.upsertByPeriod(ReadingInsightSnapshot(id = "s$i", periodLabel = "p$i", generatedAt = i.toLong()))
-        val all = store.getAll()
-        assertEquals(50, all.size)
-        assertEquals("s52", all.first().id)
-        assertEquals("s3", all.last().id)
-        assertEquals(all, store.snapshotsFlow.first())
     }
 
     @Test

@@ -43,6 +43,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -83,9 +84,17 @@ class InferenceTaskListViewModel(
     private val _filterPrefs = MutableStateFlow(InferenceTaskListFilterPrefs())
     val filterPrefs: StateFlow<InferenceTaskListFilterPrefs> = _filterPrefs.asStateFlow()
 
+    /** 正在落盘移除的中断卡。列表和运行中集合同一帧读它，出队时不露出待重试。 */
+    val interruptedPendingRemovalIds: StateFlow<Set<String>> = InterruptedTaskPendingRemovalStore.pendingIds
+
     /** 已中断卡：扣掉正在落盘移除的（完成/取消后不闪回红色原因卡）。 */
     val interruptedTasks: StateFlow<List<InterruptedTaskDescriptor>> =
-        combine(deps.interrupted.flow(), InterruptedTaskPendingRemovalStore.pendingIds) { list, pending ->
+        combine(
+            deps.interrupted.flow().onEach { list ->
+                InterruptedTaskPendingRemovalStore.acknowledgeAbsent(list.map { it.taskId }.toSet())
+            },
+            InterruptedTaskPendingRemovalStore.pendingIds,
+        ) { list, pending ->
             if (pending.isEmpty()) list else list.filterNot { it.taskId in pending }
         }
             .stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.WhileSubscribed(5000), emptyList())
@@ -305,13 +314,11 @@ class InferenceTaskListViewModel(
             }
             return
         }
-        if (isCloudLike) {
-            deps.cancelCloudTask(task.taskId)
-            deps.coordinator.taskCancelled(task.taskId)
-        } else {
-            deps.onDeviceTaskQueue.cancelTask(task.taskId)
-        }
-        if (task.taskType in listOf("文章播客", "每日播客", "话题播客")) {
+        val isPodcast = task.taskType in listOf("文章播客", "每日播客", "话题播客")
+        if (isCloudLike) deps.cancelCloudTask(task.taskId) else deps.onDeviceTaskQueue.cancelTask(task.taskId)
+        // 播客卡由 PodcastService 登记，端侧队列不代它出队。
+        if (isCloudLike || isPodcast) deps.coordinator.requestTaskCancelled(task.taskId)
+        if (isPodcast) {
             viewModelScope.launch(Dispatchers.IO) {
                 runCatching { deps.playback.deletePodcast(task.taskId) }
             }

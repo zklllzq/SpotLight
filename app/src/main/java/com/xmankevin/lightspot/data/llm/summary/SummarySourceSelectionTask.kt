@@ -83,7 +83,7 @@ internal class SummarySourceSelectionTask(
         block,
     )
 
-    fun cancel(taskId: String) {
+    suspend fun cancel(taskId: String) {
         inferenceTaskCoordinator.taskCancelled(taskId)
     }
 }

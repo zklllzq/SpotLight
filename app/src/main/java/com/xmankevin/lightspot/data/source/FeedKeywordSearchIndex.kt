@@ -80,19 +80,7 @@ internal class FeedKeywordSearchIndex(
         val normalizedJoined = if (translationCache != null) getNormalizedTextWithTranslation(item, translationCache) else getNormalizedText(item)
         val directHit = normalizedKeyword.isNotBlank() && normalizedJoined.contains(normalizedKeyword)
         val tokenHit = tokens.isNotEmpty() && tokens.all { t -> normalizedJoined.contains(t) }
-        val charsInOrderHit = k.length in 1..30 && normalizedJoined.containsCharsInOrder(normalizedKeyword)
-        return directHit || tokenHit || charsInOrderHit
-    }
-
-    /** 检查 target 的字符是否按顺序出现在 this 中（不必连续） */
-    private fun String.containsCharsInOrder(target: String): Boolean {
-        if (target.isEmpty()) return true
-        var i = 0
-        for (c in this) {
-            if (i < target.length && c == target[i]) i++
-            if (i == target.length) return true
-        }
-        return false
+        return directHit || tokenHit
     }
 
     private fun splitSearchTokens(input: String): List<String> {

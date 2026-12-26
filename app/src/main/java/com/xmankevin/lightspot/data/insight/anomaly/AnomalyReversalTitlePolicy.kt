@@ -27,12 +27,25 @@ object AnomalyReversalTitlePolicy {
      */
     fun matterOf(title: String): String? {
         if (title.isBlank() || isSubstantiveDebunk(title)) return null
-        val keyword = REVERSAL_ACTS.firstOrNull { title.contains(it) } ?: return null
-        val at = title.indexOf(keyword)
-        val before = nearestMatter(AnomalyTitlePunctuationPolicy.splitOutside(title.substring(0, at), CLAUSE_BREAKS).asReversed())
-        val after = nearestMatter(AnomalyTitlePunctuationPolicy.splitOutside(title.substring(at + keyword.length), CLAUSE_BREAKS))
+        val scope = reversalScope(title) ?: return null
+        val keyword = REVERSAL_ACTS.firstOrNull { scope.contains(it) } ?: return null
+        val at = scope.indexOf(keyword)
+        val before = nearestMatter(AnomalyTitlePunctuationPolicy.splitOutside(scope.substring(0, at), CLAUSE_BREAKS).asReversed())
+        val after = nearestMatter(AnomalyTitlePunctuationPolicy.splitOutside(scope.substring(at + keyword.length), CLAUSE_BREAKS))
         val cleaned = listOfNotNull(before, after).maxByOrNull { sideWeight(it) } ?: return null
         return AnomalyTitlePunctuationPolicy.takeBalanced(cleaned, MaxCoreChars)
+    }
+
+    /**
+     * 早报、晚报把多条新闻用斜线或竖线拼在同一标题里。
+     * 反转只看带着反转说法的那一条，不把旁边的年终奖、专利算进去。
+     */
+    internal fun reversalScope(title: String): String? {
+        val text = title.trim()
+        if (text.isEmpty()) return null
+        val parts = text.split(*DIGEST_SEPARATORS).map { it.trim() }.filter { it.isNotEmpty() }
+        if (parts.size <= 1) return text
+        return parts.firstOrNull { part -> REVERSAL_ACTS.any(part::contains) }
     }
 
     private fun nearestMatter(clauses: List<String>): String? =
@@ -130,6 +143,9 @@ object AnomalyReversalTitlePolicy {
 
     /** 分句边界。不含空格：「OpenAI 与 Anthropic」里的空格不是断句。 */
     internal val CLAUSE_BREAKS = charArrayOf('，', ',', '。', '！', '!', '？', '?', '；', ';', '：', ':')
+
+    /** 早报标题里并列新闻的分隔。 */
+    private val DIGEST_SEPARATORS = arrayOf("/", "／", "｜", "|")
 
     /** 说法、事情最多留这么多个字。 */
     private const val MaxCoreChars = 24

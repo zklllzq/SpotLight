@@ -59,9 +59,39 @@ class CloudInferenceTelemetryTest {
         val stages = recorder.drainForTask(taskId)
         assertEquals(listOf("auth", "request"), stages.map { it.stageId })
         assertEquals("fail", stages.last().status)
+        assertTrue(stages.last().detail.orEmpty().contains("unauthorized"))
         val metrics = coordinator.snapshotCloudMetricsForTask(taskId)
         assertEquals(401, metrics?.httpStatus)
         assertTrue((metrics?.firstTokenMs ?: 0L) >= 1L)
+    }
+
+    @Test
+    fun clipHttpErrorBody_keepsShortBody_andCapsLongBody() {
+        assertEquals("bad json", CloudInferenceTelemetry.clipHttpErrorBody("bad json"))
+        val longBody = "x".repeat(CloudInferenceTelemetry.HTTP_ERROR_BODY_LOG_MAX + 8)
+        val clipped = CloudInferenceTelemetry.clipHttpErrorBody(longBody)
+        assertEquals(CloudInferenceTelemetry.HTTP_ERROR_BODY_LOG_MAX + 1, clipped.length)
+        assertTrue(clipped.endsWith("…"))
+    }
+
+    @Test
+    fun formatHttpFailureDetail_prefersBodyOverBareStatus() {
+        assertEquals(
+            "HTTP 400 Prompt must contain the word json",
+            CloudInferenceTelemetry.formatHttpFailureDetail(
+                httpStatus = 400,
+                body = "Prompt must contain the word json",
+                fallbackMessage = "HTTP 400",
+            ),
+        )
+        assertEquals(
+            "HTTP 400",
+            CloudInferenceTelemetry.formatHttpFailureDetail(
+                httpStatus = 400,
+                body = "  ",
+                fallbackMessage = "HTTP 400",
+            ),
+        )
     }
 
     @Test

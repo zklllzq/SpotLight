@@ -143,6 +143,31 @@ class AnomalyReversalTitlePolicyTest {
     }
 
     @Test
+    fun digestTitleUsesOnlyTheStoryWithReversalWording() {
+        val title = "早报｜京东公布年终奖，采销平均26薪/苹果专利探索电致变色实现可变光圈/Plaud否认退出中国市场传闻"
+        assertEquals("退出中国市场传闻", AnomalyReversalTitlePolicy.matterOf(title))
+        val digest = item(title, "https://www.ifanr.com/1704652")
+        val groups = buildGroups(listOf(digest) + fillers()).filter { it.kind == AnomalyAlert.Kind.REVERSAL }
+        assertEquals(listOf("退出中国市场传闻"), groups.map { it.seed })
+        assertFalse(groups.any { it.seed.contains("采销") || it.seed.contains("年终奖") })
+        val stale = AnomalyAlert(
+            text = "本批出现「京东采销年终奖平均26薪」反转",
+            kind = AnomalyAlert.Kind.REVERSAL,
+            evidenceLinks = listOf(digest.link),
+            signature = "stale-jd",
+            seed = "采销平均26薪/苹果专利探索电致变色实现可变光圈",
+        )
+        assertTrue(
+            liveAnomalyAlerts(
+                alerts = listOf(stale),
+                feedItems = listOf(digest) + fillers(),
+                readSignatures = emptySet(),
+                nowMs = 1_740_960_000_000L,
+            ).isEmpty(),
+        )
+    }
+
+    @Test
     fun reversalMatterKeepsQuotesInPairs() {
         assertEquals("“大规模裁员30%”传闻", AnomalyReversalTitlePolicy.matterOf("某公司否认“大规模裁员30%”传闻"))
         assertEquals("涨价，停产", AnomalyReversalTitlePolicy.claimOf("辟谣：“涨价，停产”说法不实"))

@@ -35,10 +35,12 @@ while [ "$(date +%s)" -lt "$END" ]; do
     fi
     echo "PID $PID" >> "$OUT"
   fi
-  echo "=T $(cut -d' ' -f1 /proc/uptime)" >> "$OUT"
-  echo "=F $(cat /sys/devices/system/cpu/cpu[0-7]/cpufreq/scaling_cur_freq | tr '\n' ' ')" >> "$OUT"
-  echo "=C $(cat $CORECTL 2>/dev/null)" >> "$OUT"
-  cat /proc/"$PID"/task/*/stat >> "$OUT" 2>/dev/null
+  {
+    echo "=T $(cut -d' ' -f1 /proc/uptime)"
+    echo "=F $(cat /sys/devices/system/cpu/cpu[0-7]/cpufreq/scaling_cur_freq | tr '\n' ' ')"
+    echo "=C $(cat $CORECTL 2>/dev/null)"
+    cat /proc/"$PID"/task/*/stat 2>/dev/null
+  } >> "$OUT"
   sleep 0.25
 done
 

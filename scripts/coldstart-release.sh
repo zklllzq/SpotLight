@@ -141,7 +141,7 @@ fi
 
 if [[ ${#COMPARE_FILES[@]} -eq 0 ]]; then
   while IFS= read -r f; do [[ "$f" != "$OUT" ]] && COMPARE_FILES+=("$f"); done \
-    < <(ls "$OUT_DIR"/release-coldstart-*.txt 2>/dev/null | sort)
+    < <(find "$OUT_DIR" -maxdepth 1 -name 'release-coldstart-*.txt' 2>/dev/null | sort)
 fi
 
 python3 - "$OUT" "$SERIAL" "${COMPARE_FILES[@]}" <<'PY'

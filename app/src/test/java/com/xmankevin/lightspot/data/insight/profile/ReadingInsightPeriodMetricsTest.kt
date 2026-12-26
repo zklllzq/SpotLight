@@ -122,6 +122,21 @@ class ReadingInsightPeriodMetricsTest {
     }
 
     @Test
+    fun last90DaysAndHalfYear_useRollingWindows() {
+        val now = 1_700_000_000_000L
+        val day = 24L * 60L * 60L * 1000L
+        assertEquals(now - 90L * day, readingInsightPeriodStartMs(ReadingInsightPeriod.LAST_90_DAYS, now))
+        assertEquals(now - 182L * day, readingInsightPeriodStartMs(ReadingInsightPeriod.LAST_HALF_YEAR, now))
+        val facts = listOf(
+            fact("ninety", now - 80L * day, 0.5f),
+            fact("half", now - 150L * day, 0.5f),
+            fact("too-old", now - 200L * day, 0.5f),
+        )
+        assertEquals(1, readingInsightPeriodMetrics(facts, ReadingInsightPeriod.LAST_90_DAYS, now).readCount)
+        assertEquals(2, readingInsightPeriodMetrics(facts, ReadingInsightPeriod.LAST_HALF_YEAR, now).readCount)
+    }
+
+    @Test
     fun topicShares_countLast30DayTitles() {
         val now = 1_700_000_000_000L
         val start = readingInsightPeriodStartMs(ReadingInsightPeriod.LAST_30_DAYS, now)

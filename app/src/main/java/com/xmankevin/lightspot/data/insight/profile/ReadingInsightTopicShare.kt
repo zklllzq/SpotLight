@@ -32,6 +32,14 @@ fun readingInsightContrastWindow(
         val start = readingInsightPeriodStartMs(ReadingInsightPeriod.LAST_30_DAYS, nowMs)
         (start - 30L * 24L * 60L * 60L * 1000L) to start
     }
+    ReadingInsightPeriod.LAST_90_DAYS -> {
+        val start = readingInsightPeriodStartMs(ReadingInsightPeriod.LAST_90_DAYS, nowMs)
+        (start - 90L * 24L * 60L * 60L * 1000L) to start
+    }
+    ReadingInsightPeriod.LAST_HALF_YEAR -> {
+        val start = readingInsightPeriodStartMs(ReadingInsightPeriod.LAST_HALF_YEAR, nowMs)
+        (start - 182L * 24L * 60L * 60L * 1000L) to start
+    }
 }
 
 fun readingInsightTopicSharesInWindow(
@@ -117,6 +125,16 @@ fun readingInsightPeriodConclusion(
             topic.isNotEmpty() -> "这一个月兴趣在往${topic}收拢"
             readCount <= 0 -> "这一个月还没有有效阅读"
             else -> "这一个月读了 $readCount 篇，平均深度 ${depthPct}%"
+        }
+        ReadingInsightPeriod.LAST_90_DAYS -> when {
+            topic.isNotEmpty() -> "近 90 天兴趣在往${topic}收拢"
+            readCount <= 0 -> "近 90 天还没有有效阅读"
+            else -> "近 90 天读了 $readCount 篇，平均深度 ${depthPct}%"
+        }
+        ReadingInsightPeriod.LAST_HALF_YEAR -> when {
+            topic.isNotEmpty() -> "近半年兴趣在往${topic}收拢"
+            readCount <= 0 -> "近半年还没有有效阅读"
+            else -> "近半年读了 $readCount 篇，平均深度 ${depthPct}%"
         }
     }
 }

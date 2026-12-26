@@ -608,8 +608,8 @@ class InboxTriageHeapCoordinatorTest {
 
     @Test
     fun mergeAnomalyAlerts_newBatchDoesNotEvictOlderGroups() {
-        val oldA = dated("https://old-a", offsetMs = -2L * 60L * 60L * 1000L)
-        val oldB = dated("https://old-b", offsetMs = -3L * 60L * 60L * 1000L)
+        val oldA = dated("https://old-a", offsetMs = -2L * 60L * 60L * 1000L, title = "索尼收购腾龙反转")
+        val oldB = dated("https://old-b", offsetMs = -3L * 60L * 60L * 1000L, title = "教师工资减半辟谣")
         val fresh = dated("https://fresh", offsetMs = -30L * 60L * 1000L)
         val previous = listOf(
             AnomalyAlert(
@@ -869,7 +869,7 @@ class InboxTriageHeapCoordinatorTest {
 
     @Test
     fun anomalyHeapKeepsTheArticleBucketFromItsTopicGroup() {
-        val local = item("https://www.tmtpost.com/8218607.html", title = "阿里加速转向国产算力", pubDate = epochMillisToRfc822PubDate(fixedNowMs - 3_600_000L))
+        val local = item("https://www.tmtpost.com/8218607.html", title = "索尼收购腾龙反转", pubDate = epochMillisToRfc822PubDate(fixedNowMs - 3_600_000L))
         val topic = HomeTopicVisibleHeap(
             heapId = "topic",
             title = "算力",

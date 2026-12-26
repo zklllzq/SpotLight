@@ -35,6 +35,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.SubcomposeLayout
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 
@@ -486,17 +487,19 @@ fun UnifiedAnimateUnclippedContentHeight(
             .fillMaxWidth()
             .graphicsLayer { clip = clipToAnimatedHeight },
     ) { constraints ->
-        val placeable = subcompose("unified_unclipped_height") {
+        val measurable = subcompose("unified_unclipped_height") {
             CompositionLocalProvider(LocalUnclippedContentHeightFollowGate provides followGate) {
                 content()
             }
-        }.first().measure(
-            constraints.copy(minHeight = 0, maxHeight = Int.MAX_VALUE),
-        )
-        if (placeable.height != contentHeightPx) {
-            contentHeightPx = placeable.height
+        }.first()
+        // 内容里可能有 BoxWithConstraints / 嵌套 SubcomposeLayout，禁止问 intrinsic。
+        val looseConstraints = constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity)
+        val placeable = measurable.measure(looseConstraints)
+        val targetHeightPx = placeable.height
+        if (targetHeightPx != contentHeightPx) {
+            contentHeightPx = targetHeightPx
         }
-        openHeightGate?.observe(placeable.height)
+        openHeightGate?.observe(targetHeightPx)
         val useMeasuredHeight = unclippedContentHeightUseMeasuredHeight(
             skipHomeInitialMotion = skipHomeInitialMotion,
             heightSettled = heightSettled,
@@ -509,14 +512,14 @@ fun UnifiedAnimateUnclippedContentHeight(
         val layoutH = if (heldHeightPx > 0) {
             heldHeightPx
         } else if (useMeasuredHeight) {
-            placeable.height
+            targetHeightPx
         } else {
             animatedHeightPx.coerceAtLeast(0)
         }.let { raw ->
             val cap = constraints.maxHeight
-            if (cap == androidx.compose.ui.unit.Constraints.Infinity) raw else raw.coerceAtMost(cap)
+            if (cap == Constraints.Infinity) raw else raw.coerceAtMost(cap)
         }
-        if (!heightSettled && placeable.height > 0 && animatedHeightPx == placeable.height) {
+        if (!heightSettled && targetHeightPx > 0 && animatedHeightPx == targetHeightPx) {
             heightSettled = true
         }
         layout(constraints.maxWidth, layoutH) {

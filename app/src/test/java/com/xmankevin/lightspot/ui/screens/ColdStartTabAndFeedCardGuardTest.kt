@@ -249,7 +249,7 @@ class ColdStartTabAndFeedCardGuardTest {
                     "skipHomeInitialMotion || !heightSettled || releaseSkipSnap || followImmediately",
                 ) &&
                 heightAnim.hasCode("if (useMeasuredHeight)") &&
-                heightAnim.hasCode("placeable.height"),
+                heightAnim.hasCode("targetHeightPx"),
         )
         val backToTop = readMain("ui/unified/UnifiedBackToTop.kt")
         assertTrue(

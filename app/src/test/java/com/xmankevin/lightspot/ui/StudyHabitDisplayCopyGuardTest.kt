@@ -64,6 +64,7 @@ class StudyHabitDisplayCopyGuardTest {
             "ui/unified/UnifiedAuroraHabitCard.kt",
             "ui/unified/UnifiedHabitSummaryCard.kt",
             "ui/unified/UnifiedInsightSignalCard.kt",
+            "ui/unified/UnifiedInsightDisclosureCard.kt",
             "ui/unified/UnifiedInsightTopicBar.kt",
             "ui/unified/UnifiedOdometerDurationText.kt",
             "ui/unified/UnifiedTopBar.kt",

@@ -77,6 +77,56 @@ class InferenceTaskListFiltersTest {
     }
 
     @Test
+    fun visibleInterruptedTasksForList_hidesActiveAndSucceededHistory() {
+        val running = interrupted(taskType = "主题分类").copy(taskId = "run-1")
+        val succeeded = interrupted(taskType = "收藏一句话+标签").copy(taskId = "ok-1")
+        val failedRetry = interrupted(taskType = "翻译").copy(taskId = "fail-1")
+        val visible = visibleInterruptedTasksForList(
+            interrupted = listOf(running, succeeded, failedRetry),
+            activeTaskIds = setOf("run-1"),
+            historyRecords = listOf(
+                record(taskType = "收藏一句话+标签", completedAt = todayEpoch()).copy(
+                    taskId = "ok-1",
+                    success = true,
+                ),
+                record(taskType = "翻译", completedAt = todayEpoch()).copy(
+                    taskId = "fail-1",
+                    success = false,
+                ),
+            ),
+        )
+        assertEquals(listOf("fail-1"), visible.map { it.taskId })
+    }
+
+    @Test
+    fun visibleInterruptedTasksForList_oldSuccessOfReusedIdDoesNotHideNewInterrupt() {
+        val interruptedAt = todayEpoch()
+        val regenerated = interrupted(taskType = "文章播客").copy(taskId = "pod-1", failedAt = interruptedAt)
+        fun visibleWithSuccessAt(completedAt: Long) = visibleInterruptedTasksForList(
+            interrupted = listOf(regenerated),
+            activeTaskIds = emptySet(),
+            historyRecords = listOf(
+                record(taskType = "文章播客", completedAt = completedAt).copy(taskId = "pod-1", success = true),
+            ),
+        ).map { it.taskId }
+        assertEquals(listOf("pod-1"), visibleWithSuccessAt(interruptedAt - 1L))
+        assertEquals(emptyList<String>(), visibleWithSuccessAt(interruptedAt + 1L))
+    }
+
+    @Test
+    fun visibleInterruptedTasksForList_hidesPendingRemoval() {
+        val cancelled = interrupted(taskType = "翻译").copy(taskId = "cancel-1")
+        assertTrue(
+            visibleInterruptedTasksForList(
+                interrupted = listOf(cancelled),
+                activeTaskIds = emptySet(),
+                historyRecords = emptyList(),
+                pendingRemovalIds = setOf("cancel-1"),
+            ).isEmpty(),
+        )
+    }
+
+    @Test
     fun shouldShowStatusSection_onlySelectedWhenNotAll() {
         assertTrue(shouldShowInferenceTaskStatusSection(InferenceTaskListStatusFilter.HISTORY, InferenceTaskListStatusFilter.ALL))
         assertTrue(shouldShowInferenceTaskStatusSection(InferenceTaskListStatusFilter.HISTORY, InferenceTaskListStatusFilter.HISTORY))

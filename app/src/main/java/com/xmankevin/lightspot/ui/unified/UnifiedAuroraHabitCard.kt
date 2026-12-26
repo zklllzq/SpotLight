@@ -212,33 +212,15 @@ private fun UnifiedAuroraShelfBody(
             trailing?.invoke()
         }
         if (metrics.isNotEmpty()) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                metrics.forEach { metric ->
-                    Row(
-                        verticalAlignment = Alignment.Bottom,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp),
-                    ) {
-                        DisplayText(
-                            text = metric.value,
-                            kind = DisplayTextKind.Title,
-                            style = MaterialTheme.typography.titleMedium.copy(
-                                fontFamily = FontFamily.Serif,
-                                fontWeight = FontWeight.Bold,
-                            ),
-                            color = Color.White,
-                        )
-                        DisplayText(
-                            text = metric.label,
-                            kind = DisplayTextKind.Description,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Color.White.copy(alpha = 0.92f),
-                        )
-                    }
-                }
-            }
+            UnifiedMetricGrid(
+                items = metrics.map { UnifiedMetricGridItem(it.value, it.label) },
+                valueColor = Color.White,
+                labelColor = Color.White.copy(alpha = 0.92f),
+                valueStyle = MaterialTheme.typography.titleMedium.copy(
+                    fontFamily = FontFamily.Serif,
+                    fontWeight = FontWeight.Bold,
+                ),
+            )
         }
     }
 }
@@ -293,35 +275,12 @@ private fun UnifiedAuroraHeroBody(
         )
         Spacer(modifier = Modifier.height(20.dp))
         if (metrics.isNotEmpty()) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                metrics.forEach { metric ->
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        DisplayText(
-                            text = metric.value,
-                            kind = DisplayTextKind.Title,
-                            style = MaterialTheme.typography.titleMedium.copy(
-                                fontFamily = FontFamily.Serif,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 22.sp,
-                            ),
-                            color = Color.White,
-                        )
-                        DisplayText(
-                            text = metric.label,
-                            kind = DisplayTextKind.Description,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Color.White.copy(alpha = 0.85f),
-                        )
-                    }
-                }
-            }
+            UnifiedMetricGrid(
+                items = metrics.map { UnifiedMetricGridItem(it.value, it.label) },
+                valueColor = Color.White,
+                labelColor = Color.White.copy(alpha = 0.85f),
+                valueStyle = UnifiedMetricGridAuroraValueStyle,
+            )
         }
     }
 }

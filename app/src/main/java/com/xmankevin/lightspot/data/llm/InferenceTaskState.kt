@@ -512,18 +512,19 @@ internal fun shouldSkipPreVectorizationWatchdogDuringNativeWork(
     embeddingLoadActive: Boolean,
 ): Boolean = batchJobActive || encodeActive || embeddingLoadActive
 
-/** 首个 native encode 长时间无写入时，不能继续豁免看门狗，否则 UI 会停在 Running 0/N。 */
+/** 首个 native encode 长时间无写入时，不能继续豁免看门狗，否则 UI 会停在 Running 0/N。
+ * 时钟从本轮 native 工作开始算，不能拿上一轮 encode 或空闲间隔来判本轮。 */
 internal fun shouldCancelPreVectorizationNativeFirstProgressStall(
     nativeWorkActive: Boolean,
     executedCount: Int,
-    lastEncodeProgressMs: Long,
+    firstProgressAnchorMs: Long,
     nowMs: Long,
     timeoutMs: Long,
 ): Boolean {
     if (!nativeWorkActive) return false
     if (executedCount > 0) return false
-    if (lastEncodeProgressMs <= 0L) return false
-    return (nowMs - lastEncodeProgressMs) >= timeoutMs
+    if (firstProgressAnchorMs <= 0L) return false
+    return (nowMs - firstProgressAnchorMs) >= timeoutMs
 }
 
 /**

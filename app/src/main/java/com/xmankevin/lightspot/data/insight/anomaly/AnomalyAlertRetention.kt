@@ -93,7 +93,34 @@ private fun shouldKeepAnomalyAlert(
     if (alert.kind == AnomalyAlert.Kind.BREAKING) return false
     if (AnomalyAlertText.topicOf(alert) == null) return false
     if (signature in readSignatures) return false
+    if (!reversalAlertStillMatchesEvidence(alert, feedByLink)) return false
     return !isAnomalyAlertStaleByNewestArticle(alert, feedByLink, nowMs)
+}
+
+/**
+ * 反转组必须还能从组内标题抽出同一件事。
+ * 早报里另一条新闻带了「否认」，不能继续挂在年终奖这种无关主题上。
+ */
+internal fun reversalAlertStillMatchesEvidence(
+    alert: AnomalyAlert,
+    feedByLink: Map<String, FeedItem>,
+): Boolean {
+    if (alert.kind != AnomalyAlert.Kind.REVERSAL) return true
+    val titles = alert.evidenceLinks.mapNotNull { link ->
+        feedByLink[link]?.title?.trim()?.takeIf { it.isNotEmpty() }
+            ?: feedByLink.entries.firstOrNull { evidenceLinkKey(it.key) == evidenceLinkKey(link) }
+                ?.value?.title?.trim()?.takeIf { it.isNotEmpty() }
+    }
+    if (titles.isEmpty()) return true
+    val matters = titles.mapNotNull(AnomalyReversalTitlePolicy::matterOf)
+    if (matters.isEmpty()) return false
+    val seed = alert.seed.trim()
+    if (seed.isEmpty()) return true
+    return matters.any { matter ->
+        AnomalyReversalTitlePolicy.sameClaim(matter, seed) ||
+            matter.contains(seed) ||
+            seed.contains(matter)
+    }
 }
 
 private fun unionAnomalyEvidence(incoming: AnomalyAlert, previous: AnomalyAlert): AnomalyAlert {

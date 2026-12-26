@@ -19,30 +19,14 @@ import com.xmankevin.lightspot.data.llm.favoritesummary.QUERY_EXPANSION_TIMEOUT_
 import com.xmankevin.lightspot.data.llm.engine.generateWithTimeout
 import com.xmankevin.lightspot.data.llm.engine.invokeCloudLlmForCapability
 import com.xmankevin.lightspot.data.llm.engine.resolveCloudPipelineLabelForCapability
-import com.xmankevin.lightspot.data.llm.engine.safeUnloadForRetry
 import com.xmankevin.lightspot.data.llm.orchestration.AiRunnerGraph
 import com.xmankevin.lightspot.data.llm.policy.OnDeviceOutputAnomalyPolicy
 class SemanticSearchRunner(
     private val llm: LlmTaskRouter,
 ) {
     private val rt get() = AiRunnerGraph.require()
-    fun passesQueryExpansionTermGate(query: String, term: String): Boolean {
-        val t = term.trim()
-        if (t.length < 2 || t.length > 48) return false
-        if (t.all { ch -> ch == t[0] } && t.length >= 4) return false
-        val q = query.trim()
-        if (q.isEmpty()) return false
-        val ql = q.lowercase()
-        val tl = t.lowercase()
-        if (ql.contains(tl) || tl.contains(ql)) return true
-        if (tl.length >= 2) {
-            for (i in 0..tl.length - 2) {
-                val bigram = tl.substring(i, i + 2)
-                if (bigram.isNotBlank() && ql.contains(bigram)) return true
-            }
-        }
-        return false
-    }
+    fun passesQueryExpansionTermGate(query: String, term: String): Boolean =
+        com.xmankevin.lightspot.data.llm.aisearch.passesQueryExpansionTermGate(query, term)
 
     /**
      * 将分流输出第二列「类别」规范为 NOW/LATER/SKIP。端侧中文模型常输出「现在读」「稍后」等，原仅匹配英文导致整段解析失败并回退启发式。
@@ -83,7 +67,7 @@ class SemanticSearchRunner(
                         "bytes=${OpenClRuntimeCachePolicy.runtimeCacheBytes(dir)} " +
                         "needed=${OpenClRuntimeCachePolicy.sizesNeedingWarmup(dir).joinToString(",")}",
                 )
-                llm.safeUnloadForRetry()
+                resetSummarySessionKeepingWeights()
                 return Result.success(Triple(emptySet<String>(), null, MnnNative.getLastLoadBackend()))
             }
         }
@@ -112,10 +96,7 @@ class SemanticSearchRunner(
                     Log.w(TAG, "generateQueryExpansion: discarding output (freeform garbage heuristic)")
                     emptySet()
                 } else {
-                    text.lines()
-                        .map { it.trim() }
-                        .filter { it.isNotBlank() }
-                        .take(30)
+                    parseQueryExpansionTerms(text)
                         .filter { passesQueryExpansionTermGate(query, it) }
                         .toSet()
                 }
@@ -124,8 +105,14 @@ class SemanticSearchRunner(
         // JNI 对 Main / Main Lite 可能都报「main」；展示以 [afterEngineLoadSuccess] 写入的 lastLoadedSummaryUsedMainLite 为准。
         val expansionPipeline = "Main"
         val expansionBackend = MnnNative.getLastLoadBackend()
-        llm.safeUnloadForRetry()
+        resetSummarySessionKeepingWeights()
         return Result.success(Triple(terms, expansionPipeline, expansionBackend))
+    }
+
+    /** 扩词后只清会话，不卸 Main；空闲卸载仍走现有驻留。Embedding 再上 DSP 时由争用策略让出。 */
+    private suspend fun resetSummarySessionKeepingWeights() {
+        MnnNative.waitForGenerationIdle()
+        MnnNative.resetLlmSession()
     }
 
     suspend fun rerankLinksCloud(

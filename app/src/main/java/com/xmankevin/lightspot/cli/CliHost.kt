@@ -24,6 +24,10 @@ object CliHost {
     @Volatile
     var scheduleHomeInsight: (() -> Unit)? = null
 
+    /** 习惯页周期命令直切；页面挂上后由适配器调用，禁止改路由。 */
+    @Volatile
+    var selectInsightPeriod: ((String) -> Unit)? = null
+
     /** 排队栏：只读快照，禁止为观察改任务。 */
     @Volatile
     var observeQueue: (() -> CliQueueObserve)? = null

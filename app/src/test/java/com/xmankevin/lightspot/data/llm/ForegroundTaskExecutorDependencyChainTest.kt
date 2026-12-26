@@ -38,7 +38,7 @@ class ForegroundTaskExecutorDependencyChainTest {
         assertFalse(coordinator.tryGrantForegroundLease("daily-1"))
 
         coordinator.releaseForegroundLease("insight-batch")
-        coordinator.taskCompleted("insight-batch")
+        coordinator.taskCompletedNow("insight-batch")
 
         assertTrue(coordinator.tryGrantForegroundLease("daily-1"))
         coordinator.taskStarted("daily-1", "选材中")
@@ -68,7 +68,7 @@ class ForegroundTaskExecutorDependencyChainTest {
 
         assertFalse(coordinator.tryGrantForegroundLease("insight-1"))
 
-        coordinator.taskCompleted("triage-1")
+        coordinator.taskCompletedNow("triage-1")
         coordinator.releaseForegroundLease("triage-1")
         coordinator.taskDependencyCleared("insight-1", "生成中 0/1")
 
@@ -97,7 +97,7 @@ class ForegroundTaskExecutorDependencyChainTest {
 
         assertFalse(coordinator.tryGrantForegroundLease("insight-1"))
 
-        coordinator.taskCompleted("triage-1")
+        coordinator.taskCompletedNow("triage-1")
         coordinator.releaseForegroundLease("triage-1")
 
         assertTrue(

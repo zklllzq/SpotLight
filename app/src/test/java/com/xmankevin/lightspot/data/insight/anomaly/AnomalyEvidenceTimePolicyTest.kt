@@ -49,6 +49,49 @@ class AnomalyEvidenceTimePolicyTest {
         assertNull(extractEvidenceUrlDate("https://example.com/20260230/story"))
         assertEquals("2026-11", extractEvidenceUrlDate("https://example.com/20261399/2026/11/story"))
         assertEquals("2026-11-28", extractEvidenceUrlDate("https://example.com/20261399/2026-11-28.html"))
+        assertEquals("2026-12-26", extractEvidenceUrlDate("https://news.qq.com/rain/a/20261226A05TFG00"))
+        assertEquals("2026-12-26", extractEvidenceUrlDate("https://view.inews.qq.com/k/20261226A05TFG00"))
+    }
+
+    @Test
+    fun midnightSearchStampIsDateOnlyAndPageClockWins() {
+        val hits = decodeDeepSeekSearchResults(
+            """{"results":[{"url":"https://news.qq.com/rain/a/20261226A05TFG00","title":"早报",
+                "snippet":"周末也值得一看","date":"2026-12-26T00:00:00+08:00"}]}""",
+        )
+        assertEquals("2026-12-26", hits.single().evidenceDate())
+        val now = Instant.parse("2026-12-26T04:00:00Z").toEpochMilli()
+        assertEquals("今天", formatEvidenceTimeLabel("2026-12-26", now))
+        assertEquals("今天", formatEvidenceTimeLabel("2026-12-26T00:00:00+08:00", now))
+        assertEquals(
+            "2026-12-26T09:01:00",
+            extractEvidencePageDateTime("爱范儿\n2026年12月26日09:01广东", now),
+        )
+        assertEquals(
+            "2026-12-26T10:59:00",
+            extractEvidencePageDateTime("行业 12月26日 10:59", now),
+        )
+        assertTrue(formatEvidenceTimeLabel("2026-12-26T09:01:00", now).contains("09:01"))
+    }
+
+    @Test
+    fun refreshTurnsStoredMidnightIntoDateOnly() {
+        val alert = AnomalyAlert(
+            text = "「芯片」话题骤增",
+            kind = AnomalyAlert.Kind.SURGE,
+            evidenceLinks = emptyList(),
+            signature = "sig",
+            timeline = listOf(
+                AnomalyAlert.TimelinePoint(
+                    dateOrRelTime = "2026-12-26T00:00:00+08:00",
+                    summary = "早报标题要足够长才能留下",
+                    sourceHost = "news.qq.com",
+                    url = "https://news.qq.com/rain/a/20261226A05TFG00",
+                ),
+            ),
+        )
+        assertEquals("2026-12-26", refreshAnomalyEvidenceTimes(alert).timeline!!.single().dateOrRelTime)
+        assertEquals(AnomalyAlert.EnrichState.PENDING, reopenImpreciseEvidenceTimes(alert).enrichState)
     }
 
     @Test

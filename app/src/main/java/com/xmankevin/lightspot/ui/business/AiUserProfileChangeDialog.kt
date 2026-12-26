@@ -249,10 +249,6 @@ fun AiUserProfileChangeDialog(
     val niThemesDiff = remember(beforeSnap, afterSnap) {
         diffStringLists(beforeSnap.notInterestedThemes, afterSnap.notInterestedThemes)
     }
-    val niSamplesDiff = remember(beforeSnap, afterSnap) {
-        diffStringLists(beforeSnap.notInterestedSampleTitles, afterSnap.notInterestedSampleTitles)
-    }
-
     val diffHint = remember {
         DisplayCopyGateway.formatForDisplay(
             "删除线·置灰为删减，主题色·下划线为新增；分区展示读者总结与结构化字段变化。",
@@ -271,9 +267,6 @@ fun AiUserProfileChangeDialog(
         afterSnap.topFollowTags.isNotEmpty()
     val showNiThemes = beforeSnap.notInterestedThemes.isNotEmpty() ||
         afterSnap.notInterestedThemes.isNotEmpty()
-    val showNiSamples = beforeSnap.notInterestedSampleTitles.isNotEmpty() ||
-        afterSnap.notInterestedSampleTitles.isNotEmpty()
-
     var sectionIndex = 0
 
     UnifiedDialog(
@@ -361,27 +354,7 @@ fun AiUserProfileChangeDialog(
                     }
                 }
 
-                if (showNiSamples) {
-                    ProfileChangeSectionLabel("不感兴趣样例", isFirstSection = sectionIndex++ == 0)
-                    if (hasListDiff(niSamplesDiff)) {
-                        ProfileListDiffBlock(
-                            before = beforeSnap.notInterestedSampleTitles,
-                            afterOrdered = afterSnap.notInterestedSampleTitles,
-                            normalColor = normalColor,
-                            deletedColor = deletedColor,
-                            insertColor = insertColor,
-                        )
-                    } else {
-                        Text(
-                            text = afterSnap.notInterestedSampleTitles.joinToString("、"),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = normalColor,
-                            modifier = Modifier.padding(bottom = 4.dp),
-                        )
-                    }
-                }
-
-                if (!showSummary && !showFollowTopics && !showFollowTags && !showNiThemes && !showNiSamples) {
+                if (!showSummary && !showFollowTopics && !showFollowTags && !showNiThemes) {
                     Text(
                         text = "（无画像内容）",
                         style = MaterialTheme.typography.bodyMedium,

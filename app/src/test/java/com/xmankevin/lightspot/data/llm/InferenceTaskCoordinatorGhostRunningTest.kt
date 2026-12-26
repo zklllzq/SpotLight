@@ -124,7 +124,7 @@ class InferenceTaskCoordinatorGhostRunningTest {
             dependencyPhase = AI_INSIGHT_WAITING_FOR_TRIAGE_PHASE,
         )
 
-        coordinator.taskCancelled("insight-1")
+        coordinator.taskCancelledNow("insight-1")
 
         val state = coordinator.queueState.value
         assertTrue(state.runningTasks.any { it.taskId == "triage-1" })

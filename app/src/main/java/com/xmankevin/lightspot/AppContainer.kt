@@ -91,7 +91,6 @@ import com.xmankevin.lightspot.data.prefs.PodcastDataStore
 import com.xmankevin.lightspot.data.prefs.PodcastSettingsDataStore
 import com.xmankevin.lightspot.data.prefs.QuestionBoxDataStore
 import com.xmankevin.lightspot.data.prefs.ReadLaterDataStore
-import com.xmankevin.lightspot.data.prefs.ReadingInsightsDataStore
 import com.xmankevin.lightspot.data.prefs.TopicInsightDataStore
 import com.xmankevin.lightspot.data.prefs.VolcEngineTtsDataStore
 import com.xmankevin.lightspot.data.prefs.WatchlistDataStore
@@ -337,6 +336,10 @@ object AppContainer {
     lateinit var migrationEngine: VersionAwareMigrationEngine
         private set
 
+    private var heldListSqlStore: com.xmankevin.lightspot.data.prefs.sql.ListSqlStore? = null
+    internal val listSqlStore: com.xmankevin.lightspot.data.prefs.sql.ListSqlStore
+        get() = checkNotNull(heldListSqlStore) { "listSqlStore 尚未装配" }
+
     val startupGate = com.xmankevin.lightspot.core.startup.StartupGate()
 
     lateinit var bootstrapStores: com.xmankevin.lightspot.core.startup.bootstrap.LightSpotBootstrapStores
@@ -370,8 +373,6 @@ object AppContainer {
     lateinit var questionBoxDataStore: QuestionBoxDataStore
         private set
     lateinit var briefBuilderDataStore: BriefBuilderDataStore
-        private set
-    lateinit var readingInsightsDataStore: ReadingInsightsDataStore
         private set
     lateinit var articleInsightRepository: ArticleInsightRepository
         private set
@@ -470,6 +471,7 @@ object AppContainer {
 
         // 尽早创建 feed 磁盘缓存并启动 IO 预热（与下方大量 DataStore 构造并行，缩短 MainActivity 前就绪时间）
         val listStore = com.xmankevin.lightspot.data.prefs.sql.ListSqlStore(ctx)
+        heldListSqlStore = listStore
         feedCacheStore = com.xmankevin.lightspot.data.prefs.FeedCacheDataStore(
             context = ctx,
             db = listStore,
@@ -548,7 +550,6 @@ object AppContainer {
         watchlistDataStore = WatchlistDataStore(ctx, listStore)
         questionBoxDataStore = QuestionBoxDataStore(ctx, listStore)
         briefBuilderDataStore = BriefBuilderDataStore(ctx, listStore)
-        readingInsightsDataStore = ReadingInsightsDataStore(ctx, listStore)
         articleInsightRepository = ArticleInsightRepository(
             articleInsightDataStore,
             readLinksDataStore,
@@ -627,7 +628,6 @@ object AppContainer {
         onDeviceTaskQueue = OnDeviceTaskQueue(
             ctx,
             inferenceTaskCoordinator,
-            interruptedTaskDataStore,
             idleUnloadScheduler = idleUnloadScheduler,
             shouldRetainInferenceService = { PreVecKeepAliveGraph.require().shouldRetainInferenceServiceForPreVectorization() },
             onSharedInferenceServiceStarted = { PreVecKeepAliveGraph.require().refreshPreVectorizationNotificationIfKeepAlive() },

@@ -23,7 +23,8 @@ class AiUserProfileHistorySnapshotTest {
         assertTrue(text.contains("关注 Top 主题：AI、芯片"))
         assertTrue(text.contains("关注 Top 标签：大模型"))
         assertTrue(text.contains("不感兴趣主题：娱乐"))
-        assertTrue(text.contains("不感兴趣样例：某八卦"))
+        assertFalse(text.contains("某八卦"))
+        assertFalse(text.contains("不感兴趣样例"))
     }
 
     @Test

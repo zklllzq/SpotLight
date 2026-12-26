@@ -255,7 +255,7 @@ class InferenceTaskCoordinatorHomeInboxOrderTest {
             insightTask = insightState(),
         )
 
-        coordinator.taskCompleted("daily-1")
+        coordinator.taskCompletedNow("daily-1")
 
         val runningIds = coordinator.queueState.value.runningTasks.map { it.taskId }
         val queuedIds = coordinator.queueState.value.queuedTasks.map { it.taskId }
@@ -294,7 +294,7 @@ class InferenceTaskCoordinatorHomeInboxOrderTest {
             queuePosition = 3,
         )
 
-        coordinator.taskCompleted("daily-1")
+        coordinator.taskCompletedNow("daily-1")
 
         val runningIds = coordinator.queueState.value.runningTasks.map { it.taskId }
         val queuedIds = coordinator.queueState.value.queuedTasks.map { it.taskId }
@@ -322,7 +322,7 @@ class InferenceTaskCoordinatorHomeInboxOrderTest {
             dependencyPredecessorTaskId = "triage-1",
         )
 
-        coordinator.taskCompleted("triage-1")
+        coordinator.taskCompletedNow("triage-1")
 
         val insight = coordinator.queueState.value.queuedTasks.single { it.taskId == "insight-1" }
         assertEquals(null, insight.dependencyPhase)
@@ -338,7 +338,7 @@ class InferenceTaskCoordinatorHomeInboxOrderTest {
             insightTask = insightState(),
         )
 
-        coordinator.taskCompleted("profile-1")
+        coordinator.taskCompletedNow("profile-1")
 
         val triage = coordinator.queueState.value.queuedTasks.single { it.taskId == "triage-1" }
         assertEquals(null, triage.dependencyPhase)

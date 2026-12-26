@@ -34,7 +34,7 @@ class InferenceTaskCoordinatorCrossLaneDependencyTest {
             dependencyPredecessorTaskId = "cloud-profile",
         )
 
-        coordinator.taskCancelled("cloud-profile")
+        coordinator.taskCancelledNow("cloud-profile")
 
         val device = coordinator.queueState.value.queuedTasks.single { it.taskId == "device-triage" }
         assertEquals(null, device.dependencyPhase)

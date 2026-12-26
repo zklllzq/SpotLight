@@ -4,7 +4,6 @@ import android.os.SystemClock
 import android.util.Log
 import com.xmankevin.lightspot.data.llm.policy.InferenceEnqueuePolicy
 import com.xmankevin.lightspot.data.prefs.ModelSlot
-import com.xmankevin.lightspot.data.prefs.InterruptedTaskDataStore
 import com.xmankevin.lightspot.service.InferenceService
 import com.xmankevin.lightspot.data.llm.prevec.PreVecRunMode
 import com.xmankevin.lightspot.data.llm.prevec.PreVecRunModeGate
@@ -38,7 +37,6 @@ import com.xmankevin.lightspot.data.llm.inference.InferenceDiskLog
 import com.xmankevin.lightspot.data.llm.orchestration.DeferredBackgroundWorkResume
 import com.xmankevin.lightspot.data.llm.orchestration.OnDeviceTaskQueueRuntime
 import com.xmankevin.lightspot.data.llm.policy.OnDeviceResumeStuckPolicy
-import com.xmankevin.lightspot.data.llm.queue.OnDeviceInterruptedTaskLedger
 import com.xmankevin.lightspot.data.llm.queue.waitInterInferenceGapIfNeeded
 import com.xmankevin.lightspot.data.llm.residency.V14717ResidencyDebugLog
 import com.xmankevin.lightspot.data.llm.translate.OnDeviceTranslateOutcome
@@ -60,7 +58,6 @@ private const val IDLE_UNLOAD_DELAY_MS = 25_000L
 class OnDeviceTaskQueue(
     private val context: Context,
     private val coordinator: InferenceTaskCoordinator? = null,
-    private val interruptedTaskStore: InterruptedTaskDataStore? = null,
     /**
      * SUMMARY 完成后调度的延迟卸载；[summarySucceeded] 为 true 且驻留策略要求保留模型时，调度器可跳过卸载。
      */
@@ -74,17 +71,6 @@ class OnDeviceTaskQueue(
     private val modelResidencyEnabled: () -> Boolean = { false }, private val runtime: OnDeviceTaskQueueRuntime? = null,
 ) {
     private val rt get() = runtime ?: error("OnDeviceTaskQueueRuntime 尚未装配")
-
-    private fun persistFailureReason(task: QueuedTask, error: Throwable) {
-        interruptedLedger.persistFailure(
-            taskId = task.taskId,
-            slot = task.slot,
-            taskType = task.taskType,
-            articleTitle = task.articleTitle,
-            articleLink = task.articleLink,
-            error = error,
-        )
-    }
 
     /** 带槽位信息和任务 ID 的排队任务。[blockWithTaskId] 非空时优先执行，便于任务内上报 pipeline（如语义搜索）。 */
     private data class QueuedTask(
@@ -111,8 +97,6 @@ class OnDeviceTaskQueue(
 
     private val scope = CoroutineScope(SupervisorJob() + inferenceDispatcher)
 
-    /** 「已中断任务」登记 / 失败原因 / 移除，异步写 [interruptedTaskStore]。 */
-    private val interruptedLedger = OnDeviceInterruptedTaskLedger(interruptedTaskStore, scope)
     private val channel = Channel<QueuedTask>(Channel.UNLIMITED)
     /** AI 搜索等插队任务优先取用，worker 优先从此 channel 取任务 */
     private val priorityChannel = Channel<QueuedTask>(Channel.UNLIMITED)
@@ -239,7 +223,6 @@ class OnDeviceTaskQueue(
                         }
                     }
                     lastCompletedSlot = task.slot
-                    var shouldRemoveInterruptedAfterRun = false
                     try {
                         var waitSucceeded = true
                         val skipGenerationIdleWait = task.taskType == com.xmankevin.lightspot.data.llm.aisearch.AI_SEARCH_TASK_TYPE &&
@@ -263,7 +246,7 @@ class OnDeviceTaskQueue(
                         if (!waitSucceeded) {
                             task.deferred.completeExceptionally(RuntimeException("上一推理任务尚未结束，请稍后重试"))
                             if (!task.externalCoordinatorLifecycle) {
-                                coordinator?.taskFailed(task.taskId)
+                                coordinator?.taskFailed(task.taskId, "上一推理任务尚未结束，请稍后重试")
                             }
                             lastTaskWasCancelled = false
                             lastOnDeviceTaskEndedElapsed = SystemClock.elapsedRealtime()
@@ -314,7 +297,6 @@ class OnDeviceTaskQueue(
                             if (!task.externalCoordinatorLifecycle) {
                                 coordinator?.taskCancelled(task.taskId)
                             }
-                            shouldRemoveInterruptedAfterRun = true
                         } else {
                             val job = task.job
                             if (job == null) {
@@ -341,16 +323,16 @@ class OnDeviceTaskQueue(
                                 }
                                 if (isFailure) {
                                     if (!task.externalCoordinatorLifecycle) {
-                                        resultWrapper.exceptionOrNull()?.let { persistFailureReason(task, it) }
-                                        coordinator?.taskFailed(task.taskId)
+                                        coordinator?.taskFailed(
+                                            task.taskId,
+                                            resultWrapper.exceptionOrNull()?.message,
+                                        )
                                     }
                                 } else {
                                     val bucketResult = resultWrapper?.getOrNull() as? InboxTriageBucketsResult
                                     val translateOutcome = resultWrapper?.getOrNull() as? OnDeviceTranslateOutcome
                                     val partial = bucketResult?.onDeviceRunOutcome is OnDeviceTriageRunOutcome.Partial ||
                                         translateOutcome?.partialSuccess == true
-                                    // 先乐观隐藏已中断卡，再清 active，避免完成瞬间闪红「进程被杀」原因文案。
-                                    if (!task.externalCoordinatorLifecycle) interruptedLedger.remove(task.taskId)
                                     if (!task.externalCoordinatorLifecycle &&
                                         !shouldDeferCoordinatorCompletionForBatch(task.taskType)
                                     ) {
@@ -365,13 +347,11 @@ class OnDeviceTaskQueue(
                         if (!task.externalCoordinatorLifecycle) {
                             coordinator?.taskCancelled(task.taskId)
                         }
-                        shouldRemoveInterruptedAfterRun = !task.externalCoordinatorLifecycle
                         // 单任务取消后 worker 继续取下一项；worker 自身被取消时在此退出循环。
                         currentCoroutineContext().ensureActive()
                     } catch (e: Throwable) {
                         if (!task.externalCoordinatorLifecycle) {
-                            persistFailureReason(task, e)
-                            coordinator?.taskFailed(task.taskId)
+                            coordinator?.taskFailed(task.taskId, e.message)
                         }
                         task.deferred.completeExceptionally(e)
                     } finally {
@@ -413,9 +393,6 @@ class OnDeviceTaskQueue(
                                 ),
                             )
                             idleUnloadJob = idleUnloadScheduler?.invoke(task.slot, summaryRunSucceeded)
-                        }
-                        if (shouldRemoveInterruptedAfterRun) {
-                            interruptedLedger.remove(task.taskId)
                         }
                         // 取消时已在 cancelCurrent/cancelTask 中扣减过，此处不再重复扣减
                         if (!cancelledCountAlreadyDecremented.remove(task.taskId)) {
@@ -520,9 +497,6 @@ class OnDeviceTaskQueue(
         }
 
         taskMap[taskId] = task
-        if (!externalCoordinatorLifecycle) {
-            interruptedLedger.markEnqueued(taskId, slot, taskType, articleTitle, articleLink)
-        }
 
         // 必须在任何推理 block 执行前启动前台 Service，保证应用在后台时通知常驻、推理可继续跑
         startSharedInferenceServiceOnMain()
@@ -598,7 +572,6 @@ class OnDeviceTaskQueue(
         }
 
         taskMap[taskId] = task
-        interruptedLedger.markEnqueued(taskId, slot, taskType, articleTitle, articleLink)
         onEnqueued(taskId)
         startSharedInferenceServiceOnMain()
         if (slot == ModelSlot.SUMMARY) cancelPendingIdleUnload()
@@ -732,10 +705,9 @@ class OnDeviceTaskQueue(
             MnnNative.requestCancelGeneration() // Fix 8: notify native layer
             task.job?.cancel()
             if (!task.externalCoordinatorLifecycle) {
-                coordinator?.taskCancelled(task.taskId)
+                // 不投到本队列的单线程：它正被生成占着，要等 JNI 返回才轮到。
+                coordinator?.requestTaskCancelled(task.taskId)
             }
-            // 取消时立即从已中断任务列表中移除，避免任务被取消后仍显示在"已中断"中
-            interruptedLedger.remove(task.taskId)
         }
     }
 
@@ -765,10 +737,8 @@ class OnDeviceTaskQueue(
             task.job?.cancel()
             task.deferred.completeExceptionally(CancellationException("任务已取消"))
             if (!task.externalCoordinatorLifecycle) {
-                coordinator?.taskCancelled(taskId)
+                coordinator?.requestTaskCancelled(taskId)
             }
-            // 取消时立即从已中断任务列表中移除，避免任务被取消后仍显示在"已中断"中
-            interruptedLedger.remove(taskId)
             return true
         }
     }
@@ -787,7 +757,6 @@ class OnDeviceTaskQueue(
         currentTask?.job?.cancel()
 
         val tasksToCancel = taskMap.values.toList()
-        val taskIdsToRemove = tasksToCancel.map { it.taskId }.toSet() + (currentTask?.taskId?.let { setOf(it) } ?: emptySet())
         taskMap.clear()
         for (task in tasksToCancel) {
             task.job?.cancel()
@@ -795,16 +764,11 @@ class OnDeviceTaskQueue(
             if (pendingCount.decrementAndGet() <= 0) updateBackgroundTasksPaused(false)
         }
 
-        val channelTaskIds = mutableSetOf<String>()
         while (true) {
             val task = channel.tryReceive().getOrNull() ?: break
-            channelTaskIds.add(task.taskId)
             task.deferred.completeExceptionally(CancellationException("端侧推理已取消"))
             if (pendingCount.decrementAndGet() <= 0) updateBackgroundTasksPaused(false)
         }
-        
-        // 取消所有任务时，从已中断任务列表中移除所有相关任务
-        interruptedLedger.removeAll(taskIdsToRemove + channelTaskIds)
     }
 
     fun isCancelled(): Boolean = cancelled.get()

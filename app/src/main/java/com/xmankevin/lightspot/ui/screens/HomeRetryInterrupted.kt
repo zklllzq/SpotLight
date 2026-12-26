@@ -24,6 +24,7 @@ import com.xmankevin.lightspot.data.llm.orchestration.HomeForegroundSchedulingCo
 import com.xmankevin.lightspot.data.llm.InboxTriageDuplicateException
 import com.xmankevin.lightspot.data.llm.orchestration.InboxTriageResumeGate
 import com.xmankevin.lightspot.data.llm.InferenceTaskCoordinator
+import com.xmankevin.lightspot.data.llm.aisearch.AI_SEARCH_TASK_TYPE
 import com.xmankevin.lightspot.data.llm.commitInboxTriageBatchForegroundStats
 import com.xmankevin.lightspot.data.llm.orchestration.isInboxTriageTerminalBatchResumeReason
 import com.xmankevin.lightspot.data.model.FeedItem
@@ -177,6 +178,45 @@ fun HomeViewModel.retryInterruptedTaskImpl(descriptor: InterruptedTaskDescriptor
             "收藏摘要" -> {
                 withContext(Dispatchers.IO) { deps.llm.interruptedTaskDataStore.remove(descriptor) }
                 _state.update { it.copy(toastMessage = "收藏摘要需重新填写主题/标签后再生成") }
+            }
+            InferenceTaskCoordinator.TASK_TYPE_TOPIC_CLASSIFY -> {
+                withContext(ioDispatcher) { deps.llm.interruptedTaskDataStore.remove(descriptor) }
+                topicActions.retryTopicClassification()
+            }
+            InferenceTaskCoordinator.TASK_TYPE_AI_USER_PROFILE -> {
+                withContext(ioDispatcher) { deps.llm.interruptedTaskDataStore.remove(descriptor) }
+                if (deps.insight.isAiProfileSchedulerInitialized()) {
+                    deps.insight.aiProfileScheduler.enqueueManualProfileRefresh()
+                } else {
+                    _state.update { it.copy(toastMessage = "画像任务暂不可重试") }
+                }
+            }
+            InferenceTaskCoordinator.TASK_TYPE_INBOX_TRIAGE -> {
+                withContext(ioDispatcher) { deps.llm.interruptedTaskDataStore.remove(descriptor) }
+                forceInboxTriageFromUser()
+            }
+            InferenceTaskCoordinator.TASK_TYPE_AI_INSIGHT -> {
+                withContext(ioDispatcher) { deps.llm.interruptedTaskDataStore.remove(descriptor) }
+                deps.insight.aiInsightBatchScheduler.scheduleForFeedItems(feedItemsForWork())
+            }
+            AI_SEARCH_TASK_TYPE -> {
+                val query = descriptor.articleTitle?.trim().orEmpty()
+                withContext(ioDispatcher) { deps.llm.interruptedTaskDataStore.remove(descriptor) }
+                if (query.isBlank() || !homeSearch.retryInterruptedSemanticSearch(query)) {
+                    _state.update { it.copy(toastMessage = "无法重试：无搜索词") }
+                }
+            }
+            "文章播客", "每日播客", "话题播客" -> {
+                val entry = withContext(ioDispatcher) {
+                    deps.library.podcastDataStore.getEntryById(descriptor.taskId).first()
+                        ?: descriptor.articleLink?.let { deps.library.podcastDataStore.getByArticleLink(it) }
+                }
+                withContext(ioDispatcher) { deps.llm.interruptedTaskDataStore.remove(descriptor) }
+                if (entry == null) {
+                    _state.update { it.copy(toastMessage = "无法重试：播客条目已不存在") }
+                } else {
+                    deps.library.generatePodcast(entry)
+                }
             }
             else -> {
                 if (OpenClChunkCompileMetrics.isTask(descriptor.taskType)) {

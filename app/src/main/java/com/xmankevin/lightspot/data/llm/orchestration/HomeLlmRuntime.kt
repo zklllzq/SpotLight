@@ -32,7 +32,7 @@ class HomeLlmRuntime(
     fun cancelQueuedCloudTasks(taskIds: Iterable<String>) {
         for (taskId in taskIds) {
             llmTaskRouter.cancelCloudTask(taskId)
-            inferenceTaskCoordinator.taskCancelled(taskId)
+            inferenceTaskCoordinator.requestTaskCancelled(taskId)
         }
     }
 

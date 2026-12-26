@@ -30,7 +30,10 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import com.xmankevin.lightspot.ui.unified.display.displayCopyForUi
@@ -120,6 +123,13 @@ fun UnifiedSectionLabelItem(
     tertiaryTrailingIcon: ImageVector? = null,
     onTertiaryTrailingClick: (() -> Unit)? = null,
     tertiaryTrailingCliId: String? = null,
+    trailingMenuLabel: String? = null,
+    trailingMenuItems: List<UnifiedSectionLabelMenuItem> = emptyList(),
+    trailingMenuSelectedId: String? = null,
+    onTrailingMenuSelect: ((String) -> Unit)? = null,
+    trailingMenuExpanded: Boolean? = null,
+    onTrailingMenuExpandedChange: ((Boolean) -> Unit)? = null,
+    trailingMenuCliId: String? = null,
 ) {
     val titleTrigger = rememberDialogTriggerCenterHolder()
     val labelStyle = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
@@ -128,8 +138,9 @@ fun UnifiedSectionLabelItem(
         (onTrailingClick != null || showTrailingLoading || !trailingEnabled)
     val showSecondary = !secondaryTrailingText.isNullOrBlank() && onSecondaryTrailingClick != null
     val showTertiary = !tertiaryTrailingText.isNullOrBlank() && onTertiaryTrailingClick != null
+    val showMenu = !trailingMenuLabel.isNullOrBlank() && trailingMenuItems.isNotEmpty() && onTrailingMenuSelect != null
     val showCount = !countText.isNullOrBlank()
-    val useRow = showTrailing || showSecondary || showTertiary || showCount || onTitleClick != null || leadingIcon != null
+    val useRow = showTrailing || showSecondary || showTertiary || showMenu || showCount || onTitleClick != null || leadingIcon != null
     if (!useRow) {
         UnifiedSectionLabel(text = text, modifier = modifier.padding(start = 8.dp))
         return
@@ -178,12 +189,25 @@ fun UnifiedSectionLabelItem(
                 color = labelColor,
             )
         }
-        if (showTrailing || showSecondary || showTertiary) {
+        if (showTrailing || showSecondary || showTertiary || showMenu) {
             Row(
                 modifier = Modifier.padding(end = 8.dp),
                 verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                onTrailingMenuSelect?.let { selectMenu ->
+                    if (showMenu) {
+                        UnifiedSectionLabelMenuTrailing(
+                            label = trailingMenuLabel.orEmpty(),
+                            items = trailingMenuItems,
+                            selectedId = trailingMenuSelectedId,
+                            onSelect = selectMenu,
+                            expanded = trailingMenuExpanded,
+                            onExpandedChange = onTrailingMenuExpandedChange,
+                            cliId = trailingMenuCliId,
+                        )
+                    }
+                }
                 if (showTertiary) {
                     UnifiedTextActionButton(
                         text = tertiaryTrailingText.orEmpty(),
@@ -219,6 +243,60 @@ fun UnifiedSectionLabelItem(
                         )
                     }
                 }
+            }
+        }
+    }
+}
+
+data class UnifiedSectionLabelMenuItem(
+    val id: String,
+    val label: String,
+    val cliId: String? = null,
+)
+
+@Composable
+private fun UnifiedSectionLabelMenuTrailing(
+    label: String,
+    items: List<UnifiedSectionLabelMenuItem>,
+    selectedId: String?,
+    onSelect: (String) -> Unit,
+    expanded: Boolean?,
+    onExpandedChange: ((Boolean) -> Unit)?,
+    cliId: String?,
+) {
+    var internalExpanded by remember { mutableStateOf(false) }
+    val menuExpanded = expanded ?: internalExpanded
+    fun setExpanded(next: Boolean) {
+        if (expanded == null) internalExpanded = next
+        onExpandedChange?.invoke(next)
+    }
+    Box {
+        UnifiedTextActionButton(
+            text = label,
+            onClick = { setExpanded(true) },
+            icon = Icons.Default.FilterList,
+            cliId = cliId,
+        )
+        UnifiedMenu(
+            expanded = menuExpanded,
+            onDismissRequest = { setExpanded(false) },
+        ) {
+            items.forEach { item ->
+                UnifiedMenuItem(
+                    text = {
+                        DisplayText(
+                            text = item.label,
+                            kind = DisplayTextKind.Body,
+                            style = MaterialTheme.typography.bodyLarge,
+                        )
+                    },
+                    onClick = {
+                        onSelect(item.id)
+                        setExpanded(false)
+                    },
+                    selected = item.id == selectedId,
+                    cliId = item.cliId,
+                )
             }
         }
     }

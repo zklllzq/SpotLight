@@ -2,7 +2,6 @@ package com.xmankevin.lightspot.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -10,10 +9,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.xmankevin.lightspot.data.insight.profile.ReadingInsightPeriod
+import com.xmankevin.lightspot.data.insight.profile.snapshotLabel
 import com.xmankevin.lightspot.ui.unified.DisplayText
 import com.xmankevin.lightspot.ui.unified.ListItemFadeInSpec
 import com.xmankevin.lightspot.ui.unified.ListItemFadeOutSpec
@@ -24,16 +23,19 @@ import com.xmankevin.lightspot.ui.unified.UnifiedCard
 import com.xmankevin.lightspot.ui.unified.UnifiedCardGroupPosition
 import com.xmankevin.lightspot.ui.unified.UnifiedInsightMetricGrid
 import com.xmankevin.lightspot.ui.unified.UnifiedInsightMetricTile
+import com.xmankevin.lightspot.ui.unified.UnifiedMetricGrid
+import com.xmankevin.lightspot.ui.unified.UnifiedMetricGridItem
 import com.xmankevin.lightspot.ui.unified.UnifiedInsightBlindAccent
 import com.xmankevin.lightspot.ui.unified.UnifiedInsightSignalCard
+import com.xmankevin.lightspot.ui.unified.UnifiedInsightDisclosureCard
+import com.xmankevin.lightspot.ui.unified.UnifiedInsightRelationCluster
+import com.xmankevin.lightspot.ui.unified.UnifiedInsightRelationEdge
 import com.xmankevin.lightspot.ui.unified.insightDriftAccent
 import com.xmankevin.lightspot.util.display.DisplayTextKind
 import com.xmankevin.lightspot.ui.unified.UnifiedSectionLabelItem
+import com.xmankevin.lightspot.ui.unified.UnifiedSectionLabelMenuItem
 import com.xmankevin.lightspot.ui.unified.UnifiedSectionLabelSpacerItem
-import com.xmankevin.lightspot.ui.unified.UnifiedSelectableLargeTag
-import com.xmankevin.lightspot.ui.unified.UnifiedTagFlow
 import com.xmankevin.lightspot.ui.unified.UnifiedTipBanner
-import com.xmankevin.lightspot.ui.unified.chrome.UnifiedInteractiveChromeClipEscapeHost
 import com.xmankevin.lightspot.ui.unified.icon.AppIconStore as Icons
 
 /** 独立统一卡片之间的间距，与设置页独立卡一致。 */
@@ -43,7 +45,6 @@ internal fun LazyListScope.myAiProfileInsightItems(
     uiState: MyAiProfileUiState,
     viewModel: MyAiProfileViewModel,
 ) {
-    val periodKey = uiState.selectedInsightPeriod.name
     uiState.insightStoppedReason?.let { reason ->
         item(key = "insight_stopped") {
             UnifiedTipBanner(
@@ -55,6 +56,7 @@ internal fun LazyListScope.myAiProfileInsightItems(
             )
         }
     }
+    val visiblePeriods = uiState.availableInsightPeriods
     item(key = "insight_period_spacer") {
         UnifiedSectionLabelSpacerItem(modifier = insightItemMotion().fillMaxWidth())
     }
@@ -62,60 +64,47 @@ internal fun LazyListScope.myAiProfileInsightItems(
         UnifiedSectionLabelItem(
             text = "阅读洞察",
             modifier = insightItemMotion().fillMaxWidth(),
+            trailingMenuLabel = uiState.selectedInsightPeriod.snapshotLabel,
+            trailingMenuItems = visiblePeriods.map { period ->
+                when (period) {
+                    ReadingInsightPeriod.THIS_WEEK -> UnifiedSectionLabelMenuItem(
+                        id = period.name,
+                        label = period.snapshotLabel,
+                        cliId = "settings.profile.insight.this_week",
+                    )
+                    ReadingInsightPeriod.LAST_WEEK -> UnifiedSectionLabelMenuItem(
+                        id = period.name,
+                        label = period.snapshotLabel,
+                        cliId = "settings.profile.insight.last_week",
+                    )
+                    ReadingInsightPeriod.LAST_30_DAYS -> UnifiedSectionLabelMenuItem(
+                        id = period.name,
+                        label = period.snapshotLabel,
+                        cliId = "settings.profile.insight.last_30_days",
+                    )
+                    ReadingInsightPeriod.LAST_90_DAYS -> UnifiedSectionLabelMenuItem(
+                        id = period.name,
+                        label = period.snapshotLabel,
+                        cliId = "settings.profile.insight.last_90_days",
+                    )
+                    ReadingInsightPeriod.LAST_HALF_YEAR -> UnifiedSectionLabelMenuItem(
+                        id = period.name,
+                        label = period.snapshotLabel,
+                        cliId = "settings.profile.insight.last_half_year",
+                    )
+                }
+            },
+            trailingMenuSelectedId = uiState.selectedInsightPeriod.name,
+            onTrailingMenuSelect = { id ->
+                ReadingInsightPeriod.entries.firstOrNull { it.name == id }?.let(viewModel::selectInsightPeriod)
+            },
+            trailingMenuCliId = "settings.profile.insight.period",
+            trailingMenuExpanded = uiState.insightPeriodMenuExpanded,
+            onTrailingMenuExpandedChange = viewModel::setInsightPeriodMenuExpanded,
         )
     }
-    val visiblePeriods = uiState.availableInsightPeriods
-    if (visiblePeriods.size > 1) {
-        item(key = "insight_period_tabs") {
-            UnifiedInteractiveChromeClipEscapeHost(
-                modifier = insightItemMotion().fillMaxWidth(),
-            ) {
-                UnifiedTagFlow {
-                    if (ReadingInsightPeriod.THIS_WEEK in visiblePeriods) {
-                        UnifiedSelectableLargeTag(
-                            text = "本周",
-                            selected = uiState.selectedInsightPeriod == ReadingInsightPeriod.THIS_WEEK,
-                            onClick = { viewModel.selectInsightPeriod(ReadingInsightPeriod.THIS_WEEK) },
-                            cliId = "settings.profile.insight.this_week",
-                        )
-                    }
-                    if (ReadingInsightPeriod.LAST_WEEK in visiblePeriods) {
-                        UnifiedSelectableLargeTag(
-                            text = "上周",
-                            selected = uiState.selectedInsightPeriod == ReadingInsightPeriod.LAST_WEEK,
-                            onClick = { viewModel.selectInsightPeriod(ReadingInsightPeriod.LAST_WEEK) },
-                            cliId = "settings.profile.insight.last_week",
-                        )
-                    }
-                    if (ReadingInsightPeriod.LAST_30_DAYS in visiblePeriods) {
-                        UnifiedSelectableLargeTag(
-                            text = "近 30 天",
-                            selected = uiState.selectedInsightPeriod == ReadingInsightPeriod.LAST_30_DAYS,
-                            onClick = { viewModel.selectInsightPeriod(ReadingInsightPeriod.LAST_30_DAYS) },
-                            cliId = "settings.profile.insight.last_30_days",
-                        )
-                    }
-                }
-            }
-        }
-        item(key = "insight_period_gap") {
-            Spacer(
-                modifier = insightItemMotion()
-                    .fillMaxWidth()
-                    .height(InsightIndependentCardGap),
-            )
-        }
-    } else {
-        item(key = "insight_period_gap") {
-            Spacer(
-                modifier = insightItemMotion()
-                    .fillMaxWidth()
-                    .height(InsightIndependentCardGap),
-            )
-        }
-    }
     val showTopicBars = uiState.insightEmptyLabel == null && uiState.insightTopicShares.isNotEmpty()
-    item(key = "insight_period_card_$periodKey") {
+    item(key = "insight_period_card") {
         UnifiedCard(
             onClick = {},
             modifier = insightItemMotion().fillMaxWidth(),
@@ -144,23 +133,22 @@ internal fun LazyListScope.myAiProfileInsightItems(
                             style = MaterialTheme.typography.titleMedium,
                         )
                     }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        InsightBigNumber("${uiState.insightReadCount}", "读过")
-                        InsightBigNumber(
-                            "${"%.0f".format(uiState.insightAverageDepth * 100)}%",
-                            "平均深度",
-                        )
-                        InsightBigNumber("${uiState.insightBlindSpots.size}", "盲点")
-                    }
+                    UnifiedMetricGrid(
+                        items = listOf(
+                            UnifiedMetricGridItem("${uiState.insightReadCount}", "读过"),
+                            UnifiedMetricGridItem(
+                                "${"%.0f".format(uiState.insightAverageDepth * 100)}%",
+                                "平均深度",
+                            ),
+                            UnifiedMetricGridItem("${uiState.insightBlindSpots.size}", "盲点"),
+                        ),
+                    )
                 }
             }
         }
     }
     if (showTopicBars) {
-        item(key = "insight_topic_bars_$periodKey") {
+        item(key = "insight_topic_bars") {
             UnifiedCard(
                 onClick = {},
                 modifier = insightItemMotion().fillMaxWidth(),
@@ -182,7 +170,7 @@ internal fun LazyListScope.myAiProfileInsightItems(
         }
     }
     if (uiState.insightEmptyLabel == null) {
-        item(key = "insight_drift_gap_$periodKey") {
+        item(key = "insight_drift_gap") {
             Spacer(
                 modifier = insightItemMotion()
                     .fillMaxWidth()
@@ -192,7 +180,7 @@ internal fun LazyListScope.myAiProfileInsightItems(
         val driftRows = uiState.insightDriftRows
         val spots = uiState.insightBlindSpots
         if (driftRows.isEmpty() && spots.isEmpty()) {
-            item(key = "insight_drift_empty_$periodKey") {
+            item(key = "insight_drift_empty") {
                 UnifiedCard(
                     onClick = {},
                     modifier = insightItemMotion().fillMaxWidth(),
@@ -208,7 +196,7 @@ internal fun LazyListScope.myAiProfileInsightItems(
             }
         } else {
             if (driftRows.isNotEmpty()) {
-                item(key = "insight_drift_grid_$periodKey") {
+                item(key = "insight_drift_grid") {
                     UnifiedInsightMetricGrid(
                         tiles = driftRows.map { row ->
                             UnifiedInsightMetricTile(
@@ -223,7 +211,7 @@ internal fun LazyListScope.myAiProfileInsightItems(
                 }
             }
             if (driftRows.isNotEmpty() && spots.isNotEmpty()) {
-                item(key = "insight_drift_blind_gap_$periodKey") {
+                item(key = "insight_drift_blind_gap") {
                     Spacer(
                         modifier = insightItemMotion()
                             .fillMaxWidth()
@@ -232,13 +220,14 @@ internal fun LazyListScope.myAiProfileInsightItems(
                 }
             }
             spots.forEachIndexed { index, spot ->
-                item(key = "insight.blind.$periodKey.$index") {
+                item(key = "insight.blind.$index") {
                     UnifiedInsightSignalCard(
                         kind = "盲点",
                         title = spot,
                         detail = "这个周期的阅读还没覆盖到这里",
                         accent = UnifiedInsightBlindAccent,
                         groupPosition = insightGroupPosition(index, spots.size),
+                        anchorKey = "insight.blind.$index",
                         modifier = insightItemMotion(),
                         trailing = {
                             val fillLink = uiState.insightFillLinks.getOrNull(index)
@@ -256,6 +245,34 @@ internal fun LazyListScope.myAiProfileInsightItems(
             }
         }
     }
+    val graph = uiState.insightRelationGraph
+    if (graph != null && !graph.isEmpty()) {
+        item(key = "tendency_spacer") {
+            UnifiedSectionLabelSpacerItem(modifier = insightItemMotion().fillMaxWidth())
+        }
+        item(key = "tendency_label") {
+            UnifiedSectionLabelItem(
+                text = "关注和排斥倾向",
+                modifier = insightItemMotion().fillMaxWidth(),
+            )
+        }
+        item(key = "insight_disclosure") {
+            UnifiedInsightDisclosureCard(
+                clusters = graph.clusters.map { cluster ->
+                    UnifiedInsightRelationCluster(topic = cluster.topic, tags = cluster.tags)
+                },
+                orphanTags = graph.orphanTags,
+                topicTagEdges = graph.topicTagEdges.map { edge ->
+                    UnifiedInsightRelationEdge(from = edge.from, to = edge.to)
+                },
+                tagEdges = graph.tagEdges.map { edge ->
+                    UnifiedInsightRelationEdge(from = edge.from, to = edge.to)
+                },
+                niThemes = graph.avoids,
+                modifier = insightItemMotion(),
+            )
+        }
+    }
 }
 
 private fun insightGroupPosition(index: Int, total: Int): UnifiedCardGroupPosition = when {
@@ -265,26 +282,9 @@ private fun insightGroupPosition(index: Int, total: Int): UnifiedCardGroupPositi
     else -> UnifiedCardGroupPosition.Middle
 }
 
-private fun LazyItemScope.insightItemMotion(): Modifier =
+internal fun LazyItemScope.insightItemMotion(): Modifier =
     Modifier.animateItem(
         fadeInSpec = ListItemFadeInSpec,
         fadeOutSpec = ListItemFadeOutSpec,
         placementSpec = ListItemPlacementAnimationSpec,
     )
-
-@Composable
-private fun InsightBigNumber(value: String, label: String) {
-    Column {
-        DisplayText(
-            text = value,
-            kind = DisplayTextKind.Title,
-            style = MaterialTheme.typography.headlineSmall,
-        )
-        DisplayText(
-            text = label,
-            kind = DisplayTextKind.Description,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
-}

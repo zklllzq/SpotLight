@@ -137,7 +137,7 @@ internal suspend fun AiInsightBatchScheduler.enforceInsightCardLiveness(
     }
 }
 
-internal fun AiInsightBatchScheduler.removeAllInsightCardsFromCoordinator(batchId: String?) {
+internal suspend fun AiInsightBatchScheduler.removeAllInsightCardsFromCoordinator(batchId: String?) {
     val q = coordinator.queueState.value
     val idsToCancel = buildSet {
         batchId?.let { add(it) }
@@ -208,7 +208,7 @@ internal suspend fun AiInsightBatchScheduler.dismissInsightBatchNoRemainingWork(
     mutex.withLock { processedLinks.clear() }
 }
 
-internal fun AiInsightBatchScheduler.cancelPlaceholderIfNoWork() {
+internal suspend fun AiInsightBatchScheduler.cancelPlaceholderIfNoWork() {
     if (isWorkerActive()) return
     if (hasInsightCardInCoordinator()) return
     val batchId = batchRecordId ?: return

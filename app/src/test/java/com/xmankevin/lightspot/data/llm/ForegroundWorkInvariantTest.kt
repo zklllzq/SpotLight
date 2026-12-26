@@ -77,7 +77,7 @@ class ForegroundWorkInvariantTest {
                 replaceSlots = setOf(ForegroundWorkSlot.HomeInboxTriage),
             ),
         )
-        coordinator.finishForegroundWork("daily-1", ForegroundWorkOutcome.Completed)
+        coordinator.finishForegroundWorkNow("daily-1", ForegroundWorkOutcome.Completed)
         assertFalse(coordinator.snapshotActiveTaskIds().contains("daily-1"))
     }
 }

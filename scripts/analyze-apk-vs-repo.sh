@@ -16,8 +16,8 @@ JADX_INSTALL="${JADX_INSTALL:-/tmp/jadx_install}"
 JADX_VER="${JADX_VER:-1.5.2}"
 if [[ ! -x "$JADX_INSTALL/bin/jadx" ]]; then
   mkdir -p "$(dirname "$JADX_INSTALL")"
-  curl -sL -o /tmp/jadx-${JADX_VER}.zip "https://github.com/skylot/jadx/releases/download/v${JADX_VER}/jadx-${JADX_VER}.zip"
-  unzip -q -o /tmp/jadx-${JADX_VER}.zip -d "$JADX_INSTALL"
+  curl -sL -o "/tmp/jadx-${JADX_VER}.zip" "https://github.com/skylot/jadx/releases/download/v${JADX_VER}/jadx-${JADX_VER}.zip"
+  unzip -q -o "/tmp/jadx-${JADX_VER}.zip" -d "$JADX_INSTALL"
 fi
 
 WORKDIR="${WORKDIR:-/tmp/lightspot_apk_analysis_$$}"
@@ -39,7 +39,7 @@ SO_DIR="$WORKDIR/unpacked/lib/arm64-v8a"
 if [[ ! -d "$SO_DIR" ]]; then
   echo "无 lib/arm64-v8a（可能是 split）" >&2
 else
-  ls -la "$SO_DIR"/*.so 2>/dev/null | awk '{print $5, $9}'
+  find "$SO_DIR" -maxdepth 1 -type f -name '*.so' -exec wc -c {} \;
   echo "--- strings libMNN (version line) ---"
   strings "$SO_DIR/libMNN.so" | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | head -5 || true
   echo "--- strings liblightspot_mnn_jni (embedded x.y.z) ---"
@@ -53,7 +53,7 @@ if [[ -f "$CUR_MNN" ]]; then
   strings "$CUR_MNN" | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | head -5
 fi
 
-JNI_DBG=$(ls -1 "$REPO_ROOT"/app/build/intermediates/cxx/Debug/*/obj/arm64-v8a/liblightspot_mnn_jni.so 2>/dev/null | head -1 || true)
+JNI_DBG=$(find "$REPO_ROOT/app/build/intermediates/cxx/Debug" -path '*/obj/arm64-v8a/liblightspot_mnn_jni.so' 2>/dev/null | head -1 || true)
 if [[ -n "$JNI_DBG" && -f "$JNI_DBG" ]]; then
   echo
   echo "========== 当前本机 debug 产物 liblightspot_mnn_jni.so =========="

@@ -25,6 +25,33 @@ object AiSearchRanking {
         rankedIds: List<String>,
         resolve: (String) -> Boolean,
     ): List<String> = rankedIds.filter(resolve)
+
+    /**
+     * 相关度门：标题命中原句或实体别名，或向量分达到无标题命中门槛，才留下。
+     * 正文里顺带出现品牌/泛化扩展词不算标题命中。不够 [topN] 条就少显示，不用弱相关条目凑数。
+     */
+    fun filterByRelevanceFloor(
+        rankedIds: List<String>,
+        scoreById: Map<String, Float>,
+        lexicalHit: (String) -> Boolean,
+        topN: Int = 20,
+    ): List<String> {
+        if (rankedIds.isEmpty()) return emptyList()
+        val topScore = rankedIds.maxOf { scoreById[it] ?: 0f }
+        return rankedIds.filter { id ->
+            val score = scoreById[id] ?: 0f
+            val lexical = lexicalHit(id)
+            when {
+                lexical && score >= LEXICAL_HARD_FLOOR -> true
+                !lexical && score >= maxOf(VECTOR_KEEP_WITHOUT_LEXICAL, topScore - VECTOR_RELATIVE_SLACK) -> true
+                else -> false
+            }
+        }.take(topN.coerceAtLeast(1))
+    }
+
+    const val LEXICAL_HARD_FLOOR = 0.30f
+    const val VECTOR_KEEP_WITHOUT_LEXICAL = 0.50f
+    const val VECTOR_RELATIVE_SLACK = 0.15f
 }
 
 fun resolveAiSearchResultMode(

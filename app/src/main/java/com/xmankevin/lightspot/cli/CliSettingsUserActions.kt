@@ -88,6 +88,8 @@ internal object CliSettingsUserActions {
         CliSurfaceCommand("settings.profile.insight.this_week", "阅读洞察本周", "阅读洞察本周", vmFile = "MyAiProfileViewModel.kt", vmFunction = "selectInsightPeriod"),
         CliSurfaceCommand("settings.profile.insight.last_week", "阅读洞察上周", "阅读洞察上周", vmFile = "MyAiProfileViewModel.kt", vmFunction = "selectInsightPeriod"),
         CliSurfaceCommand("settings.profile.insight.last_30_days", "阅读洞察近 30 天", "阅读洞察近 30 天", vmFile = "MyAiProfileViewModel.kt", vmFunction = "selectInsightPeriod"),
+        CliSurfaceCommand("settings.profile.insight.last_90_days", "阅读洞察近 90 天", "阅读洞察近 90 天", vmFile = "MyAiProfileViewModel.kt", vmFunction = "selectInsightPeriod"),
+        CliSurfaceCommand("settings.profile.insight.last_half_year", "阅读洞察近半年", "阅读洞察近半年", vmFile = "MyAiProfileViewModel.kt", vmFunction = "selectInsightPeriod"),
         CliSurfaceCommand("settings.profile.insight.fill", "补一篇盲点文章", "补一篇盲点文章", vmFile = "MyAiProfileViewModel.kt", vmFunction = "onFillArticleClick"),
         CliSurfaceCommand("settings.profile.reading.more", "近期阅读查看更多", "近期阅读查看更多"),
         CliSurfaceCommand("settings.not_interested.remove", "移出不感兴趣", "移出不感兴趣", vmFile = "NotInterestedViewModel.kt", vmFunction = "remove"),

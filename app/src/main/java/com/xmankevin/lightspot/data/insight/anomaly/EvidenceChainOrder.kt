@@ -6,6 +6,7 @@ import com.xmankevin.lightspot.data.insight.triage.InboxTriageHeapMemberOrderPol
 import com.xmankevin.lightspot.data.model.FeedItem
 import com.xmankevin.lightspot.util.time.epochMillisToRfc822PubDate
 import com.xmankevin.lightspot.util.time.formatPubDateDisplay
+import com.xmankevin.lightspot.util.time.getDateLabelFromEpoch
 import com.xmankevin.lightspot.util.time.parsePubDateForLabel
 import java.net.URI
 import java.time.DateTimeException
@@ -359,11 +360,22 @@ internal fun formatEvidenceTimeLabel(raw: String, nowMillis: Long = System.curre
     val text = raw.trim()
     if (text.isEmpty()) return ""
     evidenceMonthOnly(text)?.let { (year, month) -> return "${year}年${month}月" }
+    if (text.isEvidenceMidnightPlaceholder() || isEvidenceDateOnlyLabel(text)) {
+        val ms = evidenceTimeMillis(text, nowMillis) ?: parsePubDateForLabel(text).takeIf { it > 0L }
+        return ms?.let { getDateLabelFromEpoch(it, nowMillis) }.orEmpty()
+    }
     if (parsePubDateForLabel(text) > 0L) return formatPubDateDisplay(text)
     val ms = evidenceTimeMillis(text, nowMillis) ?: return ""
     val asRfc = epochMillisToRfc822PubDate(ms)
     if (asRfc.isBlank()) return ""
     return formatPubDateDisplay(asRfc)
+}
+
+private val ChineseDateOnly = Regex("""^(?:\d{4}\s*年\s*)?\d{1,2}\s*月\s*\d{1,2}\s*日$""")
+
+internal fun isEvidenceDateOnlyLabel(text: String): Boolean {
+    val value = text.trim()
+    return (value.length == 10 && value[4] == '-' && value[7] == '-') || ChineseDateOnly.matches(value)
 }
 
 internal fun evidenceDayStartMillis(millis: Long): Long {

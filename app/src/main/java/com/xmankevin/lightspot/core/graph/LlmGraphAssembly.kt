@@ -26,6 +26,7 @@ internal fun assembleInferenceTaskCoordinator(container: AppContainer): Inferenc
         },
         dependencyReleaseNotifier = ForegroundWorkResumeRegistry::notifyDependentsReleased,
         backgroundWorkStateNotifier = DeferredBackgroundWorkResume::notifyInferenceWorkStateChanged,
+        interruptedTaskStore = container.interruptedTaskDataStore,
     )
 
 /** 口径 A：常驻/预载跟快照（禁止 Main 同步 JNI 抢 g_llm_mutex）。 */

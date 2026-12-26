@@ -204,7 +204,6 @@ internal val ColdStartLateinitAllowlist: Set<String> = setOf(
     "questionBoxDataStore",
     "readLaterDataStore",
     "readLinksDataStore",
-    "readingInsightsDataStore",
     "rssSourceDataStore",
     "searchHistoryDataStore",
     "selectedSourceFilterDataStore",

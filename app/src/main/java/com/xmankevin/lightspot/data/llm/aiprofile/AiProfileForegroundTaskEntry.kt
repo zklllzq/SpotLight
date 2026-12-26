@@ -96,7 +96,7 @@ internal suspend fun enqueueAiProfileForegroundTaskOnly(
 }
 
 /** 分流链预入队占位未真正执行时出队，由协调器 [InferenceTaskCoordinator] 自动释放后继依赖。 */
-internal fun dismissAiProfileChainPlaceholderIfStillQueued(runtime: AiProfileRuntime, foregroundTaskId: String?) {
+internal suspend fun dismissAiProfileChainPlaceholderIfStillQueued(runtime: AiProfileRuntime, foregroundTaskId: String?) {
     val taskId = foregroundTaskId?.takeIf { it.isNotBlank() } ?: return
     val coordinator = runtime.inferenceTaskCoordinator
     val stillTracked = (coordinator.queueState.value.runningTasks + coordinator.queueState.value.queuedTasks)

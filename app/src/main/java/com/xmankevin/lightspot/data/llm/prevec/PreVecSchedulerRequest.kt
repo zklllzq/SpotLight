@@ -23,6 +23,7 @@ internal suspend fun PreVecScheduler.requestPreVectorizationExecution(reason: St
         openClSupported = stores.onDeviceLlmDataStore.getOpenClSupported(),
         hexagonSupported = stores.onDeviceLlmDataStore.getHexagonSupported(),
     )
+    cachedEmbeddingPlanFront = embeddingPlan.order.firstOrNull()
     if (runtime.isOnDeviceTaskQueueInitialized()) {
         val queue = runtime.onDeviceTaskQueue
         if (queue.hasForegroundOnDeviceWork() &&
@@ -38,7 +39,9 @@ internal suspend fun PreVecScheduler.requestPreVectorizationExecution(reason: St
         }
     }
     if (NativeInferenceContentionPolicy.shouldWaitForGenerationIdleBeforeEmbedding(embeddingPlan) &&
-        !com.xmankevin.lightspot.native.MnnNative.waitForGenerationIdle(timeoutMs = 100L)
+        !com.xmankevin.lightspot.native.MnnNative.waitForGenerationIdle(
+            timeoutMs = PreVecTimeouts.GENERATION_IDLE_WAIT_MS,
+        )
     ) {
         Log.i(PREVEC_TAG, "requestPreVectorizationExecution: defer ($reason, LLM generation active same tier)")
         incrementalWorkWake.trySend(Unit)
@@ -57,9 +60,24 @@ internal suspend fun PreVecScheduler.requestPreVectorizationExecution(reason: St
     ensureRunning(reason)
 }
 
-/** 已加载的 Embedding 是否落在 Hexagon。未加载时不算，避免还没跑起来就按 NPU 放宽间隔。 */
-internal fun embeddingLoadedOnHexagon(): Boolean =
-    MnnEmbeddingNative.getEmbeddingBackend().contains("hexagon", ignoreCase = true)
+/**
+ * Embedding 是否按 Hexagon 主机档处理。
+ * 已加载以后端为准；尚未加载时看配置计划的第一档，避免冷却把即将上 Hexagon 的任务当成后台 CPU。
+ */
+internal fun PreVecScheduler.embeddingOnHexagonForHostProfile(): Boolean =
+    embeddingUsesHexagonHostProfile(
+        MnnEmbeddingNative.getEmbeddingBackend(),
+        cachedEmbeddingPlanFront,
+    )
+
+internal suspend fun PreVecScheduler.refreshCachedEmbeddingPlanFront() {
+    val plan = EmbeddingBackendPolicy.resolve(
+        stores.onDeviceLlmDataStore.getEmbeddingBackendMode(),
+        openClSupported = stores.onDeviceLlmDataStore.getOpenClSupported(),
+        hexagonSupported = stores.onDeviceLlmDataStore.getHexagonSupported(),
+    )
+    cachedEmbeddingPlanFront = plan.order.firstOrNull()
+}
 
 /**
  * 批间冷却。CPU/OpenCL 仍按后台任务吃热控倍数（HOT 时 5 秒变 25 秒）。
@@ -68,11 +86,16 @@ internal fun embeddingLoadedOnHexagon(): Boolean =
  * 与 [NativeInferenceContentionPolicy] 管的争用让路是两回事：那条看的是「谁在抢同一档 native」，
  * 这里看的是「机器烫到什么程度」，两者独立叠加。给前台端侧任务让路仍走运行模式，不在这里放开。
  */
-internal fun PreVecScheduler.currentPreVectorizationCooldownMs(): Long {
-    val onHexagon = embeddingLoadedOnHexagon()
+internal suspend fun PreVecScheduler.currentPreVectorizationCooldownMs(): Long {
+    if (cachedEmbeddingPlanFront == null) refreshCachedEmbeddingPlanFront()
+    val onHexagon = embeddingOnHexagonForHostProfile()
     val base = PreVecTimeouts.cooldownBaseMs(PreVecRunModeGate.mode.value, onHexagon)
     return InferenceThermalGovernor.interInferenceGapMs(base, backgroundTask = !onHexagon)
 }
+
+/** 车道一条都没做完时，主循环再判之前的间隔。机器再热也不超过 5 秒，手动重试不用干等。 */
+internal suspend fun PreVecScheduler.noProgressRecheckMs(): Long =
+    currentPreVectorizationCooldownMs().coerceIn(1_000L, 5_000L)
 
 /** 暂停态启动时轮询等待变为可运行（退后台/锁屏/开关开启），避免固定 delay 卡住。 */
 internal suspend fun PreVecScheduler.awaitPreVectorizationSchedulerStartWindow() {
@@ -197,7 +220,7 @@ internal fun PreVecScheduler.touchLastPreVecEncodeProgress() {
         PreVecAlarmWatchdog.scheduleWatchdog(
             context = runtime.appContext,
             phase = "encode-progress-$mode",
-            delayMs = PreVecTimeouts.watchdogStallMs(mode, embeddingLoadedOnHexagon()),
+            delayMs = PreVecTimeouts.watchdogStallMs(mode, embeddingOnHexagonForHostProfile()),
         ) {
             checkPreVectorizationWatchdogStall("alarm-$mode")
         }
@@ -224,12 +247,12 @@ internal fun PreVecScheduler.checkPreVectorizationWatchdogStall(phase: String): 
     if (shouldCancelPreVectorizationNativeFirstProgressStall(
             nativeWorkActive = nativeWorkActive,
             executedCount = activeLane?.executedCount ?: 0,
-            lastEncodeProgressMs = lastPreVecEncodeProgressMs,
+            firstProgressAnchorMs = nativeFirstProgressAnchorMs,
             nowMs = now,
             timeoutMs = PreVecTimeouts.NATIVE_FIRST_PROGRESS_TIMEOUT_MS,
         )
     ) {
-        val stalledMs = now - lastPreVecEncodeProgressMs
+        val stalledMs = now - nativeFirstProgressAnchorMs
         recoverFromPreVectorizationWatchdogStall(
             phase = phase,
             logMessage = "watchdog: native first progress timeout ${stalledMs}ms in $phase, " +
@@ -252,7 +275,7 @@ internal fun PreVecScheduler.checkPreVectorizationWatchdogStall(phase: String): 
             hasActiveWork = runtime.hasActiveBackgroundPreVectorizationWork(),
             lastEncodeProgressMs = lastPreVecEncodeProgressMs,
             nowMs = now,
-            stallThresholdMs = PreVecTimeouts.watchdogStallMs(mode, embeddingLoadedOnHexagon()),
+            stallThresholdMs = PreVecTimeouts.watchdogStallMs(mode, embeddingOnHexagonForHostProfile()),
         )
     ) {
         return false

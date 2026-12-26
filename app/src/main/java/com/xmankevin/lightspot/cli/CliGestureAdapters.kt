@@ -36,6 +36,18 @@ object CliGestureAdapters {
                 null
             }
         }
+        name == "settings.profile.insight.this_week" ||
+            name == "settings.profile.insight.last_week" ||
+            name == "settings.profile.insight.last_30_days" ||
+            name == "settings.profile.insight.last_90_days" ||
+            name == "settings.profile.insight.last_half_year" -> {
+            CliSettingsArrive.openPage("my_ai_profile")?.let { return it }
+            CliMainThread.run {
+                val fn = CliHost.selectInsightPeriod ?: return@run CliFinger.Unwired
+                fn(name)
+                null
+            }
+        }
         name.startsWith("ui.") -> CliScreenActionPolicy.run(name, args)
         else -> CliUserGesture.run(name, args)
     }

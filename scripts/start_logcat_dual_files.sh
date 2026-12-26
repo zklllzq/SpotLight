@@ -25,7 +25,7 @@ while [[ $# -gt 0 ]]; do
 done
 
 ADB=(adb); [[ -n "$SERIAL" ]] && ADB=(adb -s "$SERIAL")
-if ! "${ADB[@]}" devices 2>/dev/null | grep -q $'\tdevice$'; then echo "adb: 无设备" >&2; exit 4; fi
+if ! grep -q $'\tdevice$' < <("${ADB[@]}" devices 2>/dev/null); then echo "adb: 无设备" >&2; exit 4; fi
 
 REL_UID=""; DBG_UID=""
 while IFS= read -r line; do

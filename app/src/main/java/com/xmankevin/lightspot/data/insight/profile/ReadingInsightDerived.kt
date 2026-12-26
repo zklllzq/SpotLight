@@ -9,6 +9,8 @@ val ReadingInsightPeriod.snapshotLabel: String
         ReadingInsightPeriod.THIS_WEEK -> "本周"
         ReadingInsightPeriod.LAST_WEEK -> "上周"
         ReadingInsightPeriod.LAST_30_DAYS -> "近 30 天"
+        ReadingInsightPeriod.LAST_90_DAYS -> "近 90 天"
+        ReadingInsightPeriod.LAST_HALF_YEAR -> "近半年"
     }
 
 /** 习惯页一个周期要展示的全部现算结果。 */

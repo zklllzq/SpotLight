@@ -294,8 +294,14 @@ fun InferenceTaskListScreen(
         prevRunningCount = runningCount
     }
     val activeTaskIds = rememberActiveQueueTaskIds()
-    val interruptedTasks = remember(interruptedTasksRaw, activeTaskIds) {
-        interruptedTasksRaw.filterNot { it.taskId in activeTaskIds }
+    val pendingRemovalIds by viewModel.interruptedPendingRemovalIds.collectAsStateWithLifecycle()
+    val interruptedTasks = remember(interruptedTasksRaw, activeTaskIds, historyRecords, pendingRemovalIds) {
+        visibleInterruptedTasksForList(
+            interrupted = interruptedTasksRaw,
+            activeTaskIds = activeTaskIds,
+            historyRecords = historyRecords,
+            pendingRemovalIds = pendingRemovalIds,
+        )
     }
     val interruptedTasksSorted = remember(interruptedTasks) {
         sortInterruptedTasks(interruptedTasks)

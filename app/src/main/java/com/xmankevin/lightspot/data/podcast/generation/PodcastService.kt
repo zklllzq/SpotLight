@@ -40,6 +40,7 @@ import com.xmankevin.lightspot.native.SystemTtsService
 import com.xmankevin.lightspot.data.podcast.PodcastIntroBed
 import com.xmankevin.lightspot.data.prefs.TtsAudioWithRounds
 import com.xmankevin.lightspot.BuildConfig
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
@@ -184,10 +185,6 @@ class PodcastService(
         val doubaoOnlyDebug = podcastCloudUsesDoubaoOnly()
 
         try {
-            val nowGen = System.currentTimeMillis()
-            val generating = entry.copy(status = PodcastStatus.GENERATING, generationStartedAt = nowGen)
-            savePodcastEntry(dataStore, generating)
-
             val scriptLengthTier = when (entry.type) {
                 PodcastType.ARTICLE -> settings.articleScriptLengthTier.first()
                 PodcastType.DAILY -> settings.dailyScriptLengthTier.first()
@@ -229,6 +226,9 @@ class PodcastService(
                     taskTypeLabel = taskTypeLabel,
                 )
             }
+            val nowGen = System.currentTimeMillis()
+            val generating = entry.copy(status = PodcastStatus.GENERATING, generationStartedAt = nowGen)
+            savePodcastEntry(dataStore, generating)
             foregroundTaskExecutor.ensureTurnOrHeld(entry.id, initialPodcastPhase)
 
             val sourceMatchedItems: List<FeedItem>? = when (entry.type) {
@@ -523,9 +523,12 @@ class PodcastService(
                     }
                 }
             }
+        } catch (e: CancellationException) {
+            coordinator.taskCancelled(entry.id)
+            throw e
         } catch (e: Exception) {
             Log.e(TAG, "[播客] 生成失败: taskId=${entry.id}, style=${entry.style}, error=${e.message}", e)
-            coordinator.taskFailed(entry.id)
+            coordinator.taskFailed(entry.id, e.message)
             fun isAuthError(msg: String?): Boolean {
                 if (msg.isNullOrBlank()) return false
                 val m = msg.lowercase()

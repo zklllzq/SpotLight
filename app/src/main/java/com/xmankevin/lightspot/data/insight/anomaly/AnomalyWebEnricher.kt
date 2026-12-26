@@ -3,8 +3,11 @@ import android.util.Log
 import com.xmankevin.lightspot.data.model.FeedItem
 import com.xmankevin.lightspot.data.prefs.DeepSeekDataStore
 import com.xmankevin.lightspot.data.prefs.OnDeviceLlmDataStore
+import com.xmankevin.lightspot.data.remote.websearch.DeepSeekWebSearchEngine
 import com.xmankevin.lightspot.data.remote.websearch.WebSearchProviderFactory
 import com.xmankevin.lightspot.data.remote.websearch.WebSearchResult
+import com.xmankevin.lightspot.util.coroutines.runCatchingCancellable
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -32,6 +35,7 @@ import java.util.LinkedHashMap
 class AnomalyWebEnricher(
     private val dataStore: OnDeviceLlmDataStore,
     private val deepSeekDataStore: DeepSeekDataStore,
+    private val io: CoroutineDispatcher = Dispatchers.IO,
 ) {
     private val lru: MutableMap<String, AnomalyAlert> = Collections.synchronizedMap(
         object : LinkedHashMap<String, AnomalyAlert>(CACHE_SIZE, 0.75f, true) {
@@ -68,7 +72,7 @@ class AnomalyWebEnricher(
             return@coroutineScope alerts.map { it.copy(enrichState = AnomalyAlert.EnrichState.DISABLED) }
         }
         alerts.map { alert ->
-            async(Dispatchers.IO) {
+            async(io) {
                 enrichOne(alert, localItems)
             }
         }.awaitAll()
@@ -96,7 +100,7 @@ class AnomalyWebEnricher(
         }
         val result = withTimeoutOrNull(QUERY_TIMEOUT_MS) {
             semaphore.withPermit {
-                withContext(Dispatchers.IO) {
+                withContext(io) {
                     runCatching {
                         val provider = WebSearchProviderFactory.getProvider(deepSeekDataStore)
                         provider.search(query, count = EvidenceSearchCount).getOrNull()
@@ -120,7 +124,8 @@ class AnomalyWebEnricher(
             Log.w(TAG, "enrich_no_hit query=${query.take(40)} raw=${result.size}")
             return keepPriorOrFail(alert)
         }
-        val fresh = collectAnomalyWebEvidence(related)
+        val timed = upgradeEvidenceHitTimes(related)
+        val fresh = collectAnomalyWebEvidence(timed)
         val local = localEvidenceSources(alert, localItems)
         val merged = mergeAnomalyWebEvidence(
             previousSources = alert.evidenceSources.orEmpty(),
@@ -184,7 +189,38 @@ class AnomalyWebEnricher(
         private const val MAX_PARALLEL = 2
         private const val CACHE_SIZE = 64
         private const val QUERY_TIMEOUT_MS = 10_000L
+        private const val PAGE_TIME_TIMEOUT_MS = 8_000L
         private const val EvidenceSearchCount = 20
+        private const val PAGE_TIME_FETCH_CAP = 10
+    }
+
+    /** 搜索只给到日期或零点时，再打开原网页取带时分的发布时间。 */
+    private suspend fun upgradeEvidenceHitTimes(hits: List<WebSearchResult>): List<WebSearchResult> {
+        val targets = hits.filter { hit ->
+            val date = hit.evidenceDate()
+            date == null || !evidenceHasClock(date)
+        }.take(PAGE_TIME_FETCH_CAP)
+        if (targets.isEmpty()) return hits
+        val upgraded = coroutineScope {
+            targets.map { hit ->
+                async(io) {
+                    val pageTime = withTimeoutOrNull(PAGE_TIME_TIMEOUT_MS) {
+                        semaphore.withPermit {
+                            runCatchingCancellable {
+                                DeepSeekWebSearchEngine.fetch(hit.url, deepSeekDataStore).getOrNull()
+                            }.getOrNull()?.let { page ->
+                                extractEvidencePageDateTime("${page.title}\n${page.content}")
+                            }
+                        }
+                    }
+                    hit.url to pageTime
+                }
+            }.awaitAll().toMap()
+        }
+        return hits.map { hit ->
+            val pageTime = upgraded[hit.url]
+            if (pageTime.isNullOrBlank()) hit else hit.copy(publishedAt = pageTime)
+        }
     }
 }
 

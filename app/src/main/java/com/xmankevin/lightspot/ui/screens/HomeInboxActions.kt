@@ -624,6 +624,6 @@ internal fun HomeViewModel.cancelInboxTriageInferenceTasks() {
         } else {
             onDeviceTaskQueue.cancelTask(t.taskId)
         }
-        inferenceTaskCoordinator.taskCancelled(t.taskId)
+        inferenceTaskCoordinator.requestTaskCancelled(t.taskId)
     }
 }

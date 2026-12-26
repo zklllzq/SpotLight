@@ -143,6 +143,30 @@ fun filterInferenceInterruptedTasks(
         matchesInferenceTaskCapabilityFilter(task.taskType, selectedCapabilities)
 }
 
+/**
+ * 待重试卡只留给真正中断或失败待重试的任务。
+ * 仍在跑/排队的、正在移除的，以及这一轮已经写成成功历史的，不得再占同一张任务卡入口。
+ * 播客重新生成沿用同一个 id：早于这次中断的成功记录是上一轮的，不能拿来盖掉这次的待重试。
+ */
+fun visibleInterruptedTasksForList(
+    interrupted: List<InterruptedTaskDescriptor>,
+    activeTaskIds: Set<String>,
+    historyRecords: List<InferenceTaskRecord>,
+    pendingRemovalIds: Set<String> = emptySet(),
+): List<InterruptedTaskDescriptor> {
+    val lastSucceededAt = HashMap<String, Long>()
+    historyRecords.forEach { record ->
+        if (record.success != false) {
+            lastSucceededAt.merge(record.taskId, record.completedAt, ::maxOf)
+        }
+    }
+    return interrupted.filterNot { task ->
+        task.taskId in activeTaskIds ||
+            task.taskId in pendingRemovalIds ||
+            lastSucceededAt[task.taskId]?.let { it >= (task.failedAt ?: 0L) } == true
+    }
+}
+
 fun filterInferenceBackgroundLanes(
     lanes: List<BackgroundPreVecLane>,
     selectedDateLabels: Set<String>,

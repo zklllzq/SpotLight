@@ -41,7 +41,7 @@ done
 ADB=(adb)
 [[ -n "$SERIAL" ]] && ADB=(adb -s "$SERIAL")
 
-if ! "${ADB[@]}" devices 2>/dev/null | grep -q $'\tdevice$'; then
+if ! grep -q $'\tdevice$' < <("${ADB[@]}" devices 2>/dev/null); then
   echo "adb: 无可用设备" >&2
   exit 4
 fi

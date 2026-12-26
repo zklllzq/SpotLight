@@ -239,6 +239,7 @@ object LightSpotMigrationFactory {
                 ),
             )
             .plus(LightSpotV15016Migration.steps(ctx))
+            .plus(LightSpotV15105Migration.steps(ctx))
             .associateBy { it.id }
     }
 

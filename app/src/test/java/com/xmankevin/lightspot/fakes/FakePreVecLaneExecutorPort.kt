@@ -68,6 +68,7 @@ internal class FakePreVecLaneExecutorPort(
     var embeddingLoadOk = true
     var batchLimit = 10
     var cooldownMs = 0L
+    var cooldownCalls = 0
     var loadedBackend = ""
     var watchdogStall: (phase: String) -> Boolean = { false }
     var niAwaitingLinks: Set<String> = emptySet()
@@ -99,6 +100,10 @@ internal class FakePreVecLaneExecutorPort(
         encodeProgressTouches++
     }
 
+    override fun beginNativeFirstProgressWindow() = Unit
+
+    override fun endNativeFirstProgressWindow() = Unit
+
     /** 暂停态等待：模拟外部把模式切回可运行（退后台 / 锁屏），不触发看门狗。 */
     override suspend fun awaitPreVectorizationPausedClear(phase: String): Boolean {
         pausedClearCalls++
@@ -120,7 +125,10 @@ internal class FakePreVecLaneExecutorPort(
 
     override fun checkPreVectorizationWatchdogStall(phase: String): Boolean = watchdogStall(phase)
 
-    override fun currentPreVectorizationCooldownMs(): Long = cooldownMs
+    override suspend fun currentPreVectorizationCooldownMs(): Long {
+        cooldownCalls++
+        return cooldownMs
+    }
 
     override fun currentPreVectorizationBatchLimit(): Int = batchLimit
 

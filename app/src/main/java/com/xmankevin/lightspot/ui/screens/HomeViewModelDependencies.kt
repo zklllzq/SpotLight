@@ -145,6 +145,7 @@ data class HomeViewModelDependencies(
                 imageCacheDataStore = AppContainer.imageCacheDataStore,
                 podcastDataStore = AppContainer.podcastDataStore,
                 pdfArticleRepository = AppContainer.pdfArticleRepository,
+                generatePodcast = { entry -> AppContainer.podcastService.generatePodcast(entry) },
             ),
             process = HomeProcessSupport(
                 nativeArticleDataStore = AppContainer.nativeArticleDataStore,

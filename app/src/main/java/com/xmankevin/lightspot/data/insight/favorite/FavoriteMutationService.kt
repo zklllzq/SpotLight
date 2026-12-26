@@ -151,7 +151,7 @@ class FavoriteMutationService(
         toCancel.forEach { task ->
             if (task.backend.contains("云端")) {
                 llmTaskRouter.cancelCloudTask(task.taskId)
-                inferenceTaskCoordinator.taskCancelled(task.taskId)
+                inferenceTaskCoordinator.requestTaskCancelled(task.taskId)
             } else {
                 onDeviceTaskQueue.cancelTask(task.taskId)
             }

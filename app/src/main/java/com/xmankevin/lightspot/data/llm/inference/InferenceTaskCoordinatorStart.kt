@@ -128,6 +128,7 @@ fun InferenceTaskCoordinator.enqueueDependencyChain(request: ForegroundDependenc
         val effectiveRequest = request.copy(chain = chain)
         var added = false
         val preemptedActiveIds = mutableListOf<String>()
+        var replacedTaskIds = emptySet<String>()
         updateQueueStateWithDiff { state ->
             val chainIds = effectiveRequest.chain.map { it.taskId }.toSet()
             if (ForegroundWorkSlot.HomeInboxTriage in effectiveRequest.replaceSlots) {
@@ -180,6 +181,8 @@ fun InferenceTaskCoordinator.enqueueDependencyChain(request: ForegroundDependenc
                 queuedTasks = merged,
             )
             val ordered = finalizeForegroundQueueState(next)
+            replacedTaskIds = (state.runningTasks + state.queuedTasks).map { it.taskId }.toSet() -
+                (ordered.runningTasks + ordered.queuedTasks).map { it.taskId }.toSet()
             InferenceTaskCoordinator.traceTaskLog(
                 effectiveRequest.chain.first().taskId,
                 Log.INFO,
@@ -188,7 +191,10 @@ fun InferenceTaskCoordinator.enqueueDependencyChain(request: ForegroundDependenc
             ordered
         }
         if (added) {
+            // 被新链顶替的旧卡不走取消或完成，快照在这里撤掉，否则会留成「进程被杀」。
+            interruptedLedger.removeAll(replacedTaskIds)
             effectiveRequest.chain.forEach { task ->
+                markInterruptedSnapshot(task)
                 registerForegroundWork(task.taskId, task.taskType)
             }
             preemptedActiveIds.forEach { releaseForegroundLease(it) }

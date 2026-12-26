@@ -184,4 +184,14 @@ class PreVecLaneExecutorBehaviorTest {
         assertTrue(rig.port.heartbeats.contains("batch-yield-wait"))
         assertNull(rig.port.activePreVectorizationBatchJob)
     }
+
+    @Test
+    fun firstBatch_doesNotCooldown_laterBatchDoes() = runTestRig(
+        cached = listOf(recentItem("a"), recentItem("b")),
+    ) { rig, executor ->
+        rig.port.batchLimit = 1
+        executor.runLaneToCompletion(PreVecLane.STANDARD, pendingAtStart = 2)
+        assertEquals(2, rig.encodedBatches.size)
+        assertEquals(1, rig.port.cooldownCalls)
+    }
 }

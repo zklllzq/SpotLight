@@ -150,11 +150,11 @@ class ForegroundCapabilityLifecycleTest {
             backend = "云端",
             queuePosition = 2,
         )
-        coordinator.evictPerItemTasksForDisabledCapability(AiCapability.ARTICLE_QUICK_READ)
+        coordinator.evictPerItemTasksForDisabledCapabilityNow(AiCapability.ARTICLE_QUICK_READ)
         val afterInsightEvict = coordinator.queueState.value.queuedTasks.map { it.taskId }
         assertEquals(listOf("insight-batch", "translate-1"), afterInsightEvict)
 
-        coordinator.evictPerItemTasksForDisabledCapability(AiCapability.TRANSLATION)
+        coordinator.evictPerItemTasksForDisabledCapabilityNow(AiCapability.TRANSLATION)
         val afterTranslationEvict = coordinator.queueState.value.queuedTasks.map { it.taskId }
         assertEquals(listOf("insight-batch"), afterTranslationEvict)
     }
@@ -227,7 +227,7 @@ class ForegroundCapabilityLifecycleTest {
             if (isRunning) {
                 coordinator.markForegroundTaskCancelling(task.taskId)
             } else {
-                coordinator.taskCancelled(task.taskId)
+                coordinator.taskCancelledNow(task.taskId)
             }
         }
     }

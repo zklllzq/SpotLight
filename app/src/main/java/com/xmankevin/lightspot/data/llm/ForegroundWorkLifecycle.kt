@@ -17,7 +17,7 @@ import com.xmankevin.lightspot.data.llm.inference.submitBatchForegroundStats
  *
  * | 层 | 组件 | 职责 |
  * |----|------|------|
- * | **队列** | [InferenceTaskCoordinator] | 卡片入队/运行组、`dependencyPredecessorTaskId`、双 lane 租约、`activeTaskIds`、出队自动 [releaseDependentsOfRemovedPredecessor] |
+ * | **队列** | [InferenceTaskCoordinator] | 卡片入队/运行组、中断快照、杀进程待重试、`dependencyPredecessorTaskId`、双 lane 租约、`activeTaskIds`、出队自动 [releaseDependentsOfRemovedPredecessor] |
  * | **执行门禁** | [ForegroundTaskExecutor] | `awaitTurn` / `runWithLease` / `acquireTurn`；唯一路径 `taskStarted` → 生成中 |
  * | **决策** | [HomeForegroundPipeline] 等 | 纯函数：何时 bump 分流、何时阻塞 batch worker（无 IO） |
  * | **Batch 终态** | [ForegroundBatchWorkSession] / [commitInboxTriageBatchForegroundStats] | 租约 + finishForegroundWork + submitBatchForegroundStats 单路径；取消幂等；分流须在 DataStore IO 前 commit 历史 |

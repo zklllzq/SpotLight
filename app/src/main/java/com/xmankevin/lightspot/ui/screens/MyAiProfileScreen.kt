@@ -15,6 +15,7 @@ import com.xmankevin.lightspot.ui.unified.icon.AppIconStore as Icons
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
@@ -49,14 +50,11 @@ import com.xmankevin.lightspot.ui.unified.UnifiedCardGroupPosition
 import com.xmankevin.lightspot.ui.unified.UnifiedCardRow
 import com.xmankevin.lightspot.ui.unified.icon.UnifiedIcon
 import com.xmankevin.lightspot.ui.unified.icon.UnifiedIconSize
-import com.xmankevin.lightspot.ui.unified.UnifiedFlowTagRow
 import com.xmankevin.lightspot.ui.unified.UnifiedMenu
 import com.xmankevin.lightspot.ui.unified.UnifiedMenuItem
 import com.xmankevin.lightspot.ui.unified.UnifiedMenuSettingRow
 import com.xmankevin.lightspot.ui.unified.UnifiedSectionLabelItem
 import com.xmankevin.lightspot.ui.unified.UnifiedSectionLabelSpacerItem
-import com.xmankevin.lightspot.ui.unified.UnifiedTag
-import com.xmankevin.lightspot.ui.unified.UnifiedTagSize
 import com.xmankevin.lightspot.ui.unified.UnifiedTipBanner
 import com.xmankevin.lightspot.ui.unified.display.displayCopyForUi
 import com.xmankevin.lightspot.ui.unified.showDisplayToast
@@ -76,6 +74,31 @@ fun MyAiProfileScreen(
     val resolvedListState = listState
     val newsFeedScroll = rememberNewsFeedBackToTopSession()
     val context = LocalContext.current
+
+    DisposableEffect(viewModel) {
+        val selectPeriod: (String) -> Unit = { commandId ->
+            val period = when (commandId) {
+                "settings.profile.insight.this_week" ->
+                    com.xmankevin.lightspot.data.insight.profile.ReadingInsightPeriod.THIS_WEEK
+                "settings.profile.insight.last_week" ->
+                    com.xmankevin.lightspot.data.insight.profile.ReadingInsightPeriod.LAST_WEEK
+                "settings.profile.insight.last_30_days" ->
+                    com.xmankevin.lightspot.data.insight.profile.ReadingInsightPeriod.LAST_30_DAYS
+                "settings.profile.insight.last_90_days" ->
+                    com.xmankevin.lightspot.data.insight.profile.ReadingInsightPeriod.LAST_90_DAYS
+                "settings.profile.insight.last_half_year" ->
+                    com.xmankevin.lightspot.data.insight.profile.ReadingInsightPeriod.LAST_HALF_YEAR
+                else -> null
+            }
+            if (period != null) viewModel.selectInsightPeriod(period)
+        }
+        com.xmankevin.lightspot.cli.CliHost.selectInsightPeriod = selectPeriod
+        onDispose {
+            if (com.xmankevin.lightspot.cli.CliHost.selectInsightPeriod === selectPeriod) {
+                com.xmankevin.lightspot.cli.CliHost.selectInsightPeriod = null
+            }
+        }
+    }
 
     LaunchedEffect(viewModel) {
         viewModel.onScreenVisible()
@@ -100,6 +123,10 @@ fun MyAiProfileScreen(
     val presentedOnEnter = remember {
         RotationPageStatePreserver.isPresented(RotationPageStatePreserver.KEY_MY_AI_PROFILE)
     }
+    var skipInitialListMotion by remember { mutableStateOf(presentedOnEnter) }
+    LaunchedEffect(skipInitialListMotion) {
+        if (skipInitialListMotion) skipInitialListMotion = false
+    }
     val cachedFeedByLink = remember(cachedFeedItems) {
         cachedFeedItems.associateBy { it.link }
     }
@@ -121,7 +148,7 @@ fun MyAiProfileScreen(
         { feedCoverPrefetchEntries(feedItemsForCopy) { "reading_${it.link}" } }
     }
     CompositionLocalProvider(
-        LocalHomeFeedSkipInitialListAnimations provides presentedOnEnter,
+        LocalHomeFeedSkipInitialListAnimations provides skipInitialListMotion,
     ) {
     ProvideNewsFeedListScroll(
         listState = resolvedListState,
@@ -176,83 +203,15 @@ fun MyAiProfileScreen(
                 )
             }
             myAiProfileInsightItems(uiState, viewModel)
-            persistedProfile?.let { p ->
-                if (p.topFollowTopics.isNotEmpty()) {
-                    item(key = "topics_spacer") {
-                        UnifiedSectionLabelSpacerItem(modifier = Modifier.fillMaxWidth())
-                    }
-                    item(key = "topics_label") {
-                        UnifiedSectionLabelItem(
-                            text = "关注主题",
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-                    item(key = "topics") {
-                        ProfileTagContentCard(
-                            tags = p.topFollowTopics,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-                }
-                if (p.topFollowTags.isNotEmpty()) {
-                    item(key = "follow_tags_spacer") {
-                        UnifiedSectionLabelSpacerItem(modifier = Modifier.fillMaxWidth())
-                    }
-                    item(key = "follow_tags_label") {
-                        UnifiedSectionLabelItem(
-                            text = "关注标签",
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-                    item(key = "follow_tags") {
-                        ProfileTagContentCard(
-                            tags = p.topFollowTags,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-                }
-                if (p.notInterestedThemes.isNotEmpty()) {
-                    item(key = "ni_themes_spacer") {
-                        UnifiedSectionLabelSpacerItem(modifier = Modifier.fillMaxWidth())
-                    }
-                    item(key = "ni_themes_label") {
-                        UnifiedSectionLabelItem(
-                            text = "排斥主题",
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-                    item(key = "ni_themes") {
-                        ProfileTagContentCard(
-                            tags = p.notInterestedThemes,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-                }
-                if (p.notInterestedSampleTitles.isNotEmpty()) {
-                    item(key = "ni_samples_spacer") {
-                        UnifiedSectionLabelSpacerItem(modifier = Modifier.fillMaxWidth())
-                    }
-                    item(key = "ni_samples_label") {
-                        UnifiedSectionLabelItem(
-                            text = "不感兴趣样例",
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-                    item(key = "ni_samples") {
-                        ProfileNotInterestedSampleContentCard(
-                            titles = p.notInterestedSampleTitles,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-                }
+            persistedProfile?.let {
                 if (readingFeedEntries.isNotEmpty()) {
                     item(key = "reading_spacer") {
-                        UnifiedSectionLabelSpacerItem(modifier = Modifier.fillMaxWidth())
+                        UnifiedSectionLabelSpacerItem(modifier = insightItemMotion().fillMaxWidth())
                     }
                     item(key = "reading_label") {
                         UnifiedSectionLabelItem(
                             text = "近期阅读",
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = insightItemMotion().fillMaxWidth(),
                         )
                     }
                     itemsIndexed(
@@ -270,14 +229,15 @@ fun MyAiProfileScreen(
                                 feedTitle = entry.feedItem.title,
                             ),
                             onClick = { viewModel.onReadingFactClick(entry.feedItem.link) },
+                            modifier = insightItemMotion(),
                         )
                     }
                     if (readingFeedEntries.size > ReadingPreviewCount) {
                         item(key = "reading_more") {
-                            Spacer(modifier = Modifier.height(12.dp))
+                            Spacer(modifier = insightItemMotion().height(12.dp))
                             UnifiedCard(
                                 onClick = onOpenReadingMore,
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = insightItemMotion().fillMaxWidth(),
                                 groupPosition = UnifiedCardGroupPosition.Single,
                                 anchorKey = "my_ai_profile_reading",
                                 cliId = "settings.profile.reading.more",
@@ -306,12 +266,12 @@ fun MyAiProfileScreen(
                 }
             }
             item(key = "settings_spacer") {
-                UnifiedSectionLabelSpacerItem(modifier = Modifier.fillMaxWidth())
+                UnifiedSectionLabelSpacerItem(modifier = insightItemMotion().fillMaxWidth())
             }
             item(key = "settings_label") {
                 UnifiedSectionLabelItem(
                     text = "画像刷新",
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = insightItemMotion().fillMaxWidth(),
                 )
             }
             item(key = "settings_rows") {
@@ -320,7 +280,7 @@ fun MyAiProfileScreen(
                     dailyCapLabel = uiState.dailyCapLabel,
                     onDebounceSelected = viewModel::setDebounceTier,
                     onDailyCapSelected = viewModel::setDailyCapTier,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = insightItemMotion().fillMaxWidth(),
                 )
             }
     }
@@ -393,63 +353,6 @@ private fun MyAiProfileRefreshSettingRows(
     }
 }
 
-@Composable
-private fun ProfileTagContentCard(
-    tags: List<String>,
-    modifier: Modifier = Modifier,
-) {
-    UnifiedCard(
-        onClick = {},
-        modifier = modifier,
-        groupPosition = UnifiedCardGroupPosition.Single,
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-        ) {
-            UnifiedFlowTagRow(items = tags.filter { it.isNotBlank() }) { tag ->
-                UnifiedTag(
-                    text = tag,
-                    size = UnifiedTagSize.Normal,
-                    displayOnly = true,
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun ProfileNotInterestedSampleContentCard(
-    titles: List<String>,
-    modifier: Modifier = Modifier,
-) {
-    UnifiedCard(
-        onClick = {},
-        modifier = modifier,
-        groupPosition = UnifiedCardGroupPosition.Single,
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            titles
-                .filter { it.isNotBlank() }
-                .take(10)
-                .forEach { line ->
-                    DisplayText(
-                        text = "· $line",
-                        kind = DisplayTextKind.Body,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                }
-        }
-    }
-}
-
 internal data class MyAiProfileReadingFeedEntry(
     val fact: AiProfileReadingFactRecord,
     val feedItem: FeedItem,
@@ -483,8 +386,9 @@ internal fun MyAiProfileReadingFeedRow(
     isFavorited: Boolean,
     formattedTitle: String,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    Column(modifier = Modifier.fillMaxWidth()) {
+    Column(modifier = modifier.fillMaxWidth()) {
         if (index > 0) {
             Spacer(modifier = Modifier.height(12.dp))
         }

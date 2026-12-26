@@ -242,7 +242,6 @@ internal class PreVecLaneExecutor(private val port: PreVecLaneExecutorPort) {
                             delayMs = 1_000L
                             return@withLock
                         }
-                        delay(port.currentPreVectorizationCooldownMs())
                         val cached = stores.feedRepository.getCachedOnly()
                         val todayCutoff = System.currentTimeMillis() - 24 * 60 * 60 * 1000
                         val favoriteLinks = stores.favoritesDataStore.getFavoriteLinks()
@@ -356,6 +355,9 @@ internal class PreVecLaneExecutor(private val port: PreVecLaneExecutorPort) {
                         }
                         if (port.isRunModePaused()) {
                             return@withLock
+                        }
+                        if (run.batchProcessedItemCount > 0) {
+                            delay(port.currentPreVectorizationCooldownMs())
                         }
                         if (port.isBlockedByOnDeviceWorkForCurrentMode()) {
                             port.touchSchedulerHeartbeat("$phase-yield")
@@ -576,6 +578,7 @@ internal class PreVecLaneExecutor(private val port: PreVecLaneExecutorPort) {
         var cancelledByWatchdog = false
         val deferred = async { block() }
         port.activePreVectorizationBatchJob = deferred
+        port.beginNativeFirstProgressWindow()
         try {
             while (deferred.isActive) {
                 port.touchSchedulerHeartbeat("batch-yield-wait")
@@ -609,6 +612,7 @@ internal class PreVecLaneExecutor(private val port: PreVecLaneExecutorPort) {
             if (port.activePreVectorizationBatchJob === deferred) {
                 port.activePreVectorizationBatchJob = null
             }
+            port.endNativeFirstProgressWindow()
         }
     }
 

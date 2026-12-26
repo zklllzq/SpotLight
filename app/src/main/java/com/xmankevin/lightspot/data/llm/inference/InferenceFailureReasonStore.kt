@@ -12,4 +12,6 @@ class InferenceFailureReasonStore {
     }
 
     fun take(taskId: String): String? = byTaskId.remove(taskId)
+
+    fun peek(taskId: String): String? = byTaskId[taskId]
 }

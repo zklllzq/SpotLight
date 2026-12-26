@@ -146,6 +146,7 @@ fun InferenceTaskCoordinator.taskEnqueued(
             }
         }
         if (added) {
+            enqueuedTask?.let { markInterruptedSnapshot(it) }
             registerForegroundWork(taskId, taskType)
             durationTracker.recordEnqueued(taskId)
             captureWorkTerminalSnapshot(taskId)

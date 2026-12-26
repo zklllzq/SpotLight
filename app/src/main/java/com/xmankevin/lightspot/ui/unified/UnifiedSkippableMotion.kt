@@ -7,11 +7,15 @@ import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.TwoWayConverter
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.VectorizedFiniteAnimationSpec
-import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.tween
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.layout.IntrinsicMeasurable
+import androidx.compose.ui.layout.IntrinsicMeasureScope
 import androidx.compose.ui.layout.Measurable
 import androidx.compose.ui.layout.MeasureResult
 import androidx.compose.ui.layout.MeasureScope
@@ -44,7 +48,7 @@ internal enum class ContentSizeStep {
     Settled,
     /** 需跳过形变：立即到实测尺寸并中止进行中的形变。 */
     Snap,
-    /** 尺寸变了：从当前尺寸形变到新尺寸。 */
+    /** 尺寸变了，或动画被打断后还没到终值：从当前尺寸形变到新尺寸。 */
     Animate,
     /** 形变进行中且目标未变：沿用动画当前尺寸。 */
     Follow,
@@ -54,11 +58,12 @@ internal enum class ContentSizeStep {
 internal fun resolveContentSizeStep(
     targetChanged: Boolean,
     running: Boolean,
+    atTarget: Boolean = true,
     skipMotion: () -> Boolean,
 ): ContentSizeStep = when {
-    !targetChanged && !running -> ContentSizeStep.Settled
+    !targetChanged && !running && atTarget -> ContentSizeStep.Settled
     skipMotion() -> ContentSizeStep.Snap
-    targetChanged -> ContentSizeStep.Animate
+    targetChanged || !atTarget -> ContentSizeStep.Animate
     else -> ContentSizeStep.Follow
 }
 
@@ -67,11 +72,20 @@ internal fun resolveContentSizeStep(
  * 但「是否跳过」在测量 / 绘制阶段按 [skipMotion] 实时判断：
  * 跳过时立即到终值、中止进行中的形变且不裁切，等同于移除 animateContentSize；
  * 不跳过时按 [animationSpec] 形变。滑动状态翻转只影响正在形变的卡片测量与各卡绘制，不触发重组。
+ *
+ * 测量与官方 animateContentSize 同一口径：lookahead 报终值，approach 用 lookahead 约束测内容，
+ * 再从当前动画尺寸形变到 lookahead 终值。动画数据走 Snapshot state，尺寸每帧变化才能推动列表重测。
+ * [skipMotion] 换新实例时只在原节点上更新，不重建节点，进行中的高度动画不会被拆掉。
  */
 internal fun Modifier.unifiedSkippableContentSize(
     animationSpec: FiniteAnimationSpec<IntSize>,
     skipMotion: () -> Boolean,
 ): Modifier = this then SkippableContentSizeElement(animationSpec, skipMotion)
+
+private val InvalidContentSize = IntSize(Int.MIN_VALUE, Int.MIN_VALUE)
+
+private val IntSize.isValidContentSize: Boolean
+    get() = this != InvalidContentSize
 
 private data class SkippableContentSizeElement(
     val animationSpec: FiniteAnimationSpec<IntSize>,
@@ -93,32 +107,87 @@ private class SkippableContentSizeEngine(
     var animationSpec: FiniteAnimationSpec<IntSize>,
     var skipMotion: () -> Boolean,
 ) : Modifier.Node(), LayoutModifierNode, DrawModifierNode {
-    private var animatable: Animatable<IntSize, AnimationVector2D>? = null
-    private var lastTarget: IntSize? = null
+    private var animatable by mutableStateOf<Animatable<IntSize, AnimationVector2D>?>(null)
     private var sizeJob: Job? = null
+    private var lookaheadSize: IntSize = InvalidContentSize
+    private var lookaheadConstraints: Constraints = Constraints()
+    private var lookaheadConstraintsAvailable: Boolean = false
 
-    override fun onDetach() {
-        animatable = null
-        lastTarget = null
-        sizeJob = null
+    override fun onAttach() {
+        lookaheadSize = InvalidContentSize
+        lookaheadConstraintsAvailable = false
     }
 
+    override fun onDetach() {
+        clearAnimationState()
+    }
+
+    override fun onReset() {
+        clearAnimationState()
+    }
+
+    private fun clearAnimationState() {
+        sizeJob?.cancel()
+        sizeJob = null
+        animatable = null
+        lookaheadSize = InvalidContentSize
+        lookaheadConstraintsAvailable = false
+    }
+
+    override fun IntrinsicMeasureScope.minIntrinsicWidth(
+        measurable: IntrinsicMeasurable,
+        height: Int,
+    ) = measurable.minIntrinsicWidth(height)
+
+    override fun IntrinsicMeasureScope.minIntrinsicHeight(
+        measurable: IntrinsicMeasurable,
+        width: Int,
+    ) = measurable.minIntrinsicHeight(width)
+
+    override fun IntrinsicMeasureScope.maxIntrinsicWidth(
+        measurable: IntrinsicMeasurable,
+        height: Int,
+    ) = measurable.maxIntrinsicWidth(height)
+
+    override fun IntrinsicMeasureScope.maxIntrinsicHeight(
+        measurable: IntrinsicMeasurable,
+        width: Int,
+    ) = measurable.maxIntrinsicHeight(width)
+
     override fun MeasureScope.measure(measurable: Measurable, constraints: Constraints): MeasureResult {
-        val placeable = measurable.measure(constraints)
+        val placeable = if (isLookingAhead) {
+            lookaheadConstraints = constraints
+            lookaheadConstraintsAvailable = true
+            measurable.measure(constraints)
+        } else {
+            measurable.measure(
+                if (lookaheadConstraintsAvailable) lookaheadConstraints else constraints,
+            )
+        }
         val measured = IntSize(placeable.width, placeable.height)
-        val size = if (isLookingAhead) measured else constraints.constrain(animatedSize(measured))
+        val size = if (isLookingAhead) {
+            lookaheadSize = measured
+            measured
+        } else {
+            val target = if (lookaheadSize.isValidContentSize) lookaheadSize else measured
+            constraints.constrain(animatedSize(target))
+        }
         return layout(size.width, size.height) { placeable.place(0, 0) }
     }
 
     private fun animatedSize(target: IntSize): IntSize {
         val anim = animatable
-        val previous = lastTarget
-        lastTarget = target
-        if (anim == null || previous == null) {
-            animatable = Animatable(target, IntSize.VectorConverter, IntSize.VisibilityThreshold)
+        if (anim == null) {
+            animatable = Animatable(target, IntSize.VectorConverter, IntSize(1, 1))
             return target
         }
-        return when (resolveContentSizeStep(target != previous, anim.isRunning, skipMotion)) {
+        val step = resolveContentSizeStep(
+            targetChanged = target != anim.targetValue,
+            running = anim.isRunning,
+            atTarget = target == anim.value,
+            skipMotion = skipMotion,
+        )
+        return when (step) {
             ContentSizeStep.Settled -> target
             ContentSizeStep.Snap -> {
                 sizeJob?.cancel()
@@ -126,6 +195,7 @@ private class SkippableContentSizeEngine(
                 target
             }
             ContentSizeStep.Animate -> {
+                sizeJob?.cancel()
                 sizeJob = coroutineScope.launch { anim.animateTo(target, animationSpec) }
                 anim.value
             }

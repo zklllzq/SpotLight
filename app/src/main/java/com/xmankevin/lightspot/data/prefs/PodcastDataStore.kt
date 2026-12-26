@@ -120,7 +120,7 @@ data class PodcastEntry(
     val status: PodcastStatus,
     val createdAt: Long,
     /**
-     * 最近一次进入 [PodcastStatus.GENERATING] 的时间戳；用于区分「尚未登记到推理任务列表」与真正的孤儿生成态。
+     * 最近一次进入 [PodcastStatus.GENERATING] 的时间戳；待重试快照未落盘时，宽限期用它避免误判失败。
      * 历史数据反序列化缺失该字段时为 0，兜底逻辑可回退到 [createdAt]。
      */
     val generationStartedAt: Long = 0L,

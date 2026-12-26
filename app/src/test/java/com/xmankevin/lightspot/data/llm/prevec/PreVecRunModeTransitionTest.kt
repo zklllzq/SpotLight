@@ -199,6 +199,21 @@ class PreVecRunModeTransitionTest {
             backgroundTask = true,
         )).toLong()
         assertEquals(25_000L, cpuHotMs)
+        assertTrue(
+            "未加载且计划第一档是 Hexagon 时，冷却须按 Hexagon 主机档，不得按后台 CPU 乘 5",
+            embeddingUsesHexagonHostProfile("", EmbeddingBackendPlan.BACKEND_HEXAGON),
+        )
+        val unloadedHexagonBase = PreVecTimeouts.cooldownBaseMs(
+            PreVecRunMode.RUNNING_CONCESSION,
+            embeddingOnHexagon = embeddingUsesHexagonHostProfile("", EmbeddingBackendPlan.BACKEND_HEXAGON),
+        )
+        val unloadedHexagonHotMs = (
+            unloadedHexagonBase * InferenceThermalGovernor.multiplierFor(
+                InferenceThermalGovernor.Tier.HOT,
+                backgroundTask = false,
+            )
+            ).toLong()
+        assertEquals(3_000L, unloadedHexagonHotMs)
     }
 
     @Test

@@ -90,6 +90,8 @@ private fun UnifiedInsightMetricCard(
         onClick = {},
         modifier = modifier,
         groupPosition = UnifiedCardGroupPosition.Single,
+        animateContentSize = false,
+        fillIncomingHeight = true,
     ) {
         Row(
             modifier = Modifier
@@ -144,12 +146,14 @@ fun UnifiedInsightSignalCard(
     accent: Color,
     modifier: Modifier = Modifier,
     groupPosition: UnifiedCardGroupPosition = UnifiedCardGroupPosition.Single,
+    anchorKey: String? = null,
     trailing: (@Composable () -> Unit)? = null,
 ) {
     UnifiedCard(
         onClick = {},
         modifier = modifier.fillMaxWidth(),
         groupPosition = groupPosition,
+        anchorKey = anchorKey,
     ) {
         Row(
             modifier = Modifier

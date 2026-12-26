@@ -185,7 +185,11 @@ object AiUserProfileConsumer {
             appendLine("- 分流须与「读者画像总结」中的阅读习惯/深度/分流一致性描述协调，禁止明显矛盾（如总结称常 SKIP 某类却将同类标 NOW）。")
         }
         if (profile?.hasReadingFactsLayer() == true && profile.hasReaderSummary()) {
-            appendLine("- 近 7 天有效阅读记录 ${profile.readingFacts.size} 条（已纳入画像总结，勿重复罗列标题）。")
+            val since = System.currentTimeMillis() - READING_FACT_PROMPT_WINDOW_MS
+            val recentCount = profile.readingFacts.count { it.lastReadAtMillis >= since }
+            if (recentCount > 0) {
+                appendLine("- 近 7 天有效阅读记录 $recentCount 条（已纳入画像总结，勿重复罗列标题）。")
+            }
         }
     }
 

@@ -9,6 +9,7 @@ import com.xmankevin.lightspot.data.insight.follow.FollowAttentionRank
 import com.xmankevin.lightspot.data.insight.follow.FollowLayerWriteMode
 import com.xmankevin.lightspot.data.insight.topic.TopicClassificationUserContext
 import com.xmankevin.lightspot.data.insight.follow.buildFollowLayerDiffHint
+import com.xmankevin.lightspot.data.insight.profile.READING_FACT_PROMPT_WINDOW_MS
 import com.xmankevin.lightspot.data.insight.profile.buildReadingFactsBlock
 import com.xmankevin.lightspot.data.insight.profile.AiProfileReaderSummaryPrompt
 import com.xmankevin.lightspot.data.insight.profile.resolveNotInterestedThemesForProfileWrite
@@ -142,12 +143,21 @@ class AiProfileRunner(
             )
             val niBlock = buildAiProfileNiBlock(niFeatures, niLinkCount, niVectorCount)
             val favoriteLinks = rt.favoritesDataStore.getFavoriteLinks()
-            val readingFactsForPrompt = filterRetainedReadingFacts(
+            val factsAsOf = System.currentTimeMillis()
+            // 落库按洞察口径留 1 年；写进读者总结的仍只取近 7 天和收藏，不让旧阅读挤掉近况。
+            val retainedReadingFacts = filterRetainedReadingFacts(
                 previous?.readingFacts.orEmpty(),
                 favoriteLinks,
-                System.currentTimeMillis(),
+                factsAsOf,
             )
-            val readingFactsBlock = buildReadingFactsBlock(readingFactsForPrompt)
+            val readingFactsBlock = buildReadingFactsBlock(
+                filterRetainedReadingFacts(
+                    retainedReadingFacts,
+                    favoriteLinks,
+                    factsAsOf,
+                    retentionMs = READING_FACT_PROMPT_WINDOW_MS,
+                ),
+            )
             val diffHintForPrompt = when {
                 followWriteMode == FollowLayerWriteMode.SkipFollowLayer &&
                     (
@@ -226,7 +236,7 @@ class AiProfileRunner(
                 generatedAtMillis = now,
                 followLayerSyncedAtMillis = syncedAt,
                 followLayerDiffHint = "",
-                readingFacts = readingFactsForPrompt,
+                readingFacts = retainedReadingFacts,
                 readingFactsUpdatedAtMillis = previous?.readingFactsUpdatedAtMillis ?: 0L,
             )
             val beforeSnap = AiUserProfileHistorySnapshot.from(previous)
@@ -239,7 +249,7 @@ class AiProfileRunner(
                     followLayerDiffHint = "",
                 )
                 rt.aiUserProfileDataStore.setProfile(syncedOnly)
-                refreshReadingInsightLayer(syncedOnly, foregroundTaskId)
+                refreshReadingInsightLayer(syncedOnly)
                 Log.i(TAG, "profile run produced no visible change trigger=$trigger, sync metadata only")
                 return@withContext RunResult(
                     success = true,
@@ -256,7 +266,7 @@ class AiProfileRunner(
             }
             rt.aiUserProfileDataStore.setProfile(profile)
             FollowAttentionRank.refreshTopicSnapshot()
-            refreshReadingInsightLayer(profile, foregroundTaskId)
+            refreshReadingInsightLayer(profile)
 
             RunResult(
                 success = true,
@@ -284,17 +294,11 @@ class AiProfileRunner(
     }
 
     /** 画像已经写好；洞察这一层失败只记日志，不把画像任务判成失败。 */
-    private suspend fun refreshReadingInsightLayer(profile: AiUserProfile, foregroundTaskId: String?) {
+    private suspend fun refreshReadingInsightLayer(profile: AiUserProfile) {
         try {
             generateReadingInsightLayer(
-                router = llmTaskRouter,
-                store = rt.readingInsightsDataStore,
+                store = rt.aiUserProfileDataStore,
                 profile = profile,
-                favoriteTitles = rt.favoriteAutoSummaryDataStore.getAll().values.map { it.oneLineSummary },
-                readLaterTitles = rt.readLaterDataStore.getAll().values.map { it.title },
-                notInterestedTitles = profile.notInterestedSampleTitles,
-                podcastTitles = rt.podcastDataStore.getFavoritePodcasts().map { it.title },
-                foregroundTaskId = foregroundTaskId,
             )
         } catch (e: CancellationException) {
             throw e

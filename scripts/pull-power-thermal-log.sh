@@ -15,7 +15,6 @@
 # 依赖：设备已安装 com.xmankevin.lightspot 或 .debug；adb logcat 支持 --uid=。
 set -euo pipefail
 
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 SERIAL="${ADB_SERIAL:-}"
 OUT=""
 T_ARG=""
@@ -42,7 +41,7 @@ done
 ADB=(adb)
 [[ -n "$SERIAL" ]] && ADB=(adb -s "$SERIAL")
 
-if ! "${ADB[@]}" devices 2>/dev/null | grep -q $'\tdevice$'; then
+if ! grep -q $'\tdevice$' < <("${ADB[@]}" devices 2>/dev/null); then
   echo "adb: 无已连接设备" >&2
   exit 4
 fi

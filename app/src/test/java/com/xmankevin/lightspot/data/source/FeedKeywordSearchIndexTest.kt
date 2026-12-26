@@ -26,7 +26,7 @@ class FeedKeywordSearchIndexTest {
         val stored = FeedKeywordSearchIndex(
             loadSearchText = { links -> links.associateWith { FeedDescriptionHtmlPolicy.searchText(html) } },
         )
-        for (keyword in listOf("发布会", "苹果 今晚", "发布今晚", "早报", "不存在")) {
+        for (keyword in listOf("发布会", "苹果 今晚", "早报", "不存在")) {
             assertEquals(
                 keyword,
                 inline.searchInItems(listOf(full), keyword).map { it.link },
@@ -35,5 +35,14 @@ class FeedKeywordSearchIndexTest {
         }
         stored.warm(listOf(slim))
         assertEquals(inline.getNormalizedText(full), stored.getNormalizedText(slim))
+    }
+
+    @Test
+    fun charsInOrder_doesNotWidenKeywordRecall() = runBlocking {
+        val index = FeedKeywordSearchIndex(loadSearchText = { emptyMap() })
+        assertEquals(
+            emptyList<String>(),
+            index.searchInItems(listOf(full), "发布今晚").map { it.link },
+        )
     }
 }

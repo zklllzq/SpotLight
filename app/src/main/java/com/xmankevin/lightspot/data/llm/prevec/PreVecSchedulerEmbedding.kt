@@ -72,6 +72,7 @@ internal suspend fun PreVecScheduler.ensureEmbeddingForPreVectorization(lane: Pr
         openClSupported = stores.onDeviceLlmDataStore.getOpenClSupported(),
         hexagonSupported = stores.onDeviceLlmDataStore.getHexagonSupported(),
     )
+    cachedEmbeddingPlanFront = plan.order.firstOrNull()
     val loadedBackend = com.xmankevin.lightspot.native.MnnEmbeddingNative.getEmbeddingBackend()
     val profile = PreVecExecutionProfile.forMode(
         PreVecRunModeGate.mode.value,

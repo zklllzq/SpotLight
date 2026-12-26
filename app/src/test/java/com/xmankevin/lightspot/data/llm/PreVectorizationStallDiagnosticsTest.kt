@@ -196,7 +196,7 @@ class PreVectorizationStallDiagnosticsTest {
             shouldCancelPreVectorizationNativeFirstProgressStall(
                 nativeWorkActive = true,
                 executedCount = 0,
-                lastEncodeProgressMs = 1_000L,
+                firstProgressAnchorMs = 1_000L,
                 nowMs = 61_000L,
                 timeoutMs = 60_000L,
             ),
@@ -205,7 +205,7 @@ class PreVectorizationStallDiagnosticsTest {
             shouldCancelPreVectorizationNativeFirstProgressStall(
                 nativeWorkActive = true,
                 executedCount = 1,
-                lastEncodeProgressMs = 1_000L,
+                firstProgressAnchorMs = 1_000L,
                 nowMs = 61_000L,
                 timeoutMs = 60_000L,
             ),
@@ -214,8 +214,18 @@ class PreVectorizationStallDiagnosticsTest {
             shouldCancelPreVectorizationNativeFirstProgressStall(
                 nativeWorkActive = false,
                 executedCount = 0,
-                lastEncodeProgressMs = 1_000L,
+                firstProgressAnchorMs = 1_000L,
                 nowMs = 61_000L,
+                timeoutMs = 60_000L,
+            ),
+        )
+        assertFalse(
+            "本轮刚开跑时，上一轮留下的旧进度不得立刻判超时",
+            shouldCancelPreVectorizationNativeFirstProgressStall(
+                nativeWorkActive = true,
+                executedCount = 0,
+                firstProgressAnchorMs = 100_000L,
+                nowMs = 100_030L,
                 timeoutMs = 60_000L,
             ),
         )

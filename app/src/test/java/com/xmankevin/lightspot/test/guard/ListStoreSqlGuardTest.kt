@@ -29,7 +29,6 @@ class ListStoreSqlGuardTest {
         "data/prefs/QuestionBoxDataStore.kt",
         "data/prefs/TopicInsightDataStore.kt",
         "data/prefs/BriefBuilderDataStore.kt",
-        "data/prefs/ReadingInsightsDataStore.kt",
         "data/prefs/FavoriteAutoSummaryDataStore.kt",
         "data/podcast/PodcastPlaybackPositionStore.kt",
         "data/prefs/InboxTriageDataStore.kt",

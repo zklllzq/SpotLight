@@ -391,7 +391,7 @@ class HomeFeedViewModel(
             (q.runningTasks + q.queuedTasks).filter { it.taskType == taskType }.forEach {
                 if (it.backend.contains("云端")) {
                     deps.llm.llmTaskRouter.cancelCloudTask(it.taskId)
-                    deps.llm.inferenceTaskCoordinator.taskCancelled(it.taskId)
+                    deps.llm.inferenceTaskCoordinator.requestTaskCancelled(it.taskId)
                 } else {
                     deps.llm.onDeviceTaskQueue.cancelTask(it.taskId)
                 }
@@ -453,7 +453,7 @@ class HomeFeedViewModel(
         val stillTracked = (coordinator.queueState.value.runningTasks + coordinator.queueState.value.queuedTasks)
             .any { it.taskId == profileTaskId }
         if (stillTracked) {
-            coordinator.taskCancelled(profileTaskId)
+            coordinator.requestTaskCancelled(profileTaskId)
         }
     }
 

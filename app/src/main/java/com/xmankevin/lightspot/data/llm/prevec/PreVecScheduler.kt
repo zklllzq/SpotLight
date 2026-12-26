@@ -82,6 +82,10 @@ class PreVecScheduler internal constructor(
     @Volatile
     internal var lastPreVecEncodeProgressMs = 0L
 
+    /** 本轮 native 批 / 加载 / encode 的首进度时钟。空闲和上一轮进度不得占用这个锚点。 */
+    @Volatile
+    internal var nativeFirstProgressAnchorMs = 0L
+
     @Volatile
     internal var activePreVectorizationBatchJob: Job? = null
 
@@ -102,6 +106,10 @@ class PreVecScheduler internal constructor(
 
     @Volatile
     internal var lastPreparingStallLogMs = 0L
+
+    /** 最近一次按用户档位解析出的 Embedding 计划第一档；未加载时冷却/看门狗用它判断是否 Hexagon。 */
+    @Volatile
+    internal var cachedEmbeddingPlanFront: String? = null
 
     internal val notInterestedConsolidationWake = Channel<Unit>(Channel.CONFLATED)
     internal var notInterestedConsolidationJob: Job? = null
@@ -610,6 +618,16 @@ class PreVecScheduler internal constructor(
         touchSchedulerHeartbeat("encode-chunk")
     }
 
+    /** 本轮 native 工作开始：首进度超时只从这一刻算。 */
+    internal fun beginNativeFirstProgressWindow() {
+        nativeFirstProgressAnchorMs = System.currentTimeMillis()
+    }
+
+    /** 本轮 native 工作结束：清掉锚点，避免下一轮沿用。 */
+    internal fun endNativeFirstProgressWindow() {
+        nativeFirstProgressAnchorMs = 0L
+    }
+
 
     /** 看门狗 stall：取消批 Job、清 encode/load 标志并重启主循环，避免 encodeActive 僵尸锁。 */
     internal fun recoverFromPreVectorizationWatchdogStall(
@@ -864,7 +882,9 @@ class PreVecScheduler internal constructor(
         runtime.appScope.launch(Dispatchers.IO) {
             if (stores.llmTaskRouter.isCapabilityDisabled(AiCapability.SEMANTIC_SEARCH)) return@launch
             val cached = stores.feedRepository.getCachedOnly()
-            if (cached.isNotEmpty()) scheduleForItems(cached)
+            if (cached.isNotEmpty()) scheduleForItemsNow(cached)
+            // 云端翻译的队列结束续跑可能早于译文落库；登记完成后再续跑一次。
+            DeferredBackgroundWorkResume.notifyInferenceWorkStateChanged("incremental-after-schedule")
         }
     }
 
@@ -877,8 +897,10 @@ class PreVecScheduler internal constructor(
             val cached = stores.feedRepository.getCachedOnly()
             val targetItems = cached.filter { it.link in linksToReEnhance }
             if (targetItems.isNotEmpty()) {
-                scheduleForItems(targetItems)
+                scheduleForItemsNow(targetItems)
             }
+            // 收藏 consume 发生在队列返回之后；队列结束续跑可能早于摘要落库，登记后再续跑。
+            DeferredBackgroundWorkResume.notifyInferenceWorkStateChanged("favorite-enhance-after-schedule")
         }
     }
 
@@ -892,42 +914,50 @@ class PreVecScheduler internal constructor(
     fun scheduleForItems(items: List<FeedItem>, bypassEligibilityFilter: Boolean = false) {
         if (items.isEmpty()) return
         runtime.appScope.launch(Dispatchers.IO) {
-            if (stores.llmTaskRouter.isCapabilityDisabled(AiCapability.SEMANTIC_SEARCH)) return@launch
-            if (!stores.onDeviceLlmManager.isModelDeployed(ModelSlot.EMBED)) {
-                notifier.updateBackgroundPreVectorizationState { s ->
-                    s.copy(
-                        standard = s.standard.copy(status = BackgroundPreVectorizationStatus.Unavailable),
-                        enhancement = s.enhancement.copy(status = BackgroundPreVectorizationStatus.Unavailable),
-                        notInterestedVectors = s.notInterestedVectors.copy(status = BackgroundPreVectorizationStatus.Unavailable),
-                    )
-                }
-                return@launch
-            }
-            val snapshot = snapshotPendingPreVectorizationWork(items, bypassEligibilityFilter) ?: run {
-                Log.i(PREVEC_TAG, "scheduleForItems: 无待向量化且无待增强，跳过")
-                clearPreVectorizationPendingPlaceholderUi()
-                return@launch
-            }
-            if (snapshot.unvectorizedCount > 0) {
-                Log.i(
-                    PREVEC_TAG,
-                    "scheduleForItems: 预登记标准车道 unvectorized=${snapshot.unvectorizedCount} " +
-                        "input=${items.size} mode=${PreVecRunModeGate.mode.value}",
+            scheduleForItemsNow(items, bypassEligibilityFilter)
+        }
+    }
+
+    internal suspend fun scheduleForItemsNow(
+        items: List<FeedItem>,
+        bypassEligibilityFilter: Boolean = false,
+    ) {
+        if (items.isEmpty()) return
+        if (stores.llmTaskRouter.isCapabilityDisabled(AiCapability.SEMANTIC_SEARCH)) return
+        if (!stores.onDeviceLlmManager.isModelDeployed(ModelSlot.EMBED)) {
+            notifier.updateBackgroundPreVectorizationState { s ->
+                s.copy(
+                    standard = s.standard.copy(status = BackgroundPreVectorizationStatus.Unavailable),
+                    enhancement = s.enhancement.copy(status = BackgroundPreVectorizationStatus.Unavailable),
+                    notInterestedVectors = s.notInterestedVectors.copy(status = BackgroundPreVectorizationStatus.Unavailable),
                 )
-                publishPreVectorizationPendingPlaceholderUi()
             }
-            val ruleLabel = if (bypassEligibilityFilter) "不感兴趣补向量化" else "仅当天+全部收藏"
+            return
+        }
+        val snapshot = snapshotPendingPreVectorizationWork(items, bypassEligibilityFilter) ?: run {
+            Log.i(PREVEC_TAG, "scheduleForItems: 无待向量化且无待增强，跳过")
+            clearPreVectorizationPendingPlaceholderUi()
+            return
+        }
+        if (snapshot.unvectorizedCount > 0) {
             Log.i(
                 PREVEC_TAG,
-                "scheduleForItems: 登记增量 work input=${items.size} unvectorized=${snapshot.unvectorizedCount} " +
-                    "needEnhance=${snapshot.needEnhanceCount} 规则:$ruleLabel mode=${PreVecRunModeGate.mode.value}",
+                "scheduleForItems: 预登记标准车道 unvectorized=${snapshot.unvectorizedCount} " +
+                    "input=${items.size} mode=${PreVecRunModeGate.mode.value}",
             )
-            publishPreVectorizationPendingUi(snapshot)
-            if (bypassEligibilityFilter) {
-                refreshNotInterestedConsolidationUi()
-            }
-            requestPreVectorizationExecution("schedule-for-items")
+            publishPreVectorizationPendingPlaceholderUi()
         }
+        val ruleLabel = if (bypassEligibilityFilter) "不感兴趣补向量化" else "仅当天+全部收藏"
+        Log.i(
+            PREVEC_TAG,
+            "scheduleForItems: 登记增量 work input=${items.size} unvectorized=${snapshot.unvectorizedCount} " +
+                "needEnhance=${snapshot.needEnhanceCount} 规则:$ruleLabel mode=${PreVecRunModeGate.mode.value}",
+        )
+        publishPreVectorizationPendingUi(snapshot)
+        if (bypassEligibilityFilter) {
+            refreshNotInterestedConsolidationUi()
+        }
+        requestPreVectorizationExecution("schedule-for-items")
     }
 
 }

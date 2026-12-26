@@ -40,7 +40,7 @@ echo "DM : $DM (SDK $SDK)"
 adb install-multiple -r "$APK" "$DM"
 
 adb shell dumpsys package "$PKG" | grep -E "versionName|lastUpdateTime" | head -2
-STATUS="$(adb shell dumpsys package dexopt | grep -A3 "\[$PKG\]" | grep -m1 "status=" | tr -d '\r')"
+STATUS="$(grep -m1 "status=" < <(adb shell dumpsys package dexopt | grep -A3 "\[$PKG\]") | tr -d '\r')"
 echo "$STATUS"
 if [[ "$STATUS" != *"reason=install-dm"* ]]; then
   echo "FAIL: 未按 .dm 编译（.dm 被忽略，可能与 APK 不是同一次构建）" >&2

@@ -84,15 +84,14 @@ internal class LlmOnDeviceGenerate(
             )
             router.engine.generateComplete(systemPrompt, userPrompt, effectivePrefixKey, maxNewTokens)
             }
-            val timerJob = launch {
-            delay(timeoutMs)
-            Log.w(TAG, "generateWithTimeout: timeout, requesting cancel")
-            MnnNative.requestCancelGeneration()
+            val timeoutGate = OnDeviceGenerateTimeoutGate(timeoutMs) {
+                Log.w(TAG, "generateWithTimeout: timeout, requesting cancel")
+                MnnNative.requestCancelGeneration()
             }
+            timeoutGate.start(this)
             try {
             val result = genJob.await()
-            timerJob.cancel()
-            if (timerJob.isCompleted) {
+            if (timeoutGate.finishAndWasTimedOut()) {
                 MnnNative.waitForGenerationIdle()
                 MnnNative.resetCancelFlag()
                 return@withContext Result.failure(RuntimeException(OnDeviceFailureMessages.forTimeout()))
@@ -140,10 +139,10 @@ internal class LlmOnDeviceGenerate(
             }
             return@withContext result
             } catch (e: CancellationException) {
-                timerJob.cancel()
+                timeoutGate.cancel()
                 throw e
             } catch (e: Exception) {
-                timerJob.cancel()
+                timeoutGate.cancel()
                 return@withContext Result.failure(e)
             }
         } finally {

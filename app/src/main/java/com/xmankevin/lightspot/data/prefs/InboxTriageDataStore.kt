@@ -13,6 +13,7 @@ import com.xmankevin.lightspot.data.insight.anomaly.AnomalyAlert
 import com.xmankevin.lightspot.data.insight.anomaly.EVIDENCE_TIME_PARSE_REV
 import com.xmankevin.lightspot.data.insight.anomaly.bumpEvidenceTimeParseLruEpoch
 import com.xmankevin.lightspot.data.insight.anomaly.refreshAnomalyEvidenceTimesList
+import com.xmankevin.lightspot.data.insight.anomaly.reopenImpreciseEvidenceTimes
 import com.xmankevin.lightspot.data.insight.triage.HomeFeedListMode
 import com.xmankevin.lightspot.data.insight.triage.InboxTriageBucketsResult
 import com.xmankevin.lightspot.data.insight.triage.InboxTriageHeapMemberOrderPolicy
@@ -632,7 +633,7 @@ class InboxTriageDataStore(private val context: Context, private val db: ListSql
             if (rev >= EVIDENCE_TIME_PARSE_REV) return@edit
             val snap = readBucketsSnapshot(tx)
             if (snap != null) {
-                val alerts = sanitizeAnomalyAlerts(snap.anomalyAlertsOrEmpty)
+                val alerts = sanitizeAnomalyAlerts(snap.anomalyAlertsOrEmpty).map(::reopenImpreciseEvidenceTimes)
                 val next = snap.copy(anomalyAlerts = alerts)
                 refreshedSnap = next
                 writeBucketsSnapshot(tx, next)

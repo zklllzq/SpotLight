@@ -8,6 +8,7 @@ import com.xmankevin.lightspot.native.MnnNative
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -15,6 +16,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.withContext
 import java.util.concurrent.ConcurrentHashMap
 import com.xmankevin.lightspot.util.concurrent.snapshotConcurrentMap
 
@@ -50,6 +52,7 @@ import com.xmankevin.lightspot.data.llm.orchestration.InferenceForegroundQueueSt
 import com.xmankevin.lightspot.data.llm.orchestration.toForegroundStructure
 import com.xmankevin.lightspot.data.llm.orchestration.toForegroundLeaseInputs
 import com.xmankevin.lightspot.data.llm.orchestration.findForegroundTask
+import com.xmankevin.lightspot.data.llm.inference.dequeueCancelledTask
 /**
  * 推理任务协调器：统一管理推理任务的进度上报和状态。
  * 供 OnDeviceTaskQueue、LlmTaskRouter 等上报进度，供 UI 订阅展示。
@@ -61,6 +64,7 @@ class InferenceTaskCoordinator(
     internal val capabilityDisabledChecker: ((AiCapability) -> Boolean)? = null,
     private val dependencyReleaseNotifier: ((String, ForegroundWorkSlot?, List<InferenceTaskState>) -> Unit)? = null,
     internal val backgroundWorkStateNotifier: ((String) -> Unit)? = null,
+    internal val interruptedTaskStore: com.xmankevin.lightspot.data.prefs.InterruptedTaskDataStore? = null,
 ) : InferenceProgressReporter {
     companion object {
         internal const val TAG = "InferenceTaskCoordinator"
@@ -471,6 +475,7 @@ class InferenceTaskCoordinator(
 
     internal val scope = CoroutineScope(Dispatchers.IO)
 
+    internal val interruptedLedger = com.xmankevin.lightspot.data.llm.queue.OnDeviceInterruptedTaskLedger(interruptedTaskStore, scope)
     /**
      * 队列派生投影：只在投影值变化时发射。
      *
@@ -623,7 +628,7 @@ class InferenceTaskCoordinator(
      * 能力设为「不运行」时，从排队/运行组移除对应 **PerItem** 任务卡片。
      * 首页 batch 三卡须经 [ForegroundCapabilityLifecycle] → [ForegroundWorkResumeRegistry.stopForCapabilityDisabled]。
      */
-    fun evictPerItemTasksForDisabledCapability(capability: AiCapability): Unit = com.xmankevin.lightspot.util.perf.PerfTrace.asyncSection("InferenceTaskCoordinator.evictPerItemTasksForDisabledCapability") {
+    suspend fun evictPerItemTasksForDisabledCapability(capability: AiCapability): Unit = com.xmankevin.lightspot.util.perf.PerfTrace.asyncSection("InferenceTaskCoordinator.evictPerItemTasksForDisabledCapability") {
         val snap = stateManager.currentQueueState()
         val batchTaskTypes = setOf(
             TASK_TYPE_AI_INSIGHT,
@@ -953,7 +958,7 @@ class InferenceTaskCoordinator(
      * [searchResultLinks]：AI 搜索结果 link，云端完成时由调用方传入，端侧由 [setSearchResultLinksForTask] 提前写入。
      * [partialSuccess] 为真时历史展示「部分运行成功」（端侧分流/翻译）；云路径恒 false。
      */
-    fun taskCompleted(
+    suspend fun taskCompleted(
         taskId: String,
         searchResultLinks: List<String>? = null,
         partialSuccess: Boolean = false,
@@ -1017,20 +1022,16 @@ class InferenceTaskCoordinator(
 
     /**
      * 任务取消：从 runningTasks 与 queuedTasks 两处同时清理；不预提升下一条进运行组。
+     * 卡片当场出队，返回前中断快照已删完。调用方常在自己的协程已被取消时收尾，删快照不得跟着被打断。
      */
-    fun taskCancelled(taskId: String): Unit = com.xmankevin.lightspot.util.perf.PerfTrace.asyncSection("InferenceTaskCoordinator.taskCancelled") {
-        traceTaskLog(taskId, Log.DEBUG, "taskCancelled: taskId=$taskId")
-        purgeRuntimeCachesForTask(taskId)
-        stateManager.removeActiveTaskId(taskId)
-        cancellingTaskIds.remove(taskId)
-        releaseForegroundLease(taskId)
-        updateQueueStateWithDiff { state ->
-            stateAfterRemoval(
-                state = state,
-                removedTaskId = taskId,
-            )
-        }
-        backgroundWorkStateNotifier?.invoke("task-cancelled")
+    suspend fun taskCancelled(taskId: String): Unit = com.xmankevin.lightspot.util.perf.PerfTrace.asyncSection("InferenceTaskCoordinator.taskCancelled") {
+        val epochs = dequeueCancelledTask(taskId)
+        withContext(NonCancellable) { interruptedLedger.removeAndAwait(taskId, epochs) }
+    }
+
+    /** 非挂起调用方的取消入口：卡片当场出队，删快照在本作用域完成。挂到页面作用域会丢，挂到推理单线程要等生成返回。 */
+    fun requestTaskCancelled(taskId: String): Unit = com.xmankevin.lightspot.util.perf.PerfTrace.asyncSection("InferenceTaskCoordinator.requestTaskCancelled") {
+        interruptedLedger.removeAll(setOf(taskId), dequeueCancelledTask(taskId))
     }
 
     /**
@@ -1038,6 +1039,7 @@ class InferenceTaskCoordinator(
      */
     fun clearAll(): Unit = com.xmankevin.lightspot.util.perf.PerfTrace.asyncSection("InferenceTaskCoordinator.clearAll") {
         Log.d(TAG, "clearAll")
+        interruptedLedger.removeAll(liveQueueTaskIds())
         stateManager.clearActiveTaskIds()
         cancellingTaskIds.clear()
         leaseRegistry.clearAll()
@@ -1045,6 +1047,5 @@ class InferenceTaskCoordinator(
         taskPipelineMap.clear()
         stateManager.clearQueueState()
     }
-
 }
 

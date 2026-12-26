@@ -32,7 +32,7 @@ class ForegroundTaskExecutorLeaseTest {
             coordinator.taskStarted(id, "请求中")
             val running = SummaryState(dailySummary = "旧正文", weeklySummary = "旧正文", favoriteSummary = "旧正文")
                 .bindTask(kind, id).awaitResult(kind, id).syncQueue(coordinator.queueState.value, coordinator::isForegroundLeaseBlocked)
-            coordinator.taskCompleted(id)
+            coordinator.taskCompletedNow(id)
             val closing = running.syncQueue(coordinator.queueState.value, coordinator::isForegroundLeaseBlocked)
             assertEquals(running, closing)
             val published = closing.finishTask(kind, id, result = cached)
@@ -83,13 +83,13 @@ class ForegroundTaskExecutorLeaseTest {
         val waiting = pending.syncQueue(coordinator.queueState.value, coordinator::isForegroundLeaseBlocked)
         assertTrue(waiting.summaryLoading && waiting.summaryWaiting)
         coordinator.releaseForegroundLease("holder")
-        coordinator.taskCompleted("holder")
+        coordinator.taskCompletedNow("holder")
         val running = waiting.syncQueue(coordinator.queueState.value, coordinator::isForegroundLeaseBlocked)
         assertTrue(running.summaryLoading && !running.summaryWaiting)
         assertEquals(pending, pending.trackFollowUp(kind, "stale", "other"))
         assertTrue(running.bindTask(kind, "next").followUpIds.isEmpty())
         assertTrue(running.finishTask(kind, "daily").followUpIds.isEmpty())
-        coordinator.taskCancelled("closing")
+        coordinator.taskCancelledNow("closing")
     }
 
     @Test
@@ -120,7 +120,7 @@ class ForegroundTaskExecutorLeaseTest {
             assertFalse(coordinator.tryGrantForegroundLease(daily))
             var card = SummaryState().bindTask(MultiSummaryKind.DAILY, daily).syncQueue(coordinator.queueState.value, coordinator::isForegroundLeaseBlocked)
             assertTrue(card.summaryLoading && card.summaryWaiting)
-            coordinator.taskCompleted(before)
+            coordinator.taskCompletedNow(before)
             // 等待态与租约门禁同源：前序离开后租约可授予，就不再显示等待。
             card = card.syncQueue(coordinator.queueState.value, coordinator::isForegroundLeaseBlocked)
             assertFalse(card.summaryWaiting)
@@ -130,12 +130,12 @@ class ForegroundTaskExecutorLeaseTest {
             card = card.syncQueue(coordinator.queueState.value, coordinator::isForegroundLeaseBlocked)
             assertTrue(card.summaryLoading)
             assertFalse(card.summaryWaiting)
-            coordinator.taskCancelled(daily)
+            coordinator.taskCancelledNow(daily)
             val other = "$lane-other"
             coordinator.taskEnqueued(other, "每日简报", lane, 0)
             card = card.syncQueue(coordinator.queueState.value, coordinator::isForegroundLeaseBlocked)
             assertFalse(card.summaryLoading || card.summaryWaiting)
-            coordinator.taskCancelled(other)
+            coordinator.taskCancelledNow(other)
         }
     }
 
@@ -158,7 +158,7 @@ class ForegroundTaskExecutorLeaseTest {
         assertTrue(behind.favoriteSummaryLoading && behind.favoriteSummaryWaiting)
         assertTrue(coordinator.isForegroundLeaseBlocked("favorite"))
         assertFalse(coordinator.isForegroundLeaseBlocked("weekly"))
-        coordinator.taskCancelled("favorite")
+        coordinator.taskCancelledNow("favorite")
         val cancelled = cards.syncQueue(coordinator.queueState.value, coordinator::isForegroundLeaseBlocked)
         assertFalse(cancelled.favoriteSummaryWaiting || cancelled.favoriteSummaryLoading)
         assertTrue(cancelled.weeklySummaryLoading)
@@ -180,7 +180,7 @@ class ForegroundTaskExecutorLeaseTest {
         assertFalse(coordinator.tryGrantForegroundLease("daily-1"))
 
         coordinator.releaseForegroundLease("insight-batch")
-        coordinator.taskCompleted("insight-batch")
+        coordinator.taskCompletedNow("insight-batch")
 
         assertTrue(coordinator.tryGrantForegroundLease("daily-1"))
         coordinator.taskStarted("daily-1", "选材中")

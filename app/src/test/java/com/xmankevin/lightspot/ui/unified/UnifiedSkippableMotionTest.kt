@@ -3,7 +3,11 @@ package com.xmankevin.lightspot.ui.unified
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.tween
+import com.xmankevin.lightspot.test.guard.KotlinAst
+import com.xmankevin.lightspot.test.guard.SourceGuard
+import com.xmankevin.lightspot.test.guard.hasCode
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Test
 
 class UnifiedSkippableMotionTest {
@@ -63,5 +67,39 @@ class UnifiedSkippableMotionTest {
     @Test
     fun contentSizeStep_runningMorphWithoutSkipFollows() {
         assertEquals(ContentSizeStep.Follow, resolveContentSizeStep(targetChanged = false, running = true) { false })
+    }
+
+    @Test
+    fun contentSizeStep_pendingMorphDoesNotSettleToTarget() {
+        assertEquals(
+            ContentSizeStep.Animate,
+            resolveContentSizeStep(
+                targetChanged = false,
+                running = false,
+                atTarget = false,
+            ) { false },
+        )
+    }
+
+    @Test
+    fun engine_usesSharedStepAndElementIdentityFollowsSkipCallback() {
+        val tree = KotlinAst.parseMain("ui/unified/UnifiedSkippableMotion.kt")
+        assertEquals(1, KotlinAst.callCount(tree, "resolveContentSizeStep"))
+        assertFalse(
+            "节点相等判断漏掉 skipMotion，换列表后会一直用旧的滑动信号",
+            SourceGuard.read("ui/unified/UnifiedSkippableMotion.kt").hasCode("override fun equals"),
+        )
+    }
+
+    @Test
+    fun contentSizeStep_interruptedMorphRestartsWhenIdle() {
+        assertEquals(
+            ContentSizeStep.Animate,
+            resolveContentSizeStep(
+                targetChanged = true,
+                running = false,
+                atTarget = false,
+            ) { false },
+        )
     }
 }

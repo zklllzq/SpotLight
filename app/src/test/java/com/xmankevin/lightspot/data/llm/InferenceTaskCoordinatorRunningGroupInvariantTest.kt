@@ -47,7 +47,7 @@ class InferenceTaskCoordinatorRunningGroupInvariantTest {
         coordinator.taskEnqueued("daily-1", "每日简报", "云端", queuePosition = 0)
         coordinator.taskEnqueued("triage-1", InferenceTaskCoordinator.TASK_TYPE_INBOX_TRIAGE, "云端", queuePosition = 1)
 
-        coordinator.taskCompleted("daily-1")
+        coordinator.taskCompletedNow("daily-1")
 
         val state = coordinator.queueState.value
         assertTrue(state.runningTasks.isEmpty())

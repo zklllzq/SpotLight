@@ -17,7 +17,6 @@ import com.xmankevin.lightspot.data.insight.profile.readingInsightWeekChangeLine
 import com.xmankevin.lightspot.data.insight.profile.snapshotLabel
 import com.xmankevin.lightspot.data.insight.store.ReadingInsightSnapshot
 import com.xmankevin.lightspot.data.prefs.AiUserProfileDataStore
-import com.xmankevin.lightspot.data.prefs.ReadingInsightsDataStore
 import com.xmankevin.lightspot.data.usage.AppUsageDurationDisplayPolicy
 import com.xmankevin.lightspot.data.usage.AppUsageDurationRuntime
 import kotlinx.coroutines.CoroutineDispatcher
@@ -52,7 +51,6 @@ data class SettingsHabitSummary(
 data class SettingsViewModelDependencies(
     val usageRuntime: AppUsageDurationRuntime,
     val profileStore: AiUserProfileDataStore,
-    val insightsStore: ReadingInsightsDataStore,
 )
 
 class SettingsViewModel(
@@ -67,7 +65,7 @@ class SettingsViewModel(
 
     val habitSummary: StateFlow<SettingsHabitSummary> = combine(
         deps.profileStore.profileFlow,
-        deps.insightsStore.snapshotsFlow,
+        deps.profileStore.insightSnapshotsFlow,
         studyVisible,
     ) { profile, snapshots, _ ->
         // 回到书房时按当前时间重算，跨周后不停在上一周的数。
@@ -154,7 +152,7 @@ class SettingsViewModel(
             ),
             readCount = metrics.readCount,
             averageDepth = metrics.averageDepth,
-            kicker = "我的习惯 · AI 画像 + 阅读洞察 · 本周",
+            kicker = "本周我的习惯",
             changeLine = readingInsightWeekChangeLine(
                 thisWeekCount = metrics.readCount,
                 lastWeekCount = lastWeek.readCount,
@@ -181,7 +179,6 @@ class SettingsViewModel(
                         SettingsViewModelDependencies(
                             usageRuntime = com.xmankevin.lightspot.core.graph.UsageDurationGraph.requireRuntime(),
                             profileStore = AppContainer.aiUserProfileDataStore,
-                            insightsStore = AppContainer.readingInsightsDataStore,
                         ),
                     ) as T
             }

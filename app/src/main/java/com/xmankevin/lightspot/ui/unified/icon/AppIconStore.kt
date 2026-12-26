@@ -14,6 +14,54 @@ import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.filled.AccessTime
 import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Agriculture
+import androidx.compose.material.icons.filled.Animation
+import androidx.compose.material.icons.filled.Apartment
+import androidx.compose.material.icons.filled.AutoStories
+import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.Celebration
+import androidx.compose.material.icons.filled.CellTower
+import androidx.compose.material.icons.filled.Chair
+import androidx.compose.material.icons.filled.Checkroom
+import androidx.compose.material.icons.filled.ChildCare
+import androidx.compose.material.icons.filled.ChildFriendly
+import androidx.compose.material.icons.filled.Devices
+import androidx.compose.material.icons.filled.DirectionsCar
+import androidx.compose.material.icons.filled.Eco
+import androidx.compose.material.icons.filled.Elderly
+import androidx.compose.material.icons.filled.Face
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FitnessCenter
+import androidx.compose.material.icons.filled.Flight
+import androidx.compose.material.icons.filled.Gavel
+import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.filled.Handyman
+import androidx.compose.material.icons.filled.HealthAndSafety
+import androidx.compose.material.icons.filled.HistoryEdu
+import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.Lightbulb
+import androidx.compose.material.icons.filled.LocalHospital
+import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.filled.Museum
+import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.Pets
+import androidx.compose.material.icons.filled.PhotoCamera
+import androidx.compose.material.icons.filled.Policy
+import androidx.compose.material.icons.filled.Public
+import androidx.compose.material.icons.filled.Restaurant
+import androidx.compose.material.icons.filled.Rocket
+import androidx.compose.material.icons.filled.Savings
+import androidx.compose.material.icons.filled.School
+import androidx.compose.material.icons.filled.Science
+import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.ShoppingBag
+import androidx.compose.material.icons.filled.SportsEsports
+import androidx.compose.material.icons.filled.SportsSoccer
+import androidx.compose.material.icons.filled.TempleBuddhist
+import androidx.compose.material.icons.filled.TheaterComedy
+import androidx.compose.material.icons.filled.VideogameAsset
+import androidx.compose.material.icons.filled.Work
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Category
@@ -130,6 +178,54 @@ object AppIconStore {
         val AccessTime = Icons.Filled.AccessTime
         val AccountBalance = Icons.Filled.AccountBalance
         val Add = Icons.Filled.Add
+        val Agriculture = Icons.Filled.Agriculture
+        val Animation = Icons.Filled.Animation
+        val Apartment = Icons.Filled.Apartment
+        val AutoStories = Icons.Filled.AutoStories
+        val Bolt = Icons.Filled.Bolt
+        val Celebration = Icons.Filled.Celebration
+        val CellTower = Icons.Filled.CellTower
+        val Chair = Icons.Filled.Chair
+        val Checkroom = Icons.Filled.Checkroom
+        val ChildCare = Icons.Filled.ChildCare
+        val ChildFriendly = Icons.Filled.ChildFriendly
+        val Devices = Icons.Filled.Devices
+        val DirectionsCar = Icons.Filled.DirectionsCar
+        val Eco = Icons.Filled.Eco
+        val Elderly = Icons.Filled.Elderly
+        val Face = Icons.Filled.Face
+        val Favorite = Icons.Filled.Favorite
+        val FitnessCenter = Icons.Filled.FitnessCenter
+        val Flight = Icons.Filled.Flight
+        val Gavel = Icons.Filled.Gavel
+        val Groups = Icons.Filled.Groups
+        val Handyman = Icons.Filled.Handyman
+        val HealthAndSafety = Icons.Filled.HealthAndSafety
+        val HistoryEdu = Icons.Filled.HistoryEdu
+        val Language = Icons.Filled.Language
+        val Lightbulb = Icons.Filled.Lightbulb
+        val LocalHospital = Icons.Filled.LocalHospital
+        val MenuBook = Icons.AutoMirrored.Filled.MenuBook
+        val Movie = Icons.Filled.Movie
+        val Museum = Icons.Filled.Museum
+        val MusicNote = Icons.Filled.MusicNote
+        val Pets = Icons.Filled.Pets
+        val PhotoCamera = Icons.Filled.PhotoCamera
+        val Policy = Icons.Filled.Policy
+        val Public = Icons.Filled.Public
+        val Restaurant = Icons.Filled.Restaurant
+        val Rocket = Icons.Filled.Rocket
+        val Savings = Icons.Filled.Savings
+        val School = Icons.Filled.School
+        val Science = Icons.Filled.Science
+        val Shield = Icons.Filled.Shield
+        val ShoppingBag = Icons.Filled.ShoppingBag
+        val SportsEsports = Icons.Filled.SportsEsports
+        val SportsSoccer = Icons.Filled.SportsSoccer
+        val TempleBuddhist = Icons.Filled.TempleBuddhist
+        val TheaterComedy = Icons.Filled.TheaterComedy
+        val VideogameAsset = Icons.Filled.VideogameAsset
+        val Work = Icons.Filled.Work
         val ArrowUpward = Icons.Filled.ArrowUpward
         val AudioFile = Icons.Filled.AudioFile
         val AutoAwesome = Icons.Filled.AutoAwesome

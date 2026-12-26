@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # Release 真机：AI 速览能力 toggle 复测 + log 验收
 set -euo pipefail
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 PKG="com.xmankevin.lightspot"
 TS="$(date +%Y%m%d-%H%M%S)"
 OUT="${HOME}/Desktop/LightSpot-release-capability-toggle-${TS}.txt"

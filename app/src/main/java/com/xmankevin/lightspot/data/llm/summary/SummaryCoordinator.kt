@@ -229,7 +229,7 @@ class SummaryCoordinator(
         }
     }
 
-    private fun cancelIfTracked(taskId: String) {
+    private suspend fun cancelIfTracked(taskId: String) {
         if (inferenceTaskCoordinator.queueState.value.findForegroundTask(taskId) != null) selectionTask.cancel(taskId)
     }
 

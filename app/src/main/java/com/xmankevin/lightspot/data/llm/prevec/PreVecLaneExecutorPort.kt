@@ -29,11 +29,13 @@ internal interface PreVecLaneExecutorPort {
 
     fun touchSchedulerHeartbeat(phase: String)
     fun touchLastPreVecEncodeProgress()
+    fun beginNativeFirstProgressWindow()
+    fun endNativeFirstProgressWindow()
     suspend fun awaitPreVectorizationPausedClear(phase: String): Boolean
     suspend fun awaitPreVectorizationGatesOrForceProceed(phase: String, gateFailStreak: Int): Boolean
     suspend fun awaitPreVectorizationYieldClear(phase: String): Boolean
     fun checkPreVectorizationWatchdogStall(phase: String): Boolean
-    fun currentPreVectorizationCooldownMs(): Long
+    suspend fun currentPreVectorizationCooldownMs(): Long
     fun currentPreVectorizationBatchLimit(): Int
     fun isBlockedByOnDeviceWorkForCurrentMode(): Boolean
     fun shouldYieldPreVectorizationBatch(): Boolean
@@ -94,6 +96,10 @@ internal class PreVecSchedulerLanePort(private val scheduler: PreVecScheduler) :
 
     override fun touchLastPreVecEncodeProgress() = scheduler.touchLastPreVecEncodeProgress()
 
+    override fun beginNativeFirstProgressWindow() = scheduler.beginNativeFirstProgressWindow()
+
+    override fun endNativeFirstProgressWindow() = scheduler.endNativeFirstProgressWindow()
+
     override suspend fun awaitPreVectorizationPausedClear(phase: String): Boolean =
         scheduler.awaitPreVectorizationPausedClear(phase)
 
@@ -106,7 +112,7 @@ internal class PreVecSchedulerLanePort(private val scheduler: PreVecScheduler) :
     override fun checkPreVectorizationWatchdogStall(phase: String): Boolean =
         scheduler.checkPreVectorizationWatchdogStall(phase)
 
-    override fun currentPreVectorizationCooldownMs(): Long = scheduler.currentPreVectorizationCooldownMs()
+    override suspend fun currentPreVectorizationCooldownMs(): Long = scheduler.currentPreVectorizationCooldownMs()
 
     override fun currentPreVectorizationBatchLimit(): Int = scheduler.currentPreVectorizationBatchLimit()
 

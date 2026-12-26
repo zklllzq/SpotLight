@@ -318,7 +318,7 @@ internal class LlmEmbeddingLoad(
             return@withContext LlmTaskRouter.PreVecEmbeddingLoadResult.DEFER
         }
         if (NativeInferenceContentionPolicy.shouldWaitForGenerationIdleBeforeEmbedding(plan) &&
-            !waitForGenerationIdle(100L)
+            !waitForGenerationIdle(com.xmankevin.lightspot.data.llm.prevec.PreVecTimeouts.GENERATION_IDLE_WAIT_MS)
         ) {
             Log.i(TAG, "ensureEmbeddingLoadedForPreVectorization: defer (LLM generation active, same tier as embedding)")
             return@withContext LlmTaskRouter.PreVecEmbeddingLoadResult.DEFER

@@ -138,7 +138,7 @@ class HomeSearchViewModel(
         semanticSearchJob?.cancel()
         semanticSearchJob = null
         currentSemanticSearchTask.getAndSet(null)?.let { (taskId, isCloud) ->
-            if (isCloud) deps.inferenceTaskCoordinator.taskCancelled(taskId)
+            if (isCloud) deps.inferenceTaskCoordinator.requestTaskCancelled(taskId)
             else deps.onDeviceTaskQueue.cancelTask(taskId)
         }
         deps.search.clearSearch()
@@ -182,6 +182,15 @@ class HomeSearchViewModel(
         semanticSearchJob = viewModelScope.launch(exceptionHandler) {
             runSemanticSearchBody(searchKeyword, isRefresh = false)
         }
+    }
+
+    /** 推理列表待重试：用中断卡上的搜索词走同一套立即执行路径。 */
+    fun retryInterruptedSemanticSearch(keyword: String): Boolean {
+        val query = keyword.trim()
+        if (query.isBlank()) return false
+        deps.search.noteTypedQuery(query)
+        runSemanticSearch()
+        return true
     }
 
     private suspend fun runSemanticSearchBody(searchKeyword: String?, isRefresh: Boolean) {

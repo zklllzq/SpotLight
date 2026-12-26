@@ -45,7 +45,7 @@ class InferenceTaskCoordinatorDepartedPredecessorTest {
     @Test
     fun predecessorAlreadyDeparted_enqueuesWithoutDependency_andNotifiesResume() {
         enqueueTriage("triage-gone")
-        coordinator.taskCancelled("triage-gone")
+        coordinator.taskCancelledNow("triage-gone")
         released.clear()
 
         enqueueInsightWaitingFor("triage-gone")
@@ -75,7 +75,7 @@ class InferenceTaskCoordinatorDepartedPredecessorTest {
         assertEquals(AI_INSIGHT_WAITING_FOR_TRIAGE_PHASE, insightCard().dependencyPhase)
         assertEquals(emptyList<String>(), released.map { it.first })
 
-        coordinator.taskCancelled("triage-1")
+        coordinator.taskCancelledNow("triage-1")
 
         assertNull(insightCard().dependencyPhase)
         assertEquals(listOf("triage-1"), released.map { it.first })

@@ -45,39 +45,103 @@ object CloudInferenceTelemetry {
     ): T {
         val taskId = coroutineContext.getInferenceTaskId()
         val coord = coordinator ?: defaultCoordinator()
-        if (taskId == null || coord == null) return call()
-
-        coord.recordStage(taskId, "auth", "鉴权", 1L, detail = stagePowerDetail(coord, taskId))
-        InferenceTaskExecutionLogCapture.appendCloudApi(
-            taskId,
-            Log.DEBUG,
-            "[Gateway] Initializing HTTP/2 secure connection traceId=$taskId",
-        )
+        if (taskId != null && coord != null) {
+            coord.recordStage(taskId, "auth", "鉴权", 1L, detail = stagePowerDetail(coord, taskId))
+            InferenceTaskExecutionLogCapture.appendCloudApi(
+                taskId,
+                Log.DEBUG,
+                "[Gateway] Initializing HTTP/2 secure connection traceId=$taskId",
+            )
+            CloudHttpTimingContext.attach(taskId)
+        }
 
         val requestStart = System.currentTimeMillis()
-        CloudHttpTimingContext.attach(taskId)
         return try {
             val result = call()
-            val httpTiming = CloudHttpTimingRecorder.take(taskId)
-            val roundTripMs = elapsedMs(requestStart)
-            recordSuccessStages(coord, taskId, endpoint, requestStart, httpTiming)
-            if (result is ChatResponse) {
-                recordTokenUsageFromResponse(coord, taskId, result, httpTiming, roundTripMs)
+            if (taskId != null && coord != null) {
+                val httpTiming = CloudHttpTimingRecorder.take(taskId)
+                val roundTripMs = elapsedMs(requestStart)
+                recordSuccessStages(coord, taskId, endpoint, requestStart, httpTiming)
+                if (result is ChatResponse) {
+                    recordTokenUsageFromResponse(coord, taskId, result, httpTiming, roundTripMs)
+                }
             }
             result
         } catch (e: CancellationException) {
-            CloudHttpTimingRecorder.take(taskId)
+            if (taskId != null && coord != null) CloudHttpTimingRecorder.take(taskId)
             throw e
         } catch (e: HttpException) {
-            CloudHttpTimingRecorder.take(taskId)
-            recordHttpFailure(coord, taskId, endpoint, requestStart, e.code(), e.message())
+            if (taskId != null && coord != null) CloudHttpTimingRecorder.take(taskId)
+            val body = readHttpErrorBody(e)
+            logCloudHttpFailure(taskId, endpoint, e.code(), body)
+            if (taskId != null && coord != null) {
+                recordHttpFailure(
+                    coord,
+                    taskId,
+                    endpoint,
+                    requestStart,
+                    e.code(),
+                    formatHttpFailureDetail(e.code(), body, e.message()),
+                )
+            }
             throw e
         } catch (e: Exception) {
-            CloudHttpTimingRecorder.take(taskId)
-            recordGenericFailure(coord, taskId, endpoint, requestStart, e.message)
+            if (taskId != null && coord != null) {
+                CloudHttpTimingRecorder.take(taskId)
+                recordGenericFailure(coord, taskId, endpoint, requestStart, e.message)
+            }
             throw e
         } finally {
-            CloudHttpTimingContext.detach()
+            if (taskId != null && coord != null) CloudHttpTimingContext.detach()
+        }
+    }
+
+    internal const val HTTP_ERROR_BODY_LOG_MAX = 2_000
+
+    internal fun readHttpErrorBody(error: HttpException): String =
+        runCatching { error.response()?.errorBody()?.string().orEmpty() }
+            .getOrDefault("")
+            .trim()
+
+    internal fun clipHttpErrorBody(body: String, maxChars: Int = HTTP_ERROR_BODY_LOG_MAX): String {
+        val compact = body.replace('\r', ' ').replace('\n', ' ').trim()
+        if (compact.length <= maxChars) return compact
+        return compact.take(maxChars) + "…"
+    }
+
+    internal fun formatHttpFailureDetail(
+        httpStatus: Int,
+        body: String,
+        fallbackMessage: String?,
+    ): String {
+        val clipped = clipHttpErrorBody(body)
+        if (clipped.isNotBlank()) return "HTTP $httpStatus $clipped"
+        return fallbackMessage?.takeIf { it.isNotBlank() } ?: "HTTP $httpStatus"
+    }
+
+    internal fun logCloudHttpFailure(
+        taskId: String?,
+        endpoint: String,
+        httpStatus: Int,
+        body: String,
+    ) {
+        val clipped = clipHttpErrorBody(body)
+        val message = buildString {
+            append("[Gateway] POST /$endpoint HTTP/2 status=$httpStatus")
+            if (clipped.isNotBlank()) {
+                append(" body=")
+                append(clipped)
+            }
+        }
+        if (!taskId.isNullOrBlank()) {
+            InferenceTaskExecutionLogCapture.appendCloudApi(taskId, Log.WARN, message)
+        } else {
+            Log.w("LightSpotAPI", message)
+            com.xmankevin.lightspot.data.llm.inference.InferenceDiskLog.mirror(
+                Log.WARN,
+                "LightSpotAPI",
+                message,
+            )
         }
     }
 

@@ -1,4 +1,5 @@
 package com.xmankevin.lightspot.data.insight.profile
+import com.xmankevin.lightspot.data.prefs.ReadLinksDataStore
 
 import kotlinx.serialization.Serializable
 @Serializable
@@ -28,6 +29,12 @@ const val READING_FACT_INSIGHT_RECENT_MS = 3 * 24 * 60 * 60 * 1000L
 
 /** 有效阅读最低累计 dwell（ms）。 */
 const val READING_FACT_MIN_DWELL_MS = 3_000L
+
+/** 洞察计算用的未收藏阅读事实保留 1 年。已读名单和其它缓存仍按 7 天。 */
+const val READING_FACT_INSIGHT_RETENTION_MS = 365L * 24L * 60L * 60L * 1000L
+
+/** 画像总结和分流提示词只看这个窗口内的阅读事实，与已读名单同为 7 天。 */
+const val READING_FACT_PROMPT_WINDOW_MS = ReadLinksDataStore.READ_LINK_RETENTION_MS
 
 /** 阅读事实增量刷新触发门槛：距上次画像生成后累计新事实达到该数才 enqueue（其余由每日分流前兜底同步）。 */
 const val READING_FACTS_REFRESH_MIN_NEW_FACTS = 3

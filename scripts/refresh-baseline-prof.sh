@@ -112,17 +112,57 @@ sys.exit(f"{name} {outcome} {reason}")
 PY
 }
 
+# home.refresh 只等到刷新发起。列表还在换的时候找长文，对齐到一半卡会被换走。
+# 结束只看刷新状态：取消钮或「正在刷新 / 自动刷新中」。
+# 横屏下拉时左栏资讯卡会从观察里消失，不能拿有没有 article.card 当刷新结束。
+wait_home_refresh_idle() {
+  local _
+  for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60; do
+    lsctl_run observe.ui
+    if python3 - "$ROOT" <<'PY'
+import json, pathlib, sys
+root = pathlib.Path(sys.argv[1])
+files = sorted((root / "cli-sessions").glob("session-*/commands/*/response.json"), key=lambda p: p.stat().st_mtime)
+if not files:
+    raise SystemExit(1)
+data = json.loads(files[-1].read_text(encoding="utf-8"))
+ui = ((data.get("observe") or {}).get("ui") or {})
+screen = ui.get("screen") or []
+hits = [str(item) for item in (ui.get("hits") or [])]
+ids = [str(item.get("id") or "") for item in screen]
+busy_ids = {"home.refresh.cancel"}
+busy_text = ("正在刷新", "自动刷新中")
+if busy_ids.intersection(ids) or busy_ids.intersection(hits):
+    raise SystemExit(1)
+for item in screen:
+    blob = " ".join(
+        str(item.get(key) or "")
+        for key in ("id", "meaning", "text", "label")
+    )
+    if any(token in blob for token in busy_text):
+        raise SystemExit(1)
+PY
+    then
+      echo "首页刷新已停，列表可用来找长文" >&2
+      return 0
+    fi
+    sleep 1
+  done
+  echo "首页刷新 60 秒还没结束，不能找长文" >&2
+  return 1
+}
+
 scroll_home_pages() {
-  local i
-  for i in 1 2 3; do lsctl_run list.scroll.home; done
+  local _
+  for _ in 1 2 3; do lsctl_run list.scroll.home; done
 }
 
 # 打开设置子页前，先把这一行整页滑进可点空档。
 # 行中心落在应用底栏上时，打开命令仍会去点，结果点进底栏。
 place_settings_row() {
-  local page="$1" row="nav.settings.$1" i state
+  local page="$1" row="nav.settings.$1" state
   lsctl_run nav.tab.settings
-  for i in 1 2 3 4 5 6; do
+  for _ in 1 2 3 4 5 6; do
     lsctl_run observe.ui
     state="$(python3 - "$ROOT" "$row" "$SETTINGS_LIST_ORDER" <<'PY'
 import json, pathlib, sys
@@ -231,7 +271,7 @@ PY
 # 库里的下标和首页列表不是同一套。
 # 2500 字按设备长边（竖屏高度）标定。横屏视口更矮，门槛按当前屏幕高度同比缩小。
 fling_long_article() {
-  local dir link i screen_w screen_h long_edge min_chars decision
+  local dir link screen_w screen_h long_edge min_chars decision
   dir="$(mktemp -d)"
   if ! adb exec-out run-as "$DEBUG_PKG" cat databases/lightspot_lists.db > "$dir/lightspot_lists.db"; then
     rm -rf "$dir"
@@ -275,7 +315,7 @@ with open(out, "w", encoding="utf-8") as fh:
             fh.write(f"{size}\t{key}\n")
 PY
   link=""
-  for i in 1 2 3 4 5 6 7 8 9 10 11 12; do
+  for _ in 1 2 3 4 5 6 7 8 9 10 11 12; do
     lsctl_run observe.ui
     decision="$(python3 "$ROOT/scripts/baseline_walk_pick.py" long "$ROOT" "$dir/long.txt" "$screen_w" "$screen_h")"
     kind="${decision%%$'\t'*}"
@@ -323,6 +363,7 @@ walk_debug_pages() {
   # baseline 只采下拉路径，不把「有没有刷到新数据」当失败条件。
   lsctl_run nav.tab.home
   lsctl_home_pull_for_baseline
+  wait_home_refresh_idle
   lsctl_run home.feed.mode --enabled 0
   fling_long_article
   scroll_home_pages
@@ -361,7 +402,7 @@ walk_debug_pages() {
 # 这个入口只在 AI 分流列表里。普通列表没有。找的时候先拨到 AI 分流，
 # 中途被拨回普通列表也先拨回来，再观察、再整页滑动。
 open_large_topic_heap() {
-  local dir link i found kind id screen_w screen_h
+  local dir link found kind id screen_w screen_h
   dir="$(mktemp -d)"
   if ! adb exec-out run-as "$DEBUG_PKG" cat databases/lightspot_lists.db > "$dir/lightspot_lists.db"; then
     rm -rf "$dir"
@@ -390,7 +431,7 @@ with open(sys.argv[2], "w", encoding="utf-8") as fh:
 PY
   read -r screen_w screen_h < <(screen_pixels)
   link=""
-  for i in 1 2 3 4 5 6 7 8 9 10 11 12; do
+  for _ in 1 2 3 4 5 6 7 8 9 10 11 12; do
     lsctl_run home.feed.mode --enabled 1
     lsctl_run observe.ui
     found="$(python3 "$ROOT/scripts/baseline_walk_pick.py" more "$ROOT" "$dir/heaps.txt" "$screen_w" "$screen_h")"
@@ -485,7 +526,7 @@ restore_screen_awake() {
 restore_rotation() {
   [[ "$ROTATION_TOUCHED" == 1 ]] || return 0
   if [[ "$ORIG_WM_ROT" == lock* ]]; then
-    adb shell cmd window user-rotation $ORIG_WM_ROT >/dev/null 2>&1 || true
+    adb shell cmd window user-rotation "$ORIG_WM_ROT" >/dev/null 2>&1 || true
   else
     adb shell cmd window user-rotation free >/dev/null 2>&1 || true
   fi

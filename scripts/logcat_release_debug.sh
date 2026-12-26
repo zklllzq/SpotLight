@@ -9,7 +9,6 @@
 # 依赖：设备已安装两包之一或两者；adb logcat 支持 --uid=逗号列表（近期 platform-tools）。
 set -euo pipefail
 
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 SERIAL="${ADB_SERIAL:-}"
 CLEAR=0
 OUT=""
@@ -30,7 +29,7 @@ done
 ADB=(adb)
 [[ -n "$SERIAL" ]] && ADB=(adb -s "$SERIAL")
 
-if ! "${ADB[@]}" devices 2>/dev/null | grep -q $'\tdevice$'; then
+if ! grep -q $'\tdevice$' < <("${ADB[@]}" devices 2>/dev/null); then
   echo "adb: 无已连接设备" >&2
   exit 4
 fi

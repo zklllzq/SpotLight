@@ -27,7 +27,7 @@ class InferenceTaskCoordinatorDualLaneCancellationTest {
         coordinator.taskStarted("device-1", "生成中")
         coordinator.tryGrantForegroundLease("device-1")
 
-        coordinator.taskCancelled("cloud-1")
+        coordinator.taskCancelledNow("cloud-1")
 
         assertFalse(coordinator.holdsForegroundLease("cloud-1"))
         assertTrue(coordinator.holdsForegroundLease("device-1"))
@@ -45,7 +45,7 @@ class InferenceTaskCoordinatorDualLaneCancellationTest {
         coordinator.taskStarted("device-1", "生成中")
         coordinator.tryGrantForegroundLease("device-1")
 
-        coordinator.taskCancelled("device-1")
+        coordinator.taskCancelledNow("device-1")
 
         assertTrue(coordinator.holdsForegroundLease("cloud-1"))
         assertFalse(coordinator.holdsForegroundLease("device-1"))

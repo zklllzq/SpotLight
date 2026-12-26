@@ -64,6 +64,64 @@ internal fun expandSearchQueryKeywords(query: String): List<String> {
     return (base + extra).distinct()
 }
 
+/** 扩词检索串：原句加上通过门的扩展词，供二次向量检索。 */
+internal fun buildAiSearchRetrievalQuery(query: String, terms: Collection<String>): String {
+    val extra = terms.map { it.trim() }.filter { it.isNotBlank() }.distinct().take(8)
+    return (listOf(query.trim()) + extra).filter { it.isNotBlank() }.distinct().joinToString(" ")
+}
+
+/**
+ * 相关度与检索用的区分词：原句关键词，加上这次模型扩出来的词。
+ * 不靠内建别名表，也不按某个具体说法写死黑名单。
+ */
+internal fun searchDistinctiveAnchorTerms(query: String): Set<String> =
+    extractSearchQueryKeywords(query)
+        .map { normalizeSearchTextForMatching(it) }
+        .filter { it.length >= 2 && it !in SEARCH_FUNCTION_WORDS }
+        .toSet()
+
+internal fun searchTitleHitsDistinctiveAnchor(itemTitle: String, anchors: Set<String>): Boolean {
+    if (anchors.isEmpty()) return false
+    val title = normalizeSearchTextForMatching(itemTitle)
+    return anchors.any { anchor -> anchor.isNotBlank() && title.contains(anchor) }
+}
+
+internal fun searchRelevanceAnchorTerms(query: String, expansionTerms: Collection<String> = emptySet()): Set<String> {
+    val extra = expansionTerms.map { normalizeSearchTextForMatching(it) }
+        .filter { it.length >= 2 && it !in SEARCH_FUNCTION_WORDS }
+    return searchDistinctiveAnchorTerms(query) + extra
+}
+
+internal fun searchRetrievalAnchorTerms(query: String, expansionTerms: Collection<String> = emptySet()): List<String> =
+    searchRelevanceAnchorTerms(query, expansionTerms).toList()
+
+/** 模型扩词输出：按行和常见分隔符拆开，避免整句被长度门丢掉。 */
+internal fun parseQueryExpansionTerms(text: String): List<String> =
+    text.split(Regex("[\\n\\r,，、;；|/]+"))
+        .map { token ->
+            token.trim().trimStart { ch -> ch.isDigit() || ch == '.' || ch == ')' || ch == '、' || ch == '-' }
+                .trim()
+        }
+        .filter { it.isNotBlank() }
+        .distinct()
+        .take(30)
+
+private val SEARCH_FUNCTION_WORDS = setOf(
+    "的", "了", "是", "在", "有", "和", "与", "及", "或", "等",
+)
+
+/**
+ * 扩词收词：只做长度和明显垃圾过滤。
+ * 模型按当前搜索词给出的说法都收下，不要求命中内建别名表，也不按字面重合卡掉无重合的实体名。
+ */
+internal fun passesQueryExpansionTermGate(query: String, term: String): Boolean {
+    val t = term.trim()
+    if (t.length < 2 || t.length > 48) return false
+    if (t.all { ch -> ch == t[0] } && t.length >= 4) return false
+    if (normalizeSearchTextForMatching(t) in SEARCH_FUNCTION_WORDS) return false
+    return query.trim().isNotEmpty()
+}
+
 /** 别名词表：query 中可能出现的主体 → 扩展词，用于强召回与模糊语义。数据源为内建词表，可后续扩展为 DataStore 或本地文件。 */
 internal fun searchQuerySynonyms(keywords: List<String>): Set<String> {
     val out = mutableSetOf<String>()

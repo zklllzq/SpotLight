@@ -1,6 +1,8 @@
 package com.xmankevin.lightspot.data.insight.profile
 
+import com.xmankevin.lightspot.data.insight.store.ReadingInsightSnapshot
 import kotlinx.serialization.Serializable
+
 /**
  * 读者 AI 画像持久化快照：A 层自然语言总结 + B 层关注/NI 结构化特征 + C 层计数。
  */
@@ -24,6 +26,8 @@ data class AiUserProfile(
     /** B-阅读：有效阅读事实列表（≥3s 关页写入）。 */
     val readingFacts: List<AiProfileReadingFactRecord> = emptyList(),
     val readingFactsUpdatedAtMillis: Long = 0L,
+    /** D 层：阅读洞察周期快照，与画像同一份物理存储。 */
+    val readingInsightSnapshots: List<ReadingInsightSnapshot> = emptyList(),
 ) {
     fun hasFollowBLayer(): Boolean =
         topFollowTopics.isNotEmpty() || topFollowTags.isNotEmpty()

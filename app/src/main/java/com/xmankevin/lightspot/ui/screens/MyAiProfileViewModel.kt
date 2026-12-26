@@ -6,13 +6,19 @@ import androidx.lifecycle.viewModelScope
 import com.xmankevin.lightspot.AppContainer
 import com.xmankevin.lightspot.data.insight.profile.AiProfileReadingFactRecord
 import com.xmankevin.lightspot.data.insight.profile.AiUserProfile
+import com.xmankevin.lightspot.data.insight.profile.buildReadingInsightRelationGraph
 import com.xmankevin.lightspot.data.insight.profile.deriveReadingInsight
 import com.xmankevin.lightspot.data.insight.profile.hasPersistedProfile
+import com.xmankevin.lightspot.data.insight.profile.mergeReadingInsightDisclosure
+import com.xmankevin.lightspot.data.insight.profile.ReadingInsightDisclosure
 import com.xmankevin.lightspot.data.insight.profile.ReadingInsightPeriod
+import com.xmankevin.lightspot.data.insight.profile.ReadingInsightRelationGraph
 import com.xmankevin.lightspot.data.insight.profile.ReadingInsightTopicShare
 import com.xmankevin.lightspot.data.insight.profile.ReadingInsightDriftRow
+import com.xmankevin.lightspot.data.llm.engine.OnDeviceEmbedding
+import com.xmankevin.lightspot.data.prefs.FavoriteAutoSummaryDataStore
+import com.xmankevin.lightspot.data.prefs.TopicClassificationDataStore
 import com.xmankevin.lightspot.data.insight.store.ReadingInsightSnapshot
-import com.xmankevin.lightspot.data.prefs.ReadingInsightsDataStore
 import com.xmankevin.lightspot.data.prefs.OnDeviceLlmDataStore
 import com.xmankevin.lightspot.data.prefs.NotInterestedDataStore
 import com.xmankevin.lightspot.data.prefs.AiCapability
@@ -77,6 +83,8 @@ data class MyAiProfileUiState(
     val insightDriftRows: List<ReadingInsightDriftRow> = emptyList(),
     val insightBlindSpots: List<String> = emptyList(),
     val availableInsightPeriods: List<ReadingInsightPeriod> = emptyList(),
+    val insightPeriodMenuExpanded: Boolean = false,
+    val insightRelationGraph: ReadingInsightRelationGraph? = null,
 )
 
 sealed interface MyAiProfileUiEvent {
@@ -92,12 +100,14 @@ data class MyAiProfileViewModelDependencies(
     val aiProfileSettings: AiProfileSettingsDataStore,
     val inferenceTasks: InferenceTaskCoordinator,
     val aiProfileScheduler: AiProfileScheduler,
-    val insightsStore: ReadingInsightsDataStore,
     val onDeviceLlm: OnDeviceLlmDataStore,
     val notInterested: NotInterestedDataStore,
     val niVectors: VectorStore,
     val mainVectors: VectorStore,
     val preVecScheduler: PreVecScheduler,
+    val topicClassification: TopicClassificationDataStore,
+    val favoriteSummaries: FavoriteAutoSummaryDataStore,
+    val embedding: OnDeviceEmbedding,
 )
 
 /**
@@ -118,6 +128,7 @@ class MyAiProfileViewModel(
     private val awaitingKickoff = MutableStateFlow(false)
     private var kickoffTimeoutJob: Job? = null
     private var insightJob: Job? = null
+    private var relationJob: Job? = null
     private var requestedInsightPeriod = ReadingInsightPeriod.THIS_WEEK
 
     /** 已缓存资讯（Screen 只订本切片，不直读 feedRepository）。 */
@@ -149,6 +160,7 @@ class MyAiProfileViewModel(
                         )
                     }
                     refreshInsightDerived()
+                    refreshRelationGraph()
                 }
         }
         viewModelScope.launch {
@@ -168,7 +180,7 @@ class MyAiProfileViewModel(
             }
         }
         viewModelScope.launch {
-            deps.insightsStore.snapshotsFlow.collect { snapshots ->
+            deps.aiUserProfile.insightSnapshotsFlow.collect { snapshots ->
                 _uiState.update { it.copy(insightSnapshots = snapshots) }
                 refreshInsightDerived()
             }
@@ -209,7 +221,12 @@ class MyAiProfileViewModel(
 
     fun selectInsightPeriod(period: ReadingInsightPeriod) {
         requestedInsightPeriod = period
+        _uiState.update { it.copy(insightPeriodMenuExpanded = false) }
         refreshInsightDerived()
+    }
+
+    fun setInsightPeriodMenuExpanded(expanded: Boolean) {
+        _uiState.update { it.copy(insightPeriodMenuExpanded = expanded) }
     }
 
     fun onFillArticleClick(link: String) {
@@ -253,6 +270,87 @@ class MyAiProfileViewModel(
         }
     }
 
+    /** 关注和排斥倾向不跟阅读洞察周期走。首帧先画主题到标签，短语向量只在模型已加载时补。 */
+    private fun refreshRelationGraph() {
+        relationJob?.cancel()
+        relationJob = viewModelScope.launch {
+            val state = _uiState.value
+            val profile = state.profile
+            if (profile == null) {
+                _uiState.update { it.copy(insightRelationGraph = null) }
+                return@launch
+            }
+            // 去重要拿一年的阅读标题逐条比，和建图一起放后台。
+            val (disclosure, graph) = withContext(computeDispatcher) {
+                val merged = mergeReadingInsightDisclosure(
+                    followTopics = profile.topFollowTopics,
+                    followTags = profile.topFollowTags,
+                    niThemes = profile.notInterestedThemes,
+                    sourceTitles = state.readingFacts.map { it.title },
+                )
+                merged to buildRelationGraph(merged.followTopics, merged.followTags, merged.niThemes)
+            }
+            _uiState.update { it.copy(insightRelationGraph = graph) }
+            enrichInsightRelationGraph(disclosure)
+        }
+    }
+
+    private suspend fun enrichInsightRelationGraph(disclosure: ReadingInsightDisclosure) {
+        val phraseVectors = encodeTagPhraseVectors(disclosure.followTags)
+        if (phraseVectors.isEmpty()) return
+        val enriched = withContext(computeDispatcher) {
+            buildRelationGraph(
+                followTopics = disclosure.followTopics,
+                followTags = disclosure.followTags,
+                niThemes = disclosure.niThemes,
+                tagPhraseVectors = phraseVectors,
+            )
+        }
+        if (enriched != _uiState.value.insightRelationGraph) {
+            _uiState.update { it.copy(insightRelationGraph = enriched) }
+        }
+    }
+
+    private suspend fun buildRelationGraph(
+        followTopics: List<String>,
+        followTags: List<String>,
+        niThemes: List<String>,
+        tagPhraseVectors: Map<String, FloatArray> = emptyMap(),
+    ): ReadingInsightRelationGraph {
+        val tagToTopic = deps.topicClassification.getTagToTopic()
+        val favoriteLinks = deps.favorites.getFavoriteLinks()
+        val summaries = deps.favoriteSummaries.getAll()
+        val favoriteTagsByLink = summaries.mapNotNull { (link, entry) ->
+            if (link !in favoriteLinks) return@mapNotNull null
+            if (!entry.hasSuccessfulEnhancePayload()) return@mapNotNull null
+            val tags = entry.tags.map { it.trim() }.filter { it.isNotEmpty() }
+            if (tags.isEmpty()) null else link to tags
+        }.toMap()
+        val articleVectorsByLink = if (deps.mainVectors.isAvailable() && favoriteTagsByLink.isNotEmpty()) {
+            deps.mainVectors.getVectorsByIds(favoriteTagsByLink.keys)
+        } else {
+            emptyMap()
+        }
+        return buildReadingInsightRelationGraph(
+            followTopics = followTopics,
+            followTags = followTags,
+            niThemes = niThemes,
+            tagToTopic = tagToTopic,
+            favoriteTagsByLink = favoriteTagsByLink,
+            articleVectorsByLink = articleVectorsByLink,
+            tagPhraseVectors = tagPhraseVectors,
+        )
+    }
+
+    private suspend fun encodeTagPhraseVectors(tags: List<String>): Map<String, FloatArray> {
+        if (tags.isEmpty() || !deps.embedding.isLoaded()) return emptyMap()
+        val encoded = deps.embedding.encodeBatch(tags) ?: return emptyMap()
+        if (encoded.size != tags.size) return emptyMap()
+        return tags.mapIndexedNotNull { index, tag ->
+            encoded[index].takeIf { it.isNotEmpty() }?.let { tag to it }
+        }.toMap()
+    }
+
     private suspend fun refreshInsightDisabledReason() {
         val choice = deps.onDeviceLlm.getModelChoiceForCapability(
             AiCapability.AI_USER_PROFILE,
@@ -284,6 +382,7 @@ class MyAiProfileViewModel(
                 )
             }
             refreshInsightDerived()
+            refreshRelationGraph()
         }
     }
 
@@ -375,12 +474,14 @@ class MyAiProfileViewModel(
                             aiProfileSettings = AppContainer.aiProfileSettingsDataStore,
                             inferenceTasks = AppContainer.inferenceTaskCoordinator,
                             aiProfileScheduler = AppContainer.aiProfileScheduler,
-                            insightsStore = AppContainer.readingInsightsDataStore,
                             onDeviceLlm = AppContainer.onDeviceLlmDataStore,
                             notInterested = AppContainer.notInterestedDataStore,
                             niVectors = AppContainer.notInterestedVectorStore,
                             mainVectors = AppContainer.vectorStore,
                             preVecScheduler = AppContainer.preVecScheduler,
+                            topicClassification = AppContainer.topicClassificationDataStore,
+                            favoriteSummaries = AppContainer.favoriteAutoSummaryDataStore,
+                            embedding = AppContainer.onDeviceEmbedding,
                         ),
                     ) as T
             }

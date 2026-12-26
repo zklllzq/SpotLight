@@ -157,7 +157,8 @@ class SearchCoordinator(
         linkToItem: Map<String, FeedItem>?,
         autoSummaryByLink: Map<String, FavoriteAutoSummaryEntry>,
         flowId: String?,
-        llmExpandedSynonyms: Set<String>? = null
+        llmExpandedSynonyms: Set<String>? = null,
+        retrievalQuery: String = query,
     ): Pair<List<String>, Boolean> {
         // 第5项：确认 VectorStore 与预向量化数据一致，便于确认真实原因
         withContext(Dispatchers.IO) {
@@ -182,7 +183,7 @@ class SearchCoordinator(
             throw OnDeviceEmbeddingSearchException.loadFailed()
         }
         val tKnn = System.currentTimeMillis()
-        val vectorWithScores = semanticSearchHelper.semanticSearchWithScores(query, k = SEMANTIC_SEARCH_TOP_K)
+        val vectorWithScores = semanticSearchHelper.semanticSearchWithScores(retrievalQuery, k = SEMANTIC_SEARCH_TOP_K)
         val knnMs = System.currentTimeMillis() - tKnn
         Log.i(TAG_AI_SEMANTIC, "phase=embed_knn flowId=$flowId k=$SEMANTIC_SEARCH_TOP_K candidate_count=${vectorWithScores.size} knn_ms=$knnMs")
         val keywords = expandSearchQueryKeywords(query)
@@ -202,9 +203,18 @@ class SearchCoordinator(
         val withLightRules = AiSearchRanking.rerankVectorSubset(vectorWithScores, titleBoostById)
             .map { id -> id to ((vectorWithScores.firstOrNull { it.first == id }?.second ?: 0f).toDouble()) }
         val rrfMs = System.currentTimeMillis() - tRrf
-        val links = AiSearchRanking.resolveSkippingBrokenHits(withLightRules.map { it.first }) { id ->
-            linkToItem == null || linkToItem.containsKey(id)
-        }.take(20)
+        val scoreById = vectorWithScores.toMap()
+        val relevanceAnchors = searchRelevanceAnchorTerms(query, llmExpandedSynonyms.orEmpty())
+        val links = AiSearchRanking.filterByRelevanceFloor(
+            rankedIds = AiSearchRanking.resolveSkippingBrokenHits(withLightRules.map { it.first }) { id ->
+                linkToItem == null || linkToItem.containsKey(id)
+            },
+            scoreById = scoreById,
+            lexicalHit = { id ->
+                val item = linkToItem?.get(id)
+                item != null && searchTitleHitsDistinctiveAnchor(item.title, relevanceAnchors)
+            },
+        )
         val isLowRelevance =
             vectorWithScores.firstOrNull()?.second?.let { it < SEMANTIC_LOW_RELEVANCE_THRESHOLD } == true
         coroutineContext.getInferenceTaskId()?.let { taskId ->
@@ -226,7 +236,8 @@ class SearchCoordinator(
         linkToItem: Map<String, FeedItem>? = null,
         autoSummaryByLink: Map<String, FavoriteAutoSummaryEntry> = emptyMap(),
         flowId: String? = null,
-        llmExpandedSynonyms: Set<String>? = null
+        llmExpandedSynonyms: Set<String>? = null,
+        retrievalQuery: String = query,
     ): Pair<List<String>, Boolean> {
         if (llmTaskRouter.isCapabilityDisabled(AiCapability.SEMANTIC_SEARCH)) {
             return emptyList<String>() to false
@@ -235,7 +246,15 @@ class SearchCoordinator(
         val shouldUseOnDevice = modelChoice == ModelChoice.ALWAYS_ON_DEVICE ||
             (modelChoice == ModelChoice.ON_DEVICE_WHEN_OFFLINE && !isNetworkAvailable())
         return when {
-            shouldUseOnDevice -> runOnDevicePath(query, rawKeywordResults, linkToItem, autoSummaryByLink, flowId, llmExpandedSynonyms)
+            shouldUseOnDevice -> runOnDevicePath(
+                query,
+                rawKeywordResults,
+                linkToItem,
+                autoSummaryByLink,
+                flowId,
+                llmExpandedSynonyms,
+                retrievalQuery,
+            )
             !isNetworkAvailable() -> {
                 Log.i(TAG_AI_SEMANTIC, "phase=cloud_skip flowId=$flowId reason=no_network")
                 emptyList<String>() to false
@@ -509,10 +528,25 @@ class SearchCoordinator(
                         )
                     }
                     Log.i(TAG_AI_SEMANTIC, "phase=prevectorized_only flowId=$flowId")
-                    computeAiOrderedLinks(trimmed, rawKeywordResults = rawKeywordResultsForAi, linkToItem = linkToItem, autoSummaryByLink = autoSummaryByLink, flowId = flowId, llmExpandedSynonyms = emptySet())
+                    computeAiOrderedLinks(
+                        trimmed,
+                        rawKeywordResults = rawKeywordResultsForAi,
+                        linkToItem = linkToItem,
+                        autoSummaryByLink = autoSummaryByLink,
+                        flowId = flowId,
+                        llmExpandedSynonyms = emptySet(),
+                        retrievalQuery = trimmed,
+                    )
                 }
             } else {
-                computeAiOrderedLinks(trimmed, rawKeywordResults = rawKeywordResultsForAi, linkToItem = linkToItem, autoSummaryByLink = autoSummaryByLink, flowId = flowId)
+                computeAiOrderedLinks(
+                    trimmed,
+                    rawKeywordResults = rawKeywordResultsForAi,
+                    linkToItem = linkToItem,
+                    autoSummaryByLink = autoSummaryByLink,
+                    flowId = flowId,
+                    retrievalQuery = trimmed,
+                )
             }
         } catch (e: OnDeviceEmbeddingSearchException) {
             Log.w(TAG_AI_SEMANTIC, "phase=embed_failed flowId=$flowId kind=${e.kind} message=${e.message}")
@@ -564,6 +598,10 @@ class SearchCoordinator(
                     autoSummaryByLink = autoSummaryByLink,
                     flowId = flowId,
                     llmExpandedSynonyms = terms,
+                    retrievalQuery = buildAiSearchRetrievalQuery(
+                        trimmed,
+                        searchRetrievalAnchorTerms(trimmed, terms),
+                    ),
                 )
             }
         }

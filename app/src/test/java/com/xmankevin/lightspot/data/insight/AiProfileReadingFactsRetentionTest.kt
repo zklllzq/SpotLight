@@ -8,6 +8,8 @@ import org.junit.Test
 
 import com.xmankevin.lightspot.data.insight.profile.AiProfileReadingFactRecord
 import com.xmankevin.lightspot.data.insight.profile.READING_FACT_INSIGHT_RECENT_MS
+import com.xmankevin.lightspot.data.insight.profile.READING_FACT_INSIGHT_RETENTION_MS
+import com.xmankevin.lightspot.data.insight.profile.READING_FACT_PROMPT_WINDOW_MS
 import com.xmankevin.lightspot.data.insight.profile.computeReadingEngagementRatio
 import com.xmankevin.lightspot.data.insight.profile.filterRecentReadingFactsForInsight
 import com.xmankevin.lightspot.data.insight.profile.filterRetainedReadingFacts
@@ -16,15 +18,29 @@ import com.xmankevin.lightspot.data.insight.profile.recomputeReadingFactEngageme
 class AiProfileReadingFactsRetentionTest {
 
     @Test
-    fun filterRetained_keepsFavoritesAndRecent() {
+    fun filterRetained_keepsFavoritesAndInsightYear() {
         val now = 1_700_000_000_000L
         val facts = listOf(
-            fact("old", now - ReadLinksDataStore.READ_LINK_RETENTION_MS - 1),
-            fact("fav-old", now - ReadLinksDataStore.READ_LINK_RETENTION_MS - 1),
+            fact("week-old", now - ReadLinksDataStore.READ_LINK_RETENTION_MS - 1),
+            fact("year-old", now - READING_FACT_INSIGHT_RETENTION_MS - 1),
+            fact("fav-old", now - READING_FACT_INSIGHT_RETENTION_MS - 1),
             fact("recent", now - 1_000L),
         )
         val retained = filterRetainedReadingFacts(facts, favoriteLinks = setOf("fav-old"), now = now)
-        assertEquals(setOf("fav-old", "recent"), retained.map { it.link }.toSet())
+        assertEquals(setOf("week-old", "fav-old", "recent"), retained.map { it.link }.toSet())
+    }
+
+    @Test
+    fun promptWindow_staysSevenDaysWhileStorageKeepsYear() {
+        val now = 1_700_000_000_000L
+        assertEquals(ReadLinksDataStore.READ_LINK_RETENTION_MS, READING_FACT_PROMPT_WINDOW_MS)
+        val facts = listOf(
+            fact("month-old", now - 30L * 24L * 60L * 60L * 1000L),
+            fact("fav-old", now - 30L * 24L * 60L * 60L * 1000L),
+            fact("recent", now - 1_000L),
+        )
+        val forPrompt = filterRetainedReadingFacts(facts, setOf("fav-old"), now, READING_FACT_PROMPT_WINDOW_MS)
+        assertEquals(setOf("fav-old", "recent"), forPrompt.map { it.link }.toSet())
     }
 
     @Test

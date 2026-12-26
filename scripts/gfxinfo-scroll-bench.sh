@@ -54,7 +54,7 @@ ORIG_WM_ROT="$(adb shell cmd window user-rotation 2>/dev/null | tr -d '\r' || tr
 
 restore_rotation() {
   if [[ "$ORIG_WM_ROT" == lock* ]]; then
-    adb shell cmd window user-rotation $ORIG_WM_ROT >/dev/null 2>&1 || true
+    adb shell cmd window user-rotation "$ORIG_WM_ROT" >/dev/null 2>&1 || true
   else
     adb shell cmd window user-rotation free >/dev/null 2>&1 || true
   fi
@@ -115,7 +115,7 @@ assert_foreground() {
 # 结果是 total=0 帧的空数据。adb 无法解带密码的锁屏，只能提前拦下让人工解锁。
 assert_unlocked() {
   local locked
-  locked="$(adb shell dumpsys window 2>/dev/null | grep -m1 -o 'mDreamingLockscreen=[a-z]*' | cut -d= -f2)"
+  locked="$(grep -m1 -o 'mDreamingLockscreen=[a-z]*' < <(adb shell dumpsys window 2>/dev/null) | cut -d= -f2)"
   if [[ "$locked" == "true" ]]; then
     echo "[bench] 设备处于锁屏，滑动会被 keyguard 吞掉（total=0 帧）。请人工解锁后重跑。" >&2
     exit 3

@@ -10,9 +10,11 @@ import com.xmankevin.lightspot.AppContainer
 import com.xmankevin.lightspot.data.llm.InferenceTaskCoordinator
 import com.xmankevin.lightspot.data.llm.orchestration.dailyPodcastDisplayTitle
 import com.xmankevin.lightspot.data.llm.podcast.PodcastCapabilityCreateGate
+import com.xmankevin.lightspot.data.podcast.PodcastGeneratingReconcilePolicy
 import com.xmankevin.lightspot.data.podcast.PodcastPlaybackCoordinator
 import com.xmankevin.lightspot.data.podcast.generation.PodcastService
 import com.xmankevin.lightspot.data.prefs.AiCapability
+import com.xmankevin.lightspot.data.prefs.InterruptedTaskDataStore
 import com.xmankevin.lightspot.data.prefs.ModelChoice
 import com.xmankevin.lightspot.data.prefs.OnDeviceLlmDataStore
 import com.xmankevin.lightspot.data.prefs.PodcastEntry
@@ -38,6 +40,7 @@ data class PodcastViewModelDependencies(
     val playback: PodcastPlaybackCoordinator,
     val inferenceTasks: InferenceTaskCoordinator,
     val podcastService: PodcastService,
+    val interruptedTasks: InterruptedTaskDataStore,
     val isPodcastCapabilityDisabled: suspend () -> Boolean,
     val onDeviceLlm: OnDeviceLlmDataStore,
     val topicClassification: TopicClassificationDataStore,
@@ -108,10 +111,8 @@ class PodcastViewModel(
     }
 
     /**
-     * 兜底收敛「播客卡片仍是生成中但任务列表已无任务」：将孤儿生成态标记为失败，避免 UI 残留。
-     *
-     * 新建或重试任务后，[PodcastService] 会先有短暂准备期才将 taskId 写入 [InferenceTaskCoordinator]；
-     * 若缺少 [PodcastEntry.generationStartedAt] 与宽限期，会在第一次 DataStore 回放时误标为失败。
+     * 播客卡仍显示生成中时，只按推理队列和同一套待重试快照收敛。
+     * 快照已在，立刻改失败并沿用待重试原因；两边都没有时才用宽限期挡住刚入队的窗口。
      */
     private fun reconcileStaleGeneratingEntries(entries: List<PodcastEntry>) {
         if (!isReconcilingGeneratingEntries.compareAndSet(false, true)) return
@@ -119,19 +120,21 @@ class PodcastViewModel(
             try {
                 val queueState = deps.inferenceTasks.queueState.value
                 val activeTaskIds = (queueState.runningTasks + queueState.queuedTasks).map { it.taskId }.toSet()
+                val interruptedByTaskId = deps.interruptedTasks.getList().associateBy { it.taskId }
                 val now = System.currentTimeMillis()
-                val staleGenerating = entries.filter {
-                    it.status == PodcastStatus.GENERATING && it.id !in activeTaskIds
-                }.filter {
-                    val ref = if (it.generationStartedAt > 0L) it.generationStartedAt else it.createdAt
-                    now - ref >= GENERATING_COORDINATOR_GRACE_MS
-                }
-                staleGenerating.forEach { entry ->
+                entries.forEach { entry ->
+                    val decision = PodcastGeneratingReconcilePolicy.decide(
+                        entry = entry,
+                        activeTaskIds = activeTaskIds,
+                        interruptedByTaskId = interruptedByTaskId,
+                        nowMs = now,
+                    )
+                    if (!decision.markFailed) return@forEach
                     playback.saveEntry(
                         entry.copy(
                             status = PodcastStatus.FAILED,
-                            failureReason = entry.failureReason ?: "任务已中断，可点击重试"
-                        )
+                            failureReason = entry.failureReason ?: decision.failureReason,
+                        ),
                     )
                 }
             } finally {
@@ -165,6 +168,7 @@ class PodcastViewModel(
     fun generatePodcast(entry: PodcastEntry) {
         viewModelScope.launch {
             if (toastIfPodcastCapabilityDisabled()) return@launch
+            deps.interruptedTasks.removeByTaskId(entry.id)
             _state.update { it.copy(isGenerating = true) }
             try {
                 deps.podcastService.generatePodcast(entry)
@@ -275,12 +279,6 @@ class PodcastViewModel(
     }
 
     companion object {
-        /**
-         * 新建/重试播客后，在任务登记到 [InferenceTaskCoordinator] 之前会存在短暂窗口；
-         * 低于此时长不把「GENERATING 且不在队列」判定为孤儿，避免误判为失败。
-         */
-        private const val GENERATING_COORDINATOR_GRACE_MS = 20_000L
-
         fun todayDate(): String = com.xmankevin.lightspot.util.time.todayDateYmd()
         /** 近七天日期（含今天），从今天到 6 天前，用于每日播客日期选择。 */
         fun last7DaysDates(): List<String> = com.xmankevin.lightspot.util.time.last7DaysDatesYmd()
@@ -295,6 +293,7 @@ class PodcastViewModel(
                             playback = AppContainer.podcastPlaybackCoordinator,
                             inferenceTasks = AppContainer.inferenceTaskCoordinator,
                             podcastService = AppContainer.podcastService,
+                            interruptedTasks = AppContainer.interruptedTaskDataStore,
                             isPodcastCapabilityDisabled = {
                                 AppContainer.llmTaskRouter.isCapabilityDisabled(AiCapability.PODCAST)
                             },

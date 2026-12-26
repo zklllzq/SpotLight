@@ -40,7 +40,7 @@ if [[ ! -f "$APK_REL" ]]; then
   exit 3
 fi
 
-if ! "${ADB_SH[@]}" devices 2>/dev/null | grep -q $'\tdevice$'; then
+if ! grep -q $'\tdevice$' < <("${ADB_SH[@]}" devices 2>/dev/null); then
   echo "adb: 无已连接设备，已编译 APK 于 $APK_REL，请连 USB/无线调试后重试。" >&2
   exit 4
 fi
