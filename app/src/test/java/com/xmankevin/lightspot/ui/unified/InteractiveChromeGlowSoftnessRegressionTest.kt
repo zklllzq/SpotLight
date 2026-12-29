@@ -58,7 +58,7 @@ import com.xmankevin.lightspot.ui.unified.chrome.InteractiveChromeGlowReleasePea
 /**
  * 光晕柔化守卫（tasks 3.1 / 3.5，需求 4）。
  *
- * 铁律：柔化**只许加羽化，不许变暗**（mem-076 / mem-087 / `anr-no-degrade-visual-motion.mdc`）。故本测同时锁三面：
+ * 铁律：柔化**只许加羽化，不许变暗**（mem-076 / `anr-no-degrade-visual-motion.mdc`）。故本测同时锁三面：
  *
  * 1. **峰值不降**：包络在 t=0 恒为 1，HDR 的 0.66 与 SDR 的 peakAlpha 上限字面量未被下调
  * 2. **柔化不提亮**：次级 halo 用 over 合成，合成包络处处 ≤ 1 且中心恰为 1

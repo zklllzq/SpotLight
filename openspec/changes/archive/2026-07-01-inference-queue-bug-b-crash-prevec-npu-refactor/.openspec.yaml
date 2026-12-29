@@ -1,0 +1,4 @@
+change: inference-queue-bug-b-crash-prevec-npu-refactor
+title: AI 速览空退 38 秒空窗、LazyColumn key 重复 crash、预向量化 NPU 争用判定单一来源
+status: implemented
+created: 2026-07-01

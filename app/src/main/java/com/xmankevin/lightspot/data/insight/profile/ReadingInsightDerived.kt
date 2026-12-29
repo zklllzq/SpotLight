@@ -58,10 +58,7 @@ fun readingInsightLiveBlindSpots(
     period: ReadingInsightPeriod,
     nowMs: Long,
 ): List<String> = if (facts.isEmpty()) {
-    snapshot?.blindSpots.orEmpty().mapNotNull { spot ->
-        val quoted = QuotedInsightTopic.find(spot)?.groupValues?.getOrNull(1)
-        if (quoted != null && qualifyReadingInsightPhrase(quoted) == null) null else spot
-    }
+    snapshot?.blindSpots.orEmpty().mapNotNull { readingInsightBlindSpotPhrase(it) }.take(ReadingInsightSignalCardMax)
 } else {
     readingInsightBlindSpots(
         facts = facts,
@@ -148,5 +145,3 @@ private fun blindSpotFillLinks(
 
 private fun cleanTopics(raw: List<String>): List<String> =
     raw.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
-
-private val QuotedInsightTopic = Regex("「([^」]+)」")

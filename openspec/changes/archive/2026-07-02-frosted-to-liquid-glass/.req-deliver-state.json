@@ -1,0 +1,161 @@
+{
+  "phase": "7",
+  "last_hard_stop": "DONE",
+  "gates": {
+    "STOP_1": "passed",
+    "STOP_2": "passed",
+    "STOP_3": "passed",
+    "STOP_4": "passed",
+    "STOP_5": "passed",
+    "STOP_6": "skipped",
+    "PHASE_7": "passed",
+    "git_committed": true
+  },
+  "decisions": [
+    {
+      "id": "init-project-root",
+      "value": "/Users/kevincheung/Desktop/Cursor/LightSpot"
+    },
+    {
+      "id": "init-change-name",
+      "value": "frosted-to-liquid-glass"
+    },
+    {
+      "id": "init-explore-path",
+      "value": "explore"
+    },
+    {
+      "id": "init-version-code",
+      "value": "14701"
+    },
+    {
+      "id": "init-gate",
+      "value": "start-phase1"
+    },
+    {
+      "id": "stop1-d-1",
+      "value": "opt-split",
+      "note": "拆为 UnifiedSectionLabel 组标签 + UnifiedCard 内容卡"
+    },
+    {
+      "id": "stop1-d-2",
+      "value": "ios-26.5-target",
+      "note": "以 iOS 26.5 液态玻璃效果为目标定首版参数；C3 后搁置"
+    },
+    {
+      "id": "stop1-d-3",
+      "value": "opt-global",
+      "note": "文案：开启后应用界面使用液态玻璃效果，需 Android 13+"
+    },
+    {
+      "id": "stop1-d-4",
+      "value": "opt-cleanup",
+      "note": "一并清理 TopBarFrostedHorizontalPlate 死代码"
+    },
+    {
+      "id": "stop1-gate",
+      "value": "opt-next-critic"
+    },
+    {
+      "id": "stop2-d-c-perf-disclaimer",
+      "value": "subtitle-perf-note",
+      "note": "开关副标题增加可能影响性能的说明"
+    },
+    {
+      "id": "stop2-d-c-priority",
+      "value": "P0",
+      "note": "方案 C 是 P0；C3 后搁置待 haze-liquidglass 发布"
+    },
+    {
+      "id": "stop2-d-c-habits-same-change",
+      "value": "same-change",
+      "note": "我的习惯卡片重构同 change"
+    },
+    {
+      "id": "stop2-d-2",
+      "value": "opt-keep-off",
+      "note": "方案 C 默认关（坚持 INIT 决策）"
+    },
+    {
+      "id": "stop2-d-5",
+      "value": "opt-respect-b-no-effect",
+      "note": "31-32 尊重 true 值但走方案 B（无影响）"
+    },
+    {
+      "id": "stop2-d-6",
+      "value": "opt-bar-only-cards-normal",
+      "note": "仅顶栏液态 + 卡片规范化（卡片不模糊）"
+    },
+    {
+      "id": "stop2-gate",
+      "value": "opt-next-propose"
+    },
+    {
+      "id": "stop3-surface",
+      "value": "opt-android-native"
+    },
+    {
+      "id": "stop3-visual-review",
+      "value": "opt-visual-review-no"
+    },
+    {
+      "id": "stop4-0c-bis",
+      "value": "opt-b-ideal"
+    },
+    {
+      "id": "stop4-0f-mode",
+      "value": "opt-hold-scope"
+    },
+    {
+      "id": "stop4-ios265-gate",
+      "value": "opt-b-realmachine-hard-gate",
+      "note": "C3 决策：方案 C 搁置，硬 gate 移至后续 change"
+    },
+    {
+      "id": "stop4-gate",
+      "value": "opt-prep-apply"
+    },
+    {
+      "id": "stop5-agsl-path",
+      "value": "opt-wait-official",
+      "note": "C3：等 haze-liquidglass 官方发布"
+    },
+    {
+      "id": "stop5-gate",
+      "value": "user-skip-phase6",
+      "note": "用户跳过 Phase 6 真机验收，直接进入 Phase 7"
+    }
+  ],
+  "version_bump": {
+    "versionName": "1.4.7.01",
+    "versionCode": 14701,
+    "reason": "user explicit in INIT"
+  },
+  "doc_refresh": "done",
+  "graphify_bootstrap": "exists",
+  "project_root": "/Users/kevincheung/Desktop/Cursor/LightSpot",
+  "project_memory": {
+    "exists": true,
+    "path": "openspec/project-memory.md",
+    "phase7_merge": "done"
+  },
+  "okf_knowledge": {
+    "sync": "done",
+    "memory_concepts": 41,
+    "capabilities": 18
+  },
+  "visual_preview": {
+    "enabled": false,
+    "required": false,
+    "opt_out_reason": "user-stop3-visual-review-no",
+    "approved": true
+  },
+  "updated_at": "2026-07-02T12:00:00+08:00",
+  "surface": "android-native",
+  "release_install": {
+    "device": "31715590",
+    "package": "com.xmankevin.lightspot",
+    "gradle_task": "installRelease",
+    "result": "BUILD SUCCESSFUL in 1m 23s"
+  }
+}

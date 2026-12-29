@@ -1,0 +1,48 @@
+---
+description: Screen 禁直读 AppContainer；仅进程门控豁免。页面数据必须经本页 ViewModel。
+alwaysApply: true
+---
+
+# Screen 禁直读 AppContainer（铁律）
+
+> **用户已明确**：`ui/screens/*Screen.kt` 的页面 Composable 不得直读 `AppContainer` 拿页面数据；必须只订本页 ViewModel。豁免仅进程门控，不得扩大。
+
+## 必须
+
+- 每个 `*Screen` 只订阅**本页 ViewModel** 的 UiState / StateFlow / Flow（含 Factory 装配、Activity 级作用域）。
+- 页面数据（`*DataStore` / `*Repository` / `*Coordinator` / 整表 Flow / 写库）全部经该 ViewModel。
+- 新增或改 Screen：有数据订阅就先有本页 VM；禁止再在 Composable 里写 `AppContainer.xxxDataStore` / `AppContainer.feedRepository` / `AppContainer.inferenceTaskCoordinator` 等。
+
+## 禁止
+
+- Screen 函数体（及同文件内被该 Screen 直接调用的私有函数）直读 `AppContainer` 获取或写入页面数据
+- 把「方便一下」的 `collectAsState(AppContainer.*)` / `LaunchedEffect { AppContainer.*.getAll() }` 留在 Screen
+- 为某篇资讯、某个源写 Screen 内硬编码特例来绕过 VM
+- 把进程门控豁免扩大成「Screen 里随便碰 `llmTaskRouter` / Coordinator」
+
+## 进程门控豁免（仅此三条，且不得当数据订阅）
+
+| 调用 | 用途 |
+|---|---|
+| `AppContainer.setUiPerformanceProtected` | 导航/面板/进退页时的性能保护窗 |
+| `AppContainer.appResumedFlow` | 进程从后台回到前台（如首页自动刷新） |
+| `AppContainer.llmTaskRouter.ensureEmbeddingLoaded` | 进页触发 embedding 加载（能力页） |
+
+守卫识别：`AppContainer.setUiPerformanceProtected` / `AppContainer.appResumedFlow` / `AppContainer.llmTaskRouter`（仅 `ensureEmbeddingLoaded`；取消任务、整理队列等必须进 VM）。
+
+**不是豁免**：`readLaterDataStore`、`favoritesDataStore`、`articleInsightDataStore`、`topicClassificationDataStore`、`inferenceTaskCoordinator`、`interruptedTaskDataStore`、`feedRepository`、`podcastDataStore`、`watchlistDataStore`、`briefBuilderDataStore`、`cancelCloudTask` 等一切页面数据与任务操作。
+
+## 允许留在非 Screen
+
+- `ViewModel` / `ViewModel.Factory` 内装配 `AppContainer`
+- `Application` / `MainActivity` / 导航壳 / `AppContainer` 自身
+- 非 Screen 的队列绑定（如 `InferenceTaskListQueueBindings` 的 per-task flow）
+- 共用仓库（如 `data/insight/TopicTagSelectionRepository`）
+
+## 必须跑通
+
+```bash
+./gradlew :app:testReleaseUnitTest \
+  --tests 'com.xmankevin.lightspot.ui.screens.SettingsScreenNoAppContainerGuardTest' \
+  --tests 'com.xmankevin.lightspot.ui.screens.HomeScreenSubscriptionGuardTest'
+```

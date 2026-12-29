@@ -1,0 +1,4 @@
+- [架构锚点] 前台 AI 须经 ForegroundTaskExecutor 租约后再 HTTP/JNI；禁止业务层抢先 taskStarted 或 reportToInferenceTaskList=false 裸云端请求 | scene: foreground-task-lease | source: Phase5 | confidence: high
+- [用户强调] 禁止单场景补丁/按 taskType 特判修复排队与执行脱节；须统一门禁 | scene: foreground-task-lease | source: session | confidence: high
+- [边界与禁区] 修复前台排队问题时禁止改 chip 边距/行高腾 overflow 空间 | scene: chip-layout-margins | source: session | confidence: high
+- [测试与验证] 云端前台并行复现须查 logcat lease_granted/lease_released 时序，不能只看 UI phase | scene: foreground-task-lease | source: Phase6 | confidence: high

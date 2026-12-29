@@ -1,0 +1,18 @@
+{
+  "id": "perf",
+  "title": "冷启动 / 滚动 / 开文章",
+  "why": "阶段 0 · 12A 数字基线。仪器化 macrobenchmark 禁止。",
+  "install": {
+    "package": "com.xmankevin.lightspot.debug",
+    "versionName": "1.4.9.02-debug",
+    "lastUpdateTime": "2026-09-15 12:20:38"
+  },
+  "forbidden": ["nav.settings.data_cleanup", "pane-leftover", "pane-then-open"],
+  "steps": [
+    {"kind": "host", "id": "am force-stop + am start -W", "capture": "TotalTime/WaitTime/LaunchState"},
+    {"kind": "lsctl", "id": "ping"},
+    {"kind": "lsctl", "id": "observe.ui", "note": "等到 left=news 且 hits 有 article.card"},
+    {"kind": "lsctl", "id": "serial", "args": {"id": "scroll-home", "run": true}},
+    {"kind": "lsctl", "id": "serial", "args": {"id": "article-open-pin", "run": true}}
+  ]
+}

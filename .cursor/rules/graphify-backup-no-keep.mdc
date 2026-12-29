@@ -1,0 +1,21 @@
+---
+description: graphify update 日期备份目录始终删除、禁止入库
+alwaysApply: true
+---
+
+# graphify 与性能记录只留本机（写死）
+
+> **用户已明确**：全部图谱目录和性能记录是本地私有目录，始终不提交、不推送到 GitHub。`graphify update` 产生的日期备份目录仍须删除，不得当作未提交改动挂着。
+
+## 禁止
+
+- `git add` / commit / push `graphify-out/` 下任何文件（含 `graph.json`、`graph.html`、`GRAPH_REPORT.md`、`manifest.json`）
+- `git add` / commit / push `tools/perf/traces/` 或任何 `*.perfetto-trace`
+- 保留 `graphify-out/YYYY-MM-DD/`（或同类日期戳备份）不删
+- 用备份目录或主图谱的超大 `graph.json` 行数误报「还有几万未 commit」
+
+## 必须
+
+- `graphify-out/` 与 `tools/perf/traces/` 只留在本机。`.gitignore` 已整目录忽略。
+- 每次 `graphify update`（含 Phase 7 subagent）成功后：**立即** `rm -rf graphify-out/YYYY-MM-DD/`（当日及任何残留日期目录）
+- 若工具又把图谱或性能记录写进暂存区，从索引移除，不要推送。本地文件保留。

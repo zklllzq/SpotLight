@@ -1,0 +1,130 @@
+{
+  "phase": "7-done",
+  "last_hard_stop": "DONE",
+  "gates": {
+    "init-gate": "start-phase1",
+    "stop1-gate": "next-critic",
+    "stop1-surface": "mobile-native",
+    "stop2-gate": "next-propose",
+    "stop3-gate": "next-audit",
+    "stop4-gate": "prep-apply",
+    "stop5-gate": "next-deliver-qa",
+    "preqa-gate": "skip-pre-qa",
+    "stop6-gate": "user-verified-ok",
+    "PHASE_7": "passed",
+    "git_committed": true
+  },
+  "decisions": [
+    {"id": "init-project-root", "value": "lightspot"},
+    {"id": "init-change-name", "value": "v14708-rotation-page-state-preserve"},
+    {"id": "init-explore-path", "value": "explore"},
+    {"id": "init-gate", "value": "start-phase1"},
+    {"id": "stop1-surface", "value": "mobile-native"},
+    {"id": "stop1-gate", "value": "next-critic"},
+    {"id": "stop2-a1", "value": "must-fix-before-propose"},
+    {"id": "stop2-a2", "value": "no-freeze-duration-change"},
+    {"id": "stop2-a3", "value": "must-fix-before-propose"},
+    {"id": "stop2-a4", "value": "must-fix-before-propose"},
+    {"id": "stop2-s1", "value": "must-fix-before-propose"},
+    {"id": "stop2-s2", "value": "must-fix-before-propose"},
+    {"id": "stop2-s3", "value": "accept-risk"},
+    {"id": "stop2-s4", "value": "must-fix-before-propose"},
+    {"id": "stop2-s5", "value": "must-fix-before-propose"},
+    {"id": "stop2-p0", "value": "accept-risk"},
+    {"id": "stop2-gate", "value": "next-propose"},
+    {"id": "stop3-visual-review", "value": "visual-review-no"},
+    {"id": "stop3-gate", "value": "next-audit"},
+    {"id": "phase4-stages", "value": ["s-0b-health","s-1-ceo","s-2b-plan-design","s-3-eng","s-4-investigate"]},
+    {"id": "phase4-gate", "value": "prep-apply"},
+    {"id": "stop5-gate", "value": "next-deliver-qa"},
+    {"id": "preqa-gate", "value": "skip-pre-qa"},
+    {"id": "stop6-gate", "value": "user-verified-ok"}
+  ],
+  "version_bump": true,
+  "version_bump_target": "1.4.7.08",
+  "version_bump_authorized": true,
+  "doc_refresh": true,
+  "graphify_bootstrap": "exists",
+  "project_root": "/Users/kevincheung/Desktop/Cursor/LightSpot",
+  "change_name": "v14708-rotation-page-state-preserve",
+  "change_root": "/Users/kevincheung/Desktop/Cursor/LightSpot/openspec/changes/archive/2026-07-14-v14708-rotation-page-state-preserve",
+  "archive_path": "/Users/kevincheung/Desktop/Cursor/LightSpot/openspec/changes/archive/2026-07-14-v14708-rotation-page-state-preserve",
+  "plan_path": "/Users/kevincheung/.cursor/plans/l2_page-state_rotation_preserve_bbb3a8c6.plan.md",
+  "project_memory": {
+    "exists": true,
+    "path": "/Users/kevincheung/Desktop/Cursor/LightSpot/openspec/project-memory.md",
+    "phase7_merge": {
+      "change": "v14708-rotation-page-state-preserve",
+      "added": 8,
+      "merged": 0,
+      "removed": 5,
+      "superseded_ids": [],
+      "sections": ["边界与禁区", "用户强调", "历史反复", "架构锚点", "实现陷阱"]
+    }
+  },
+  "okf_knowledge": {
+    "path": "/Users/kevincheung/Desktop/Cursor/LightSpot/openspec/knowledge",
+    "okf_version": "0.1",
+    "last_sync_change": "v14708-rotation-page-state-preserve",
+    "concepts": {
+      "memory": 101,
+      "capabilities": 20,
+      "changes": 2,
+      "playbooks": 1
+    }
+  },
+  "git_commits": {
+    "A": "62a77f88",
+    "B": "cb30f06d",
+    "C": "286f94a0",
+    "D": "9b3baadd"
+  },
+  "scope": {
+    "surface": "android-native",
+    "version": "1.4.7.08",
+    "versionCode": 14708,
+    "exclude": ["expandedPodcastEntry", "PodcastFullScreenSlideLayer"]
+  },
+  "must_fix_before_propose": [
+    "Preserver delegates ArticleHeavyContentGate with spec+unit equivalence (A1)",
+    "No beginFreeze duration change (A2 user decision)",
+    "Podcast scroll namespace podcast:article_pane in design (A3)",
+    "LocalHomeFeedSkipInitialListAnimations only L2/L3 subtree (A4)",
+    "All L2 at least mechanism D (S1)",
+    "Inference L3 bootstrap+presented this release (S2)",
+    "Landscape L2 Push slide in PagerLayers (S4)",
+    "PortraitForegroundPageCaptureHost L2 animation in 1.4.7.08 (S5)"
+  ],
+  "visual_preview": {
+    "enabled": false,
+    "required": false,
+    "opt_out_reason": "user-stop3-visual-review-no",
+    "approved": true,
+    "platforms": ["android"]
+  },
+  "phase5_status": {
+    "mechanisms": {
+      "A_preserver": "completed",
+      "B_bootstrap_core": "completed",
+      "B_screen_wiring": "completed",
+      "C_shouldResetSelection": "completed",
+      "C_screen_wiring": "completed",
+      "D_animation_suppression": "completed",
+      "E_scroll_hoist": "completed",
+      "landscape_l2_push": "completed",
+      "portrait_host_verify": "completed",
+      "l3_l4_wiring": "completed"
+    },
+    "version_bump": "completed (14708 / 1.4.7.08, release APK verified)",
+    "docs_refresh": "completed (README + UPGRADE §1.4.7.08)",
+    "regression_tests": "all green",
+    "manual_qa": "passed (release 1.4.7.08 真机 12 场景全 pass)",
+    "blocked": []
+  },
+  "phase6_status": {
+    "pre_qa": "skipped",
+    "manual_qa": "12/12 pass",
+    "open_defects": []
+  },
+  "updated_at": "2026-07-14T18:35:00+08:00"
+}

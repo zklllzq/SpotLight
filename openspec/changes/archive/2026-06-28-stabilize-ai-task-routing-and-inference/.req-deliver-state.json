@@ -1,0 +1,156 @@
+{
+  "phase": "7",
+  "last_hard_stop": null,
+  "gates": {
+    "init": "start-phase1",
+    "PHASE_7": "passed",
+    "git_committed": true
+  },
+  "decisions": [
+    {
+      "id": "init-project-root",
+      "value": "/Users/kevincheung/Desktop/Cursor/LightSpot"
+    },
+    {
+      "id": "init-change-name",
+      "value": "stabilize-ai-task-routing-and-inference"
+    },
+    {
+      "id": "init-explore-path",
+      "value": "explore-then-analyst"
+    },
+    {
+      "id": "init-gate",
+      "value": "start-phase1"
+    },
+    {
+      "id": "stop1-surface",
+      "value": "mobile-native"
+    },
+    {
+      "id": "stop1-d-ai-triage-priority",
+      "value": "accept-assumption"
+    },
+    {
+      "id": "stop1-d-ai-insight-wait-ui",
+      "value": "show-card-in-queued-group"
+    },
+    {
+      "id": "stop1-d-prevec-foreground-goal",
+      "value": "balanced-low-impact-progress"
+    },
+    {
+      "id": "stop1-gate",
+      "value": "next-critic"
+    },
+    {
+      "id": "stop2-d-state-enum",
+      "value": "must-fix-before-propose"
+    },
+    {
+      "id": "stop2-d-cross-backend-priority",
+      "value": "must-fix-before-propose"
+    },
+    {
+      "id": "stop2-d-ai-insight-wait-card",
+      "value": "must-fix-before-propose"
+    },
+    {
+      "id": "stop2-d-prevec-progress-threshold",
+      "value": "must-fix-before-propose"
+    },
+    {
+      "id": "stop2-d-background-keepalive-fallback",
+      "value": "must-fix-before-propose"
+    },
+    {
+      "id": "stop2-d-feed-refresh-success-semantics",
+      "value": "must-fix-before-propose"
+    },
+    {
+      "id": "stop2-d-feed-field-change-refresh",
+      "value": "must-fix-before-propose"
+    },
+    {
+      "id": "stop2-d-npu-benchmark-baseline",
+      "value": "must-fix-before-propose"
+    },
+    {
+      "id": "stop2-d-continuous-task-stability",
+      "value": "must-fix-before-propose"
+    },
+    {
+      "id": "stop2-d-scope-staging",
+      "value": "must-fix-before-propose"
+    },
+    {
+      "id": "stop2-gate",
+      "value": "next-propose"
+    },
+    {
+      "id": "stop3-surface",
+      "value": "android-native"
+    },
+    {
+      "id": "stop3-visual-review",
+      "value": "visual-review-no"
+    },
+    {
+      "id": "stop3-gate",
+      "value": "next-audit"
+    },
+    {
+      "id": "stop4-gate",
+      "value": "prep-apply"
+    },
+    {
+      "id": "dev-gate",
+      "value": "start-apply"
+    },
+    {
+      "id": "stop5-gate",
+      "value": "next-deliver-qa"
+    },
+    {
+      "id": "preqa-gate",
+      "value": "skip-pre-qa"
+    },
+    {
+      "id": "stop6-gate",
+      "value": "user-verified-ok"
+    }
+  ],
+  "version_bump": {
+    "requested": false,
+    "reason": "调用消息未明示版本号，禁止修改版本字段。"
+  },
+  "doc_refresh": {
+    "required": true,
+    "completed": true,
+    "reason": "README/UPGRADE refreshed in Phase 5 and verified Phase 7."
+  },
+  "graphify_bootstrap": "exists",
+  "graphify_update": "ok",
+  "project_root": "/Users/kevincheung/Desktop/Cursor/LightSpot",
+  "project_memory": {
+    "exists": true,
+    "path": "/Users/kevincheung/Desktop/Cursor/LightSpot/openspec/project-memory.md",
+    "last_change": "stabilize-ai-task-routing-and-inference",
+    "entries_count": 13,
+    "phase7_merge": true
+  },
+  "okf_knowledge": {
+    "path": "/Users/kevincheung/Desktop/Cursor/LightSpot/openspec/knowledge",
+    "okf_version": "0.1",
+    "last_sync_change": "stabilize-ai-task-routing-and-inference",
+    "concepts": 14,
+    "capabilities": 16
+  },
+  "visual_preview": {
+    "enabled": false,
+    "required": false,
+    "opt_out_reason": "user-stop3-visual-review-no",
+    "approved": true
+  },
+  "updated_at": "2026-06-28T16:00:00+08:00"
+}

@@ -24,7 +24,7 @@ import kotlin.math.sin
  *
  * 于是「柔化」由三件**叠加项**承担，而非把核摊宽：次级 halo（外圈层次）、偏心柔球融合（非圆核）、运动
  * 拖尾。峰值按构造不变——包络归一为**单位峰值**函数，两条路径各自乘自己的峰值上限（HDR 0.66、SDR
- * `peakAlpha`）（mem-076 / mem-087：柔化不得变相降亮，也不得变相提亮）。
+ * `peakAlpha`）（mem-076：柔化不得变相降亮，也不得变相提亮）。
  *
  * GLSL 无法调用 Kotlin，故 `.frag` 内镜像同一组系数，由
  * [com.xmankevin.lightspot.ui.unified.InteractiveChromeGlowSoftnessRegressionTest] 逐个字面量比对锁死。

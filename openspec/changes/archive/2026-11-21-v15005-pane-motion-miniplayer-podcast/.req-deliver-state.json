@@ -1,0 +1,339 @@
+{
+  "phase": "7",
+  "last_hard_stop": "STOP_5",
+  "change_name": "v15005-pane-motion-miniplayer-podcast",
+  "change_root": "/Users/kevincheung/Desktop/Cursor/LightSpot/openspec/changes/v15005-pane-motion-miniplayer-podcast",
+  "project_root": "/Users/kevincheung/Desktop/Cursor/LightSpot",
+  "status": "active",
+  "surface": "android-native",
+  "branch": "req/v15005-pane-motion-miniplayer-podcast",
+  "git_branch": {
+    "name": "req/v15005-pane-motion-miniplayer-podcast",
+    "created_by_skill": true
+  },
+  "updated_at": "2026-11-21T00:57:00+08:00",
+  "skip_specs": false,
+  "doc_refresh": {
+    "readme": "README.md",
+    "upgrade": "UPGRADE.md"
+  },
+  "visual_preview": {
+    "enabled": false,
+    "required": false,
+    "opt_out_reason": "user-stop3-visual-review-no",
+    "approved": true
+  },
+  "propose_blocked_by": [],
+  "version_bump": {
+    "versionName": "1.5.0.05",
+    "versionCode": 15005,
+    "authorized": true,
+    "source": "需求原文写明版本 1.5.0.05；过关时写明 versionCode 更新到 15005。本关未改 gradle"
+  },
+  "openspec_validate": {
+    "phase3": "passed",
+    "phase7": "passed",
+    "archived": "passed"
+  },
+  "gates": {
+    "INIT": "passed",
+    "STOP_1": "passed",
+    "STOP_2": "passed",
+    "STOP_3": "passed",
+    "STOP_4": "passed",
+    "DEV_SWITCH": "passed",
+    "STOP_5": "passed",
+    "PHASE_7": "passed",
+    "git_committed": true,
+    "rag_indexed": true
+  },
+  "decisions": [
+    {
+      "id": "init-project-root",
+      "value": "/Users/kevincheung/Desktop/Cursor/LightSpot"
+    },
+    {
+      "id": "init-change-name",
+      "value": "v15005-pane-motion-miniplayer-podcast"
+    },
+    {
+      "id": "init-git-branch",
+      "value": "create-branch"
+    },
+    {
+      "id": "init-explore-path",
+      "value": "explore-then-analyst"
+    },
+    {
+      "id": "init-gate",
+      "value": "start-phase1",
+      "text": "用户写 A，并要求 versionCode 更新到 15005"
+    },
+    {
+      "id": "stop1-d-island-extra",
+      "value": "accept-assumption",
+      "text": "这次只做迷你播放器，以及点它打开全页的动效。光球、栏目沉下去、下滑收拢、角标不做。"
+    },
+    {
+      "id": "stop1-d-cloud-timeout",
+      "value": "need-user-input",
+      "status": "superseded",
+      "supersededBy": "stop1-d-cloud-timeout-2",
+      "text": "用户要自己说清楚范围。"
+    },
+    {
+      "id": "stop1-d-cloud-timeout-2",
+      "value": "all-cloud-calls",
+      "text": "所有云端请求都加长，不单是播客写稿。具体加到多少秒还没写死。"
+    },
+    {
+      "id": "stop1-d-offscreen-card",
+      "value": "need-user-input",
+      "status": "superseded",
+      "supersededBy": "stop1-d-offscreen-card-2",
+      "text": "看得到的卡缩回去已说清。滑出屏幕时怎么收，用户要自己说清楚。"
+    },
+    {
+      "id": "stop1-d-offscreen-card-2",
+      "value": "user-text",
+      "status": "superseded",
+      "supersededBy": "stop1-d-offscreen-split",
+      "text": "横屏转竖屏、竖屏转横屏分开问。"
+    },
+    {
+      "id": "stop1-d-offscreen-land-to-port",
+      "value": "user-text",
+      "text": "卡在竖屏视图内：往卡的位置缩回。卡不在竖屏视图内：朝卡所在的上或下缩放并飞出，以屏幕上边或下边为边界，飞出位置不能太远。"
+    },
+    {
+      "id": "stop1-d-offscreen-port-to-land",
+      "value": "user-text",
+      "text": "页面缩放并朝父栏飞。飞的方向按卡超出屏幕的那一侧。须设定最大垂直飞出偏移，具体数值未定。"
+    },
+    {
+      "id": "stop1-gate",
+      "value": "next-critic",
+      "text": "两题已答完，去挑漏洞生效。"
+    },
+    {
+      "id": "stop2-d-fly-distance",
+      "value": "must-fix-before-propose",
+      "status": "superseded",
+      "supersededBy": "stop2-d-fly-split",
+      "text": "飞出距离必须在写方案前定死。"
+    },
+    {
+      "id": "stop2-d-fly-land-to-port",
+      "value": "quarter-screen",
+      "text": "横转竖：可以飞出屏幕外，但不超过屏幕高度的四分之一。"
+    },
+    {
+      "id": "stop2-d-fly-port-to-land",
+      "value": "user-text",
+      "text": "竖转横：垂直方向最多偏出大约四分之一个父栏的高度。"
+    },
+    {
+      "id": "stop2-d-cloud-seconds",
+      "value": "must-fix-before-propose",
+      "status": "superseded",
+      "supersededBy": "stop2-d-cloud-seconds-value",
+      "text": "秒数必须在写方案前定死。"
+    },
+    {
+      "id": "stop2-d-cloud-seconds-value",
+      "value": "seconds-60",
+      "text": "所有云端请求的整次等待加到 60 秒。播客写稿和短请求用同一个秒数。"
+    },
+    {
+      "id": "stop2-d-non-card-entry",
+      "value": "must-fix-before-propose",
+      "status": "superseded",
+      "supersededBy": "stop2-d-non-card-same",
+      "text": "非资讯卡入口必须在写方案前说清。"
+    },
+    {
+      "id": "stop2-d-non-card-same",
+      "value": "same-as-card",
+      "text": "设置一行、播客一条、再下一层，和资讯卡同一套：看得到就缩回，看不到就按方向飞出。"
+    },
+    {
+      "id": "stop2-d-back-empty-tab",
+      "value": "must-fix-before-propose",
+      "status": "superseded",
+      "supersededBy": "stop2-d-back-empty-rule",
+      "text": "当前栏没有子页时的返回必须在写方案前说清。"
+    },
+    {
+      "id": "stop2-d-back-empty-rule",
+      "value": "do-not-close-hidden",
+      "text": "不去关背后那一栏。当前栏没有子页，就按这个栏目自己的返回，没有就退出。"
+    },
+    {
+      "id": "stop2-gate",
+      "value": "next-propose",
+      "text": "四件已说清，去写方案生效。"
+    },
+    {
+      "id": "stop3-spec-scope",
+      "value": "behavior-change",
+      "text": "会改用户看得到的返回、换页、迷你播放器和云端等待，已写规格。"
+    },
+    {
+      "id": "stop3-surface",
+      "value": "android-native"
+    },
+    {
+      "id": "stop3-visual-review",
+      "value": "visual-review-no"
+    },
+    {
+      "id": "stop3-d-half-visible",
+      "value": "partial-counts",
+      "text": "露出一截也算还在眼前，缩回那张卡。"
+    },
+    {
+      "id": "stop3-gate",
+      "value": "next-audit"
+    },
+    {
+      "id": "stop4-sections",
+      "value": "audit-all",
+      "text": "问题、代码健康、产品、界面、实现和测试、根因都审。"
+    },
+    {
+      "id": "stop4-d-cloud-60",
+      "value": "accept-concern",
+      "text": "60 秒先做。长口播稿仍可能超时，这个顾虑接受。"
+    },
+    {
+      "id": "stop4-d-same-height",
+      "value": "confirm",
+      "text": "两个入口一样高时，新页从下方进入。"
+    },
+    {
+      "id": "stop4-d-pure-distance",
+      "value": "confirm",
+      "text": "飞出距离用新增的纯计算测试，不引用不存在的类名。"
+    },
+    {
+      "id": "stop4-gate",
+      "value": "prep-apply"
+    },
+    {
+      "id": "dev-gate",
+      "value": "start-apply"
+    },
+    {
+      "id": "stop5-gate",
+      "value": "user-verified-ok",
+      "text": "用户选择已经在真机上看过，没问题"
+    }
+  ],
+  "effective_decisions": {
+    "init-project-root": "/Users/kevincheung/Desktop/Cursor/LightSpot",
+    "init-change-name": "v15005-pane-motion-miniplayer-podcast",
+    "init-git-branch": "create-branch",
+    "init-explore-path": "explore-then-analyst",
+    "init-gate": "start-phase1",
+    "stop1-d-island-extra": "accept-assumption",
+    "stop1-d-cloud-timeout-2": "all-cloud-calls",
+    "stop1-d-offscreen-land-to-port": "卡在竖屏视图内往卡缩回；不在视图内朝卡的上或下飞出，以屏幕上下边为界，不能飞太远",
+    "stop1-d-offscreen-port-to-land": "缩放并朝父栏飞，方向按卡超出的那一侧，须有最大垂直偏移",
+    "stop1-surface": "mobile-native",
+    "stop1-capture": "capture-no",
+    "stop1-gate": "next-critic",
+    "stop2-d-fly-land-to-port": "quarter-screen",
+    "stop2-d-fly-port-to-land": "垂直方向最多偏出大约四分之一个父栏的高度",
+    "stop2-d-cloud-seconds-value": "seconds-60",
+    "stop2-d-non-card-same": "same-as-card",
+    "stop2-d-back-empty-rule": "do-not-close-hidden",
+    "stop2-d-mini-dismiss": "不做全页往下拖收回",
+    "stop2-gate": "next-propose",
+    "stop3-spec-scope": "behavior-change",
+    "stop3-surface": "android-native",
+    "stop3-visual-review": "visual-review-no",
+    "stop3-d-half-visible": "partial-counts",
+    "stop3-gate": "next-audit",
+    "stop4-sections": "audit-all",
+    "stop4-d-cloud-60": "accept-concern",
+    "stop4-d-same-height": "confirm",
+    "stop4-d-pure-distance": "confirm",
+    "stop4-gate": "prep-apply",
+    "dev-gate": "start-apply",
+    "stop5-gate": "user-verified-ok"
+  },
+  "project_memory": {
+    "exists": true,
+    "path": "openspec/project-memory.md",
+    "index": "openspec/project-memory-index.json",
+    "entries_count": 259,
+    "last_change": "v15005-pane-motion-miniplayer-podcast",
+    "phase7_merge": {
+      "added": 3,
+      "merged": 1,
+      "removed": 0,
+      "entries_count": 259
+    }
+  },
+  "graphify_bootstrap": "exists",
+  "okf_knowledge": {
+    "path": "/Users/kevincheung/Desktop/Cursor/LightSpot/openspec/knowledge",
+    "okf_version": "0.1",
+    "last_sync_change": "v15005-pane-motion-miniplayer-podcast",
+    "indexed_at": "2026-11-20T16:54:51Z",
+    "chunks": 454,
+    "stale": false,
+    "concepts": {
+      "memory": 259,
+      "capabilities": 80,
+      "changes": 4,
+      "playbooks": 1
+    }
+  },
+  "build_clean": {
+    "debug": {
+      "errors": 0,
+      "warnings": 0,
+      "command": "./gradlew :app:assembleDebug --warning-mode all"
+    },
+    "release": {
+      "errors": 0,
+      "warnings": 0,
+      "command": "./gradlew :app:assembleRelease --warning-mode all"
+    },
+    "tests": {
+      "command": "./gradlew :app:testReleaseUnitTest",
+      "tests": 4636,
+      "failures": 0,
+      "errors": 0,
+      "at": "2026-11-20T19:39:56+08:00"
+    },
+    "deferred_risks": [],
+    "device": {
+      "release_install": "Success 1.5.0.05 lastUpdateTime=2026-11-20 19:45:24 reason=install-dm",
+      "coldstart": "20261120-1945 median 197.5 drop_first_median 196.0 history_median 205.0"
+    }
+  },
+  "spec_reconcile": {
+    "change": "v15005-pane-motion-miniplayer-podcast",
+    "capabilities": [
+      "child-pane-entry-direction",
+      "podcast-fullscreen-presentation",
+      "bottom-capsule-island"
+    ],
+    "delta_updated": 3,
+    "drift_items_applied": 3,
+    "drift_items_skipped": 0
+  },
+  "archived_summary": {
+    "this_change": "valid",
+    "historical_failures": 8,
+    "archive": "2026-11-21-v15005-pane-motion-miniplayer-podcast",
+    "specsUpdated": true
+  },
+  "graphify_update": {
+    "exit": 0,
+    "html": true,
+    "backup_removed": true
+  }
+}

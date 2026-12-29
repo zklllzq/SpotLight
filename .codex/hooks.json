@@ -1,0 +1,15 @@
+{
+  "hooks": {
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/opt/homebrew/bin/python3 '/Users/kevincheung/Desktop/Cursor/LightSpot/.codex/hooks/lightspot-must-read-session-log.py'",
+            "timeout": 15
+          }
+        ]
+      }
+    ]
+  }
+}

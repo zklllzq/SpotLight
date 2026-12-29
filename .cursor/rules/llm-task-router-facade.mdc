@@ -1,0 +1,54 @@
+---
+description: LlmTaskRouter 只做端云路由门面，禁止再往里塞能力流水线
+globs: app/src/main/java/com/xmankevin/lightspot/data/llm/**
+alwaysApply: true
+---
+
+# LlmTaskRouter 只做门面（写死）
+
+> **用户已明确怒斥**：`LlmTaskRouter` 不是「所有 AI 业务实现的仓库」。按名字 + 装配 + `openspec/specs/ai-task-orchestration`，它是业务侧的端云路由器 / 门面。
+
+## 本该只做
+
+1. **路由决策**：读 `AiCapability` 运行方式 + 网络/部署 → `willUseOnDevice*` / `shouldUseOnDevice` / `isCapabilityDisabled*`
+2. **执行前准备**：按槽位加载/复用主 LLM、Embedding；档位回退；驻留预载/卸载；对外提供「能不能跑端侧」
+3. **引擎原语**：`generateWithTimeout`、`invokeCloudLlmForCapability`、进度标签（phase / backend / pipeline）
+4. **编排层的消费者**：队列/租约/历史归 Layer 2–3；Router 和 `PreVecScheduler` 一样去消费，不自己再当编排内核
+
+## 终态（写死）
+
+- **18 个 `AiCapability` 必须各有一个 `*Runner`**，一对一，禁止打包成 Brief 族 / Topic 族。
+- **调用方订 Runner**（ViewModel / Helper / Repository / Scheduler），禁止再订 `Router.generateX` / `triageX` / `translateX` / `buildX`。
+- Router 上 **不准长期残留** 能力入口。一行转发只允许出现在该能力正在搬家的过渡期；该刀守卫变绿后必须删函数名。
+- 尚无流水线的能力（如 `TOPIC_WATCHLIST_ANALYSIS`）也要先占 Runner 文件，禁止第一行写进 Router。
+
+## 禁止再往 LlmTaskRouter.kt 加
+
+- 某能力的拼 prompt / 分批 / JSON 修复 / 质量门 / 业务重试
+- 任务排队、双 lane 租约、历史卡（→ `InferenceTaskCoordinator` / Lease / History）
+- 何时 bump 分流、何时开速览（→ `HomeForegroundPipeline` / Scheduler）
+- 结果落库、候选集、heap（→ `data/insight` + DataStore）
+- 后台向量化车道（→ `prevec/*`）
+
+## 新能力 / 改现有能力流水线
+
+- **必须**落在该能力的 `*Runner.kt`（或已有独立 helper：`InboxTriageTopicCatalog`、`OnDeviceTranslate*`、`AiProfileRunner`）
+- 范本：`AiProfileRunner`（自己拼 prompt / 解析 / 落库；Router 只提供 `willUseOnDevice` / `runCapabilityPrompt` 骨架 / 引擎）
+- **禁止**把「Router 上留一行转发」写成终态；过渡期过后调用方必须改订 Runner
+- **云端**：新能力只加 `*Runner` + `invokeCloudLlmForCapability`（`chatText` / `chatJson`）。**禁止**给 `DeepSeekCloudEngine` 加第 4 个对外方法；**禁止**再引入 `SummaryService` / `generateArticleSummary` / `completeCloudPrompt` 一类厨房入口
+
+## 拆出时允许
+
+- 把 Router 里已有流水线搬到 Runner，Router 方法变薄或删除
+- 源码守卫 `LlmTaskRouterFacadeGuardTest` 允许函数名**减少**，禁止**新增**
+
+## 子包（1.4.9.03）
+
+`data/llm` 根目录只留 Router / 共享编排入口（≤15 个 kt）。能力流水线在 `data/llm/<capability>/`，云端队列在 `cloud/`，争用策略在 `prevec/NativeInferenceContentionPolicy`。
+
+## 必须跑通
+
+```bash
+./gradlew :app:testReleaseUnitTest --tests 'com.xmankevin.lightspot.data.llm.LlmTaskRouterFacadeGuardTest'
+./gradlew :app:testReleaseUnitTest --tests 'com.xmankevin.lightspot.data.llm.DeepSeekCloudEngineGuardTest'
+```

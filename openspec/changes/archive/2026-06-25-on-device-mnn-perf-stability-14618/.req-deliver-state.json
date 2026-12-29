@@ -1,0 +1,23 @@
+{
+  "phase": "7",
+  "last_hard_stop": "done",
+  "change_name": "on-device-mnn-perf-stability-14618",
+  "change_root": "openspec/changes/archive/2026-06-25-on-device-mnn-perf-stability-14618",
+  "project_root": "/Users/kevincheung/Desktop/Cursor/LightSpot",
+  "gates": {
+    "INIT": "passed",
+    "PHASE_1": "passed",
+    "PHASE_2": "passed",
+    "PHASE_3": "passed",
+    "STOP_6": "passed",
+    "PHASE_7": "passed",
+    "git_committed": true
+  },
+  "audit_verdict": "可实施",
+  "decisions": [
+    { "id": "phase7-d-sync", "value": "sync-then-archive" },
+    { "id": "phase7-d-commit", "value": "commit-now" },
+    { "id": "stop6-gate", "value": "user-verified-ok" }
+  ],
+  "updated_at": "2026-06-25T12:30:00+08:00"
+}

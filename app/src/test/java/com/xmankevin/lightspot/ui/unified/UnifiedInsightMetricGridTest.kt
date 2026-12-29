@@ -30,5 +30,13 @@ class UnifiedInsightMetricGridTest {
         assertFalse(grid.hasCode("minIntrinsicHeight"))
         assertTrue(grid.hasCode("animateContentSize = false"))
         assertTrue(grid.hasCode("IntrinsicSize.Max"))
+        assertFalse(grid.hasCode("tileFooter"))
+        assertTrue(grid.hasCode("showTrailingArrow"))
+        assertTrue(grid.hasCode("KeyboardArrowRight"))
+        // 同一行等高时文字从卡片顶部排起，只有箭头自己垂直居中。
+        assertFalse(grid.hasCode("verticalAlignment = Alignment.CenterVertically"))
+        assertTrue(grid.hasCode("Modifier.align(Alignment.CenterVertically)"))
+        assertFalse(grid.hasCode("UnifiedCapsuleButton"))
+        assertFalse(grid.hasCode("UnifiedInsightSignalCard"))
     }
 }

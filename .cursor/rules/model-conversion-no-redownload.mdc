@@ -1,0 +1,16 @@
+---
+description: LightSpot 模型转换/下载：有本地路径禁重下；禁默认 Hugging Face，优先魔搭
+globs: LightSpot/**
+alwaysApply: true
+---
+
+# 模型转换与下载
+
+## 禁止重复下载
+
+用户已给本地路径（ONNX/MNN/权重等）→ **直接**转换/推理，禁止再跑下载流程。仅当无本地路径或用户要求「从零下载」时才下载。
+
+## 下载源
+
+- **禁止**默认从 Hugging Face 下载，除非用户明确允许。
+- 网络下载优先 **魔搭 ModelScope**；未指定来源且未允许 HF 时不得用 HF。

@@ -1,0 +1,26 @@
+---
+description: 禁止统一弹窗默认路径拉满屏宽
+alwaysApply: true
+---
+
+# 统一弹窗宽度禁止拉满（写死）
+
+> **用户已明确**：统一弹窗默认宽度不得再回归「拉满屏宽」。
+> **背板**：方案 C 须 Activity 同窗 [UnifiedDialogOverlayLayer] 采页 Backdrop；宽度与采样分开约束。
+
+## 禁止
+
+- 裸 `Modifier.fillMaxWidth(0.9f)` / 无 max 约束的全宽卡片当默认弹窗宽
+- **先** `fillMaxWidth()` **再** `widthIn(max=560)`（外层已拉满，560 封顶失效，平板上背板巨宽）
+- 为修宽度而改回跨窗系统 `Dialog` 导致方案 C 背板采错（宽度用 [unifiedDialogCardWidth]，采样用同窗 overlay）
+
+## 必须
+
+- 同窗 overlay + [unifiedDialogCardWidth] 顺序：**padding(24) → widthIn(min=280, max=560) → fillMaxWidth()**
+- `usePlatformDefaultWidth = false` 仅全屏媒体等例外
+
+## 必须跑通
+
+```bash
+./gradlew :app:testReleaseUnitTest --tests 'com.xmankevin.lightspot.ui.unified.UnifiedDialogWidthRegressionTest'
+```

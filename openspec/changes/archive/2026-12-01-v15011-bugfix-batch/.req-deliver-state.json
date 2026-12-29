@@ -1,0 +1,249 @@
+{
+  "change": "v15011-bugfix-batch",
+  "phase": "7",
+  "last_hard_stop": "DONE",
+  "project_root": "/Users/kevincheung/Desktop/Cursor/LightSpot",
+  "change_root": "openspec/changes/archive/2026-12-01-v15011-bugfix-batch",
+  "git_branch": {
+    "name": "req/v15011-bugfix-batch",
+    "created_by_skill": true
+  },
+  "version_bump": {
+    "authorized": true,
+    "versionName": "1.5.0.11",
+    "versionCode": 15011
+  },
+  "skip_specs": false,
+  "openspec_validate": {
+    "phase3": "passed",
+    "phase7": "passed",
+    "archived": {
+      "this_change": "valid",
+      "historical_failures_do_not_block": true
+    }
+  },
+  "gates": {
+    "init-gate": "passed",
+    "stop1-gate": "passed",
+    "stop2-gate": "passed",
+    "stop3-gate": "passed",
+    "stop4-gate": "passed",
+    "dev-switch": "passed",
+    "dev-gate": "passed",
+    "stop5-gate": "passed",
+    "PHASE_7": "passed",
+    "git_committed": true,
+    "rag_indexed": true
+  },
+  "decisions": [
+    {
+      "id": "stop3-spec-scope",
+      "value": "behavior-change",
+      "label": "会改对外表现，要写规格（建议）",
+      "status": "active"
+    },
+    {
+      "id": "stop3-surface",
+      "value": "android-native",
+      "label": "安卓手机（建议）",
+      "status": "active"
+    },
+    {
+      "id": "stop3-visual-review",
+      "value": "visual-review-no",
+      "label": "不要出图，只看文字方案（建议）",
+      "status": "active"
+    },
+    {
+      "id": "stop3-gate",
+      "value": "next-audit",
+      "label": "可以，去审方案（建议）",
+      "status": "active"
+    },
+    {
+      "id": "stop4-d-1",
+      "value": "confirm",
+      "label": "就按现在的方案",
+      "status": "active"
+    },
+    {
+      "id": "stop4-d-2",
+      "value": "revise-plan",
+      "label": "方案要改→已修订claim双轨",
+      "status": "active"
+    },
+    {
+      "id": "stop4-d-2-confirm",
+      "value": "confirm",
+      "label": "就按现在的方案（claim双轨修订后）",
+      "status": "active"
+    },
+    {
+      "id": "stop4-gate",
+      "value": "prep-apply",
+      "label": "可以，准备开始写代码（建议）",
+      "status": "active"
+    },
+    {
+      "id": "dev-gate",
+      "value": "start-apply",
+      "label": "开始写代码（建议）",
+      "status": "active"
+    },
+    {
+      "id": "stop5-d-qa-all-pass",
+      "value": "all-pass",
+      "label": "全部通过，都勾成「通过」",
+      "status": "active",
+      "at": "2026-12-01T20:52:00+08:00"
+    },
+    {
+      "id": "stop5-d-retrospective-finalize",
+      "value": "finalize-as-is",
+      "label": "按现在这份定稿",
+      "status": "active",
+      "at": "2026-12-01T20:52:30+08:00"
+    },
+    {
+      "id": "stop5-d-coldstart-not-blocker",
+      "value": "not-open-defect",
+      "label": "不当成本次未关缺陷，继续收尾",
+      "status": "active",
+      "at": "2026-12-01T20:54:00+08:00"
+    },
+    {
+      "id": "stop5-gate",
+      "value": "user-verified-ok",
+      "label": "我已经在真机上看过了，没问题",
+      "status": "active",
+      "at": "2026-12-01T20:55:00+08:00"
+    },
+    {
+      "id": "stop7-sync-strategy",
+      "value": "sync-now",
+      "label": "写进正式文档并归档",
+      "status": "active",
+      "at": "2026-12-01T20:57:00+08:00"
+    }
+  ],
+  "effective_decisions": {
+    "init-project-root": "lightspot",
+    "init-change-name": "v15011-bugfix-batch",
+    "init-git-branch": "create-branch",
+    "init-explore-path": "explore-then-analyst",
+    "init-gate": "start-phase1",
+    "stop1-surface": "mobile-native",
+    "stop1-capture": "capture-no",
+    "stop1-gate": "next-critic",
+    "stop2-d-1": "accept-risk",
+    "stop2-d-2": "must-fix-before-propose",
+    "stop2-d-3": "accept-risk",
+    "stop2-d-4": "must-fix-before-propose",
+    "stop2-d-5": "accept-risk",
+    "stop2-gate": "next-propose",
+    "stop3-spec-scope": "behavior-change",
+    "stop3-surface": "android-native",
+    "stop3-visual-review": "visual-review-no",
+    "stop3-gate": "next-audit",
+    "stop4-d-1": "confirm",
+    "stop4-d-2": "revise-plan",
+    "stop4-d-2-confirm": "confirm",
+    "stop4-gate": "prep-apply",
+    "dev-gate": "start-apply",
+    "stop5-d-qa-all-pass": "all-pass",
+    "stop5-d-retrospective-finalize": "finalize-as-is",
+    "stop5-d-coldstart-not-blocker": "not-open-defect",
+    "stop5-gate": "user-verified-ok",
+    "stop7-sync-strategy": "sync-now"
+  },
+  "project_memory": {
+    "exists": true,
+    "path": "/Users/kevincheung/Desktop/Cursor/LightSpot/openspec/project-memory.md",
+    "entries_count": 292,
+    "last_change": "v15011-bugfix-batch",
+    "phase7_merge": {
+      "added": [
+        "mem-324",
+        "mem-325",
+        "mem-326"
+      ],
+      "at": "2026-12-01T21:00:00+08:00"
+    },
+    "index": {
+      "path": "openspec/project-memory-index.json",
+      "entries": 292
+    }
+  },
+  "okf_knowledge": {
+    "indexed": true,
+    "chunks": 520,
+    "stale": false,
+    "at": "2026-12-01T12:59:08Z"
+  },
+  "graphify_bootstrap": "exists",
+  "visual_preview": {
+    "enabled": false,
+    "required": false,
+    "opt_out_reason": "user-stop3-visual-review-no",
+    "approved": true,
+    "platforms": [
+      "android"
+    ]
+  },
+  "build_clean": {
+    "assembleDebug": "passed",
+    "assembleRelease": "passed",
+    "installDebug": "passed",
+    "installRelease": "passed",
+    "testReleaseUnitTest": "passed",
+    "at": "2026-12-01T20:03:00+08:00",
+    "notes": "post-audit + baseline refresh walk; release install-dm"
+  },
+  "surface": "android-native",
+  "cursor_plan": "/Users/kevincheung/.cursor/plans/v15011_bugfix_batch_9f6cfcaf.plan.md",
+  "doc_refresh": {
+    "readme": "README.md",
+    "upgrade": "UPGRADE.md"
+  },
+  "audit_verdict": "ready",
+  "manual_qa": {
+    "status": "all-pass",
+    "confirmed_by": "user",
+    "at": "2026-12-01T20:52:00+08:00"
+  },
+  "implementation_retrospective": {
+    "status": "finalized",
+    "at": "2026-12-01T20:52:30+08:00"
+  },
+  "stop5_preconditions": {
+    "build_clean": true,
+    "manual_qa_all_pass": true,
+    "retrospective_finalized": true,
+    "no_open_bugs_per_user": true,
+    "coldstart_not_blocker": true,
+    "ready_for_stop5_gate": true,
+    "at": "2026-12-01T20:54:00+08:00"
+  },
+  "spec_reconcile": {
+    "change": "v15011-bugfix-batch",
+    "capabilities": [
+      "article-content-rendering"
+    ],
+    "delta_updated": 1,
+    "drift_items_applied": 1,
+    "drift_items_skipped": 0,
+    "at": "2026-12-01T20:55:30+08:00"
+  },
+  "archived_summary": {
+    "this_change": "valid",
+    "archive_path": "openspec/changes/archive/2026-12-01-v15011-bugfix-batch",
+    "specsUpdated": true
+  },
+  "archive_dir": "/Users/kevincheung/Desktop/Cursor/LightSpot/openspec/changes/archive/2026-12-01-v15011-bugfix-batch",
+  "graphify_phase7": {
+    "update": "ok",
+    "export_html": "ok",
+    "committed": false,
+    "reason": "graphify-out gitignored local-only"
+  }
+}

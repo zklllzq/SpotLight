@@ -1,0 +1,79 @@
+{
+  "phase": "7",
+  "last_hard_stop": "STOP_6",
+  "gates": {
+    "init-gate": "start-phase1",
+    "stop1-gate": "next-critic",
+    "stop2-gate": "next-propose",
+    "stop3-gate": "next-audit",
+    "stop4-gate": "prep-apply",
+    "dev-gate": "start-apply",
+    "stop5-gate": "next-deliver-qa",
+    "preqa-gate": "skip-pre-qa",
+    "stop6-gate": "user-verified-ok"
+  },
+  "decisions": [
+    {"id": "init-project-root", "value": "lightspot"},
+    {"id": "init-change-name", "value": "v14707-glass-pipeline-arch"},
+    {"id": "init-explore-path", "value": "explore"},
+    {"id": "init-gate", "value": "start-phase1"},
+    {"id": "stop1-d-surface", "value": "mobile-native"},
+    {"id": "stop1-d-version", "value": "bump-14707"},
+    {"id": "stop1-d-scope", "value": "l1-then-l4"},
+    {"id": "stop1-gate-retry", "value": "next-critic"},
+    {"id": "revise-explore-what", "value": "apply-decisions-only"},
+    {"id": "stop2-d-a1-baseline", "value": "accept-risk"},
+    {"id": "stop2-d-a2-perf-evidence", "value": "accept-risk"},
+    {"id": "stop2-d-a3-protect-window", "value": "must-fix-before-propose"},
+    {"id": "stop2-d-a4-session-equiv", "value": "must-fix-before-propose"},
+    {"id": "stop2-d-s1-bc-switch", "value": "must-fix-before-propose"},
+    {"id": "stop2-d-s2-nested-overlay", "value": "must-fix-before-propose"},
+    {"id": "stop2-d-s3-panel-press", "value": "must-fix-before-propose"},
+    {"id": "stop2-d-s4-npu-overlay", "value": "must-fix-before-propose"},
+    {"id": "stop2-d-s5-gallery-source", "value": "must-fix-before-propose"},
+    {"id": "stop2-d-s6-api31-clamp", "value": "must-fix-before-propose"},
+    {"id": "stop2-d-p0-split-change", "value": "keep-one-change"},
+    {"id": "stop2-d-p0-change-name", "value": "keep-name"},
+    {"id": "stop2-d-version-visible", "value": "arch-ok-for-bump"},
+    {"id": "stop2-d-story-abc", "value": "all-three"},
+    {"id": "stop2-d-mem-cluster", "value": "spec-asserts-all"},
+    {"id": "stop2-gate", "value": "next-propose"},
+    {"id": "stop5-d-manual-qa", "value": "skip-manual-qa"},
+    {"id": "stop5-gate", "value": "next-deliver-qa"},
+    {"id": "preqa-gate", "value": "skip-pre-qa"},
+    {"id": "stop6-gate", "value": "user-verified-ok"}
+  ],
+  "version_bump": true,
+  "version_bump_target": "1.4.7.07",
+  "doc_refresh": true,
+  "graphify_bootstrap": "exists",
+  "project_root": "/Users/kevincheung/Desktop/Cursor/LightSpot",
+  "change_name": "v14707-glass-pipeline-arch",
+  "change_root": "/Users/kevincheung/Desktop/Cursor/LightSpot/openspec/changes/archive/2026-07-12-v14707-glass-pipeline-arch",
+  "project_memory": {
+    "exists": true,
+    "path": "/Users/kevincheung/Desktop/Cursor/LightSpot/openspec/project-memory.md"
+  },
+  "plan_path": "/Users/kevincheung/.cursor/plans/玻璃管线架构收敛_36248230.plan.md",
+  "scope": {
+    "l1_session": true,
+    "l4_host": "separate_task",
+    "surface": "mobile-native",
+    "stories": ["A-stability", "B-visual", "C-fluidity"],
+    "mem_asserts": "all-15-into-spec"
+  },
+  "must_fix_before_propose": [
+    "a3-protect-window", "a4-session-equiv",
+    "s1-bc-switch", "s2-nested-overlay", "s3-panel-press", "s4-npu-overlay",
+    "s5-gallery-source", "s6-api31-clamp", "mem-cluster"
+  ],
+  "updated_at": "2026-07-12T01:10:00+08:00",
+  "PHASE_7": "passed",
+  "git_committed": true,
+  "okf_knowledge": {
+    "path": "/Users/kevincheung/Desktop/Cursor/LightSpot/openspec/knowledge",
+    "okf_version": "0.1",
+    "last_sync_change": "v14707-glass-pipeline-arch",
+    "concepts": { "memory": 98, "capabilities": 19, "changes": 2, "playbooks": 1 }
+  }
+}

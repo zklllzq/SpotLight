@@ -1,0 +1,69 @@
+---
+description: LightSpot 代码规范：Material 禁用映射、组间距、文件/空安全、ModelSlot 同步
+globs: LightSpot/**
+alwaysApply: true
+---
+
+# LightSpot 代码规范
+
+组件细节与动画见 `unified-components.mdc`；**Chip 按压缩放架构**见 `chip-press-architecture.mdc`；**设置卡内行**见 `settings-card-row.mdc`。能复用/可抽象 Unified 组件时必须用，禁止重复实现。
+
+## 横滑筛选 / 标签边距（铁律）
+
+修复 chip 按压/长按放大裁切、渐隐、overflow 等问题时，**禁止**改 padding / margin / contentPadding / 行高 / Spacer 来腾空间。允许手段与冻结数值见 `unified-components.mdc` **「横滑筛选 / 标签区域边距铁律」** 一节。无用户**本轮**书面授权不得动表中 16.dp / 8.dp / 6.dp / 40.dp / 10.dp 等默认值。
+
+## Material 禁用映射
+
+禁止直接用 Material3 `Button`/`IconButton`/`Card`/确认输入类 `Dialog`/`Checkbox`/`Switch` 及 Foundation `HorizontalPager`：
+
+| 禁用 | 改用 |
+|------|------|
+| Button | `UnifiedButton` / `UnifiedCapsuleButton` |
+| IconButton | `UnifiedCircleButton` |
+| Card | `UnifiedCard` |
+| AlertDialog | `UnifiedDialog` / `UnifiedConfirmDialog` / `UnifiedDeleteConfirmDialog`（ClawPaw 包拷贝；禁止 common 另封装） |
+| Switch | `UnifiedSwitch` |
+| TextField | `UnifiedTextField` / `UnifiedSearchField` / `UnifiedFormField`（光标把手内建于 [UnifiedTextFieldInput]；禁止业务层 `BasicTextField`） |
+| HorizontalPager（带指示器横滑） | `UnifiedHorizontalPager` |
+
+**例外**：全屏媒体 `Dialog`（需 `usePlatformDefaultWidth = false`）。
+
+## UI 组件分层（1.4.6.16+）
+
+| 层 | 包路径 | 职责 |
+|---|---|---|
+| **unified** | `ui/unified/` | 纯视觉 Composable；禁止 `data.*` import |
+| **business** | `ui/business/` | 业务 UI（SummaryCard、UnifiedImage 回调绑定、推理任务标签、Panel Content 等） |
+| **Screen** | `ui/screens/` 等 | 页面编排；只订本页 VM；禁直读 `AppContainer`（见 `screen-no-appcontainer.mdc`） |
+| **Panel 壳** | `ui/components/`（`UnifiedPanel.kt` 及同前缀的面板壳拆分文件） | GlobalPanel 壳 + `LocalPanelCoordinator`（经 PanelCoordinator 驱动） |
+
+- 新增/改 UI：**有 Unified 必用**；业务标签/卡片放 `ui/business/`，禁止塞回 unified。
+- 业务 UI 层与页面层**不写视觉字面量**（颜色、圆角、字号、阴影、动效规格）；视觉常量只在令牌层与纯视觉层定义，见 `docs/architecture/constraints.md` §16.2。
+- `UnifiedImage`：加载成功后经 `onImageCached` 回调 + `ImageCacheRepository` 持久化，Composable 内禁止直写 DataStore。
+
+## 组间距（`UnifiedSectionLabel`）
+
+间距由 `isFirstSection` 控制，**禁止**组标签前手动 `Spacer`：
+
+- 首组：`isFirstSection = true`（默认），顶 8dp。
+- 后续组：`isFirstSection = false`，顶 16+8=24dp（`SectionGroupGap`+内间距）。
+- 标签与首卡：6dp（`SectionLabelSpacingBelow`，组件内保证）。
+- **LazyColumn**：用 `UnifiedSectionLabelItem` + `UnifiedSectionLabelSpacerItem` 控组距，不用 `isFirstSection = false`。
+
+## 文件与空安全
+
+- 新文件须有引用方；禁空实现（服务端预留标注 `// TODO: 服务端预留`）。
+- 删未用枚举/函数/类；不保留无调用的 `@Deprecated(HIDDEN)`。
+- `!!` 仅：`isFailure`/`!= null`/`is` 检查后、或 `Map.getValue()` 等已确认 key；否则 `?.let` / `?: return` / `?: default`。
+
+## 端侧模型
+
+遵循 `on-device-llm-optimization.mdc`。新增 `ModelSlot` 须同步：`OnDeviceLlmDataStore`（键+getter/setter）、`OnDeviceLlmManager`（部署/清理）、`LlmSettingsViewModel`（UI 状态）。
+
+## Display Copy System（DCS · 1.4.7.04+）
+
+- **格式化唯一入口**：`com.xmankevin.lightspot.util.display.DisplayCopyGateway`；Screen / business / unified **禁止**直调 `DisplayCopyFormatter`（Gateway 内部除外）。
+- **Gateway 分层**：`DisplayCopyGateway` 对象只含纯文本接口，与 `DisplayTextKind` / `DisplayCopyFormatter` / `DisplayCopyCache` / `DisplayCopyProtectedTokens` / `DisplayCopyHighlight` 同属 `:core:display` 预备层（禁止依赖 data / ui）；文章块 / span / sidecar 接口是同名对象的扩展函数（`DisplayCopyGatewayArticles.kt`，app 层），调用仍写 `DisplayCopyGateway.xxx`。unified 只许用预备层。守卫 `UnifiedModuleBoundaryGuardTest`。
+- **渲染**：用户可见文案须走 `DisplayText` / `DisplayAnnotatedText` / `DisplayRichText`（`ui/unified/display/`、`ui/business/display/`）；**禁止**在 display 包装外裸用 Material3 `Text` 展示业务文案。
+- **富文本 span**：正文 `SpanSegment` 须经 Gateway（内部 `DisplayCopySpanCoalescer` 方案 A：合并 → CJK/emoji 规则 → 按原 offset 拆回）；禁止散落 `ArticleInlineTypography` 类规则。
+- **sidecar**：文章展示块经 Gateway 写入 `ArticleDisplayCopySidecarStore`，须带 raw 指纹；升级后按 link lazy 重算（不阻塞冷启动全量）。

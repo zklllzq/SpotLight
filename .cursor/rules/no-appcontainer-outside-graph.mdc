@@ -1,0 +1,36 @@
+---
+description: data/util/service 禁止直读 AppContainer；只许 Graph / Factory 装配。阶段 0 用 allowlist 冻结现网。
+globs: app/src/main/java/com/xmankevin/lightspot/{data,util,service}/**/*.kt
+alwaysApply: true
+---
+
+# data/util/service 禁直读 AppContainer（阶段 0 起）
+
+> 与 `screen-no-appcontainer.mdc` 分层：Screen 只订本页 VM；本规则管 **data / util / service** 不得把 `AppContainer` 当服务定位器。
+
+## 必须
+
+- 页面数据与任务操作经构造注入进入 Repository / Coordinator / Scheduler / Runner。
+- 新文件、新调用点 **不得** 再写 `AppContainer.`。
+- 现网债务由 `DataLayerNoAppContainerGuardTest` 的 allowlist 冻结，**只许从名单删除，不许新增**。组 8.1 之后 data/util/service 的 `AppContainer.` 直读 allowlist 已是 `emptySet()`，禁止再加回文件。
+- data/util/service 任何 .kt 的代码里**不得出现 `AppContainer` 标识符**（含 import、参数类型、返回类型）；`bind*Runtime(container: AppContainer)` / `bindPreVecDependencies(container)` 一类装配函数**只能放 `core/graph/`**（按域分文件：`LlmProcessGraph` / `InsightProcessGraph` / `ArticleProcessGraph` / `PodcastProcessGraph` / `CleanupProcessGraph` / `FeedProcessGraph`，由 `ProcessGraphBindings` 三阶段清单调用），守卫 `DataLayerNoAppContainerGuardTest.dataUtilServiceSources_neverMentionAppContainerIdentifier` + `RuntimeBindWiringGuardTest.binders_liveOnlyInCoreGraph`。
+
+## 禁止
+
+- 在 `data/`、`util/`、`service/` 新增 `AppContainer.xxxDataStore` / `AppContainer.feedRepository` / `AppContainer.llmTaskRouter` 等直读
+- 把「先写进 AppContainer 再到处取」当成新模块的装配方式
+- 把已清零的 data/util/service allowlist 再加回文件
+
+## 允许
+
+- `AppContainer` 自身、`Application` / `MainActivity` / 导航壳
+- `*ViewModel.Factory` / `*Dependencies.fromAppContainer`（装配点；页面与 data 实现不得再直读 `AppContainer.`）
+
+## 守卫
+
+```bash
+./gradlew :app:testReleaseUnitTest \
+  --tests 'com.xmankevin.lightspot.data.DataLayerNoAppContainerGuardTest' \
+  --tests 'com.xmankevin.lightspot.test.guard.RuntimeBindWiringGuardTest' \
+  --tests 'com.xmankevin.lightspot.test.guard.ArchitectureRuleFileGuardTest'
+```

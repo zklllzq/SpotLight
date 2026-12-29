@@ -57,6 +57,15 @@ class ReadingInsightPeriodMetricsTest {
     }
 
     @Test
+    fun blindSpotPhrase_isTheFollowedTopic() {
+        assertEquals(
+            "折叠屏",
+            readingInsightBlindSpotPhrase("你关注了「折叠屏」，这个周期读了 3 篇，没有一篇对得上"),
+        )
+        assertEquals("芯片", readingInsightBlindSpotPhrase("芯片"))
+    }
+
+    @Test
     fun fillArticle_ignoresBoilerplateWhenTopicIsQuoted() {
         val spot = "你关注了「折叠屏」，这个周期读了 3 篇，没有一篇对得上"
         assertEquals(listOf("折叠屏"), blindSpotNeedles(listOf(spot)))
@@ -198,11 +207,21 @@ class ReadingInsightPeriodMetricsTest {
             period = ReadingInsightPeriod.THIS_WEEK,
             nowMs = now,
         )
-        assertEquals(2, spots.size)
-        assertTrue(spots[0].contains("折叠屏"))
-        assertTrue(spots[1].contains("开源工具"))
-        assertTrue(spots.none { it.contains("端侧 AI") })
-        assertTrue(spots[0].contains("读了 1 篇"))
+        assertEquals(listOf("折叠屏", "开源工具"), spots)
+    }
+
+    @Test
+    fun blindSpots_capsAtSameLimitAsDriftRows() {
+        val now = 1_700_000_000_000L
+        val start = readingInsightPeriodStartMs(ReadingInsightPeriod.THIS_WEEK, now)
+        val spots = readingInsightBlindSpots(
+            facts = listOf(fact("本周读过", start + 1_000L, 0.6f)),
+            followTopics = listOf("主题甲", "主题乙", "主题丙", "主题丁", "主题戊"),
+            period = ReadingInsightPeriod.THIS_WEEK,
+            nowMs = now,
+        )
+        assertEquals(listOf("主题甲", "主题乙", "主题丙", "主题丁"), spots)
+        assertEquals(ReadingInsightSignalCardMax, spots.size)
     }
 
     @Test
@@ -222,6 +241,36 @@ class ReadingInsightPeriodMetricsTest {
         )
         assertTrue(rows.any { it.label == "在升温" && it.value == "端侧 AI" })
         assertTrue(rows.any { it.label == "在退潮" && it.value == "折叠屏" })
+    }
+
+    @Test
+    fun computedDrift_capsWarmingAndCoolingSeparately() {
+        val rows = readingInsightComputedDriftRows(
+            thisShares = listOf(
+                ReadingInsightTopicShare("端侧 AI", 30),
+                ReadingInsightTopicShare("折叠屏", 25),
+                ReadingInsightTopicShare("开源工具", 20),
+                ReadingInsightTopicShare("功耗散热", 15),
+                ReadingInsightTopicShare("影像算法", 10),
+            ),
+            previousShares = listOf(
+                ReadingInsightTopicShare("端侧 AI", 10),
+                ReadingInsightTopicShare("折叠屏", 10),
+                ReadingInsightTopicShare("开源工具", 10),
+                ReadingInsightTopicShare("功耗散热", 10),
+                ReadingInsightTopicShare("影像算法", 5),
+                ReadingInsightTopicShare("旧主题甲", 20),
+                ReadingInsightTopicShare("旧主题乙", 18),
+                ReadingInsightTopicShare("旧主题丙", 16),
+                ReadingInsightTopicShare("旧主题丁", 14),
+                ReadingInsightTopicShare("旧主题戊", 12),
+            ),
+        )
+        assertEquals(4, rows.count { it.label == "在升温" })
+        assertEquals(4, rows.count { it.label == "在退潮" })
+        assertEquals(8, rows.size)
+        assertTrue(rows.none { it.value == "影像算法" })
+        assertTrue(rows.none { it.value == "旧主题戊" })
     }
 
     @Test
@@ -264,6 +313,29 @@ class ReadingInsightPeriodMetricsTest {
         assertEquals("折叠屏", rows[1].value)
     }
 
+    @Test
+    fun snapshotDriftRows_capsWarmingAndCoolingSeparately() {
+        val rows = readingInsightDriftRows(
+            listOf(
+                "端侧 AI 升温",
+                "折叠屏 升温",
+                "开源工具 升温",
+                "功耗散热 升温",
+                "影像算法 升温",
+                "旧主题甲 退潮",
+                "旧主题乙 退潮",
+                "旧主题丙 退潮",
+                "旧主题丁 退潮",
+                "旧主题戊 退潮",
+            ),
+        )
+        assertEquals(4, rows.count { it.label == "在升温" })
+        assertEquals(4, rows.count { it.label == "在退潮" })
+        assertEquals(8, rows.size)
+        assertTrue(rows.none { it.value == "影像算法" })
+        assertTrue(rows.none { it.value == "旧主题戊" })
+    }
+
     private fun fact(link: String, at: Long, depth: Float) = AiProfileReadingFactRecord(
         link = link,
         title = link,
@@ -284,6 +356,6 @@ class ReadingInsightPeriodMetricsTest {
         val now = System.currentTimeMillis()
         val old = fact("old", now - 90L * 24 * 60 * 60 * 1000, 0.5f).copy(title = "人工智能监管政策出台细则")
         val spots = readingInsightBlindSpots(listOf(old), listOf("人工智能监管政策"), ReadingInsightPeriod.LAST_30_DAYS, now)
-        assertTrue(spots.single().contains("人工智能监管政策"))
+        assertEquals("人工智能监管政策", spots.single())
     }
 }

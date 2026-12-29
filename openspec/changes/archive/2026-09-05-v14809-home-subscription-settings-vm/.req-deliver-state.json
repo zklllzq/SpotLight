@@ -1,0 +1,265 @@
+{
+  "change": "v14809-home-subscription-settings-vm",
+  "project_root": "/Users/kevincheung/Desktop/Cursor/LightSpot",
+  "phase": "7",
+  "last_hard_stop": "stop-6",
+  "gates": {
+    "init": {
+      "status": "passed",
+      "at": "2026-09-05"
+    },
+    "stop-1": {
+      "status": "passed",
+      "at": "2026-09-05"
+    },
+    "stop-2": {
+      "status": "passed",
+      "at": "2026-09-05"
+    },
+    "stop-3": {
+      "status": "passed",
+      "at": "2026-09-05"
+    },
+    "stop-4": {
+      "status": "passed",
+      "at": "2026-09-05"
+    },
+    "dev-gate": {
+      "status": "passed",
+      "at": "2026-09-05"
+    },
+    "stop-5": {
+      "status": "passed",
+      "at": "2026-09-05"
+    },
+    "preqa-gate": {
+      "status": "passed",
+      "at": "2026-09-05"
+    },
+    "stop-6": {
+      "status": "passed",
+      "at": "2026-09-05"
+    },
+    "PHASE_7": {
+      "status": "passed",
+      "at": "2026-09-05"
+    },
+    "git_committed": true,
+    "rag_indexed": true
+  },
+  "decisions": [
+    {
+      "id": "init-project-root",
+      "value": "lightspot",
+      "label": "这个项目：LightSpot"
+    },
+    {
+      "id": "init-change-name",
+      "value": "v14809-home-subscription-settings-vm",
+      "label": "就叫：v14809-home-subscription-settings-vm"
+    },
+    {
+      "id": "init-explore-path",
+      "value": "explore-then-analyst",
+      "label": "先看代码，再把需求讲清楚"
+    },
+    {
+      "id": "init-gate",
+      "value": "start-phase1",
+      "label": "可以，开始摸需求"
+    },
+    {
+      "id": "stop1-gate",
+      "value": "next-critic",
+      "label": "去挑需求漏洞"
+    },
+    {
+      "id": "stop2-d-1",
+      "value": "must-fix-before-propose",
+      "label": "写方案前必须先改"
+    },
+    {
+      "id": "stop2-d-2",
+      "value": "must-fix-before-propose",
+      "label": "写方案前必须先改"
+    },
+    {
+      "id": "stop2-d-3",
+      "value": "must-fix-before-propose",
+      "label": "写方案前必须先改"
+    },
+    {
+      "id": "stop2-d-4",
+      "value": "must-fix-before-propose",
+      "label": "写方案前必须先改"
+    },
+    {
+      "id": "stop2-d-5",
+      "value": "must-fix-before-propose",
+      "label": "写方案前必须先改"
+    },
+    {
+      "id": "stop2-gate",
+      "value": "next-propose",
+      "label": "可以，去写方案"
+    },
+    {
+      "id": "stop3-surface",
+      "value": "android-native",
+      "label": "安卓手机"
+    },
+    {
+      "id": "stop3-visual-review",
+      "value": "visual-review-no",
+      "label": "不要出图，只看文字方案"
+    },
+    {
+      "id": "stop3-gate",
+      "value": "next-audit",
+      "label": "可以，去审方案"
+    },
+    {
+      "id": "stop4-gate",
+      "value": "prep-apply",
+      "label": "可以，准备开始写代码"
+    },
+    {
+      "id": "dev-gate",
+      "value": "start-apply",
+      "label": "开始写代码"
+    },
+    {
+      "id": "stop5-gate",
+      "value": "next-deliver-qa",
+      "label": "可以，去验收"
+    },
+    {
+      "id": "preqa-gate",
+      "value": "run-pre-qa",
+      "label": "先自动扫一遍改动再验收"
+    },
+    {
+      "id": "stop6-gate",
+      "value": "user-verified-ok",
+      "label": "我已经在真机上看过了，没问题"
+    }
+  ],
+  "effective_decisions": {
+    "init-project-root": "lightspot",
+    "init-change-name": "v14809-home-subscription-settings-vm",
+    "init-explore-path": "explore-then-analyst",
+    "init-gate": "start-phase1",
+    "stop1-gate": "next-critic",
+    "stop2-d-1": "must-fix-before-propose",
+    "stop2-d-2": "must-fix-before-propose",
+    "stop2-d-3": "must-fix-before-propose",
+    "stop2-d-4": "must-fix-before-propose",
+    "stop2-d-5": "must-fix-before-propose",
+    "stop2-gate": "next-propose",
+    "stop3-surface": "android-native",
+    "stop3-visual-review": "visual-review-no",
+    "stop3-gate": "next-audit",
+    "stop4-gate": "prep-apply",
+    "dev-gate": "start-apply",
+    "stop5-gate": "next-deliver-qa",
+    "preqa-gate": "run-pre-qa",
+    "stop6-gate": "user-verified-ok"
+  },
+  "version_bump": {
+    "authorized": true,
+    "versionName": "1.4.8.09",
+    "versionCode": 14809
+  },
+  "source_plan": "~/.cursor/plans/首页订阅与设置vm_30ab4435.plan.md",
+  "project_memory": {
+    "exists": true,
+    "entries_count": 204,
+    "last_change": "v14809-home-subscription-settings-vm",
+    "path": "/Users/kevincheung/Desktop/Cursor/LightSpot/openspec/project-memory.md",
+    "phase7_merge": {
+      "change": "v14809-home-subscription-settings-vm",
+      "added": 3,
+      "merged": 1,
+      "removed": 0,
+      "superseded_ids": [],
+      "sections": [
+        "流程偏好",
+        "架构锚点",
+        "实现陷阱"
+      ],
+      "note": "Phase7 补收尾：+mem-234/235/236；~mem-231 列表页扩覆盖"
+    },
+    "index": {
+      "entries": 204,
+      "domain_packs": 11
+    }
+  },
+  "okf_knowledge": {
+    "synced": true,
+    "memory_concepts": 204,
+    "capabilities": 44,
+    "rag_chunks": 319,
+    "rag_stale": false,
+    "path": "/Users/kevincheung/Desktop/Cursor/LightSpot/openspec/knowledge",
+    "okf_version": "0.1",
+    "last_sync_change": "v14809-home-subscription-settings-vm"
+  },
+  "graphify_bootstrap": "exists",
+  "skip_specs": false,
+  "git_branch": {
+    "name": "feat/v14809-home-subscription-settings-vm",
+    "created_by_skill": true
+  },
+  "openspec_validate": {
+    "phase3": "passed",
+    "phase7": "passed",
+    "archived": {
+      "this_change": true,
+      "historical_failures": 8
+    }
+  },
+  "surface": "android-native",
+  "visual_preview": {
+    "enabled": false,
+    "approved": true,
+    "opt_out_reason": "无新布局/复用现有壳；仅订阅与设置 VM 重构",
+    "platforms": [
+      "android"
+    ],
+    "baseline_status": "skipped",
+    "capture_mode": null,
+    "pending_screens": [],
+    "current_screen_id": null,
+    "required": false
+  },
+  "build_clean": {
+    "debug_errors": 0,
+    "release_errors": 0,
+    "warnings": 1,
+    "warnings_note": "UnifiedPanel.kt:220 INVISIBLE_REFERENCE 基线既有，用户确认保留"
+  },
+  "spec_reconcile": {
+    "change": "v14809-home-subscription-settings-vm",
+    "capabilities": [
+      "home-feed-subscription-scoping",
+      "settings-viewmodel-boundary",
+      "app-architecture-snapshot",
+      "config-import-export",
+      "version-aware-data-migration"
+    ],
+    "delta_updated": 0,
+    "drift_items_applied": 0,
+    "drift_items_skipped": 0,
+    "note": "spec-drift-notes 为空；实现与 Phase 3 delta 一致（回顾 §最终行为 与 delta 对齐），无需写回"
+  },
+  "archived_summary": {
+    "archivedAs": "2026-09-05-v14809-home-subscription-settings-vm",
+    "specsUpdated": true,
+    "totals": {
+      "added": 11,
+      "modified": 1,
+      "removed": 0,
+      "renamed": 0
+    }
+  }
+}

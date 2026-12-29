@@ -1,0 +1,58 @@
+{
+  "phase": "7",
+  "last_hard_stop": "STOP_6",
+  "change_name": "v14704-unified-bugfix-image-cache-dcs",
+  "change_root": "/Users/kevincheung/Desktop/Cursor/LightSpot/openspec/changes/archive/2026-07-06-v14704-unified-bugfix-image-cache-dcs",
+  "project_root": "/Users/kevincheung/Desktop/Cursor/LightSpot",
+  "surface": "android-native",
+  "version_bump": "1.4.7.04",
+  "version_bump_authorized": true,
+  "version_code_target": 14704,
+  "gates": {
+    "INIT": "passed",
+    "STOP_1": "passed",
+    "STOP_2": "passed",
+    "STOP_3": "passed",
+    "STOP_4": "passed",
+    "STOP_6": "passed",
+    "PHASE_7": "passed",
+    "git_committed": true
+  },
+  "decisions": [
+    {"id": "stop4-d-scope", "value": "accept-concern"},
+    {"id": "stop4-gate", "value": "prep-apply"},
+    {"id": "stop6-gate", "value": "user-enter-phase7"}
+  ],
+  "visual_preview": {
+    "enabled": false,
+    "required": false,
+    "opt_out_reason": "user-stop3-visual-review-no",
+    "approved": true
+  },
+  "audit_verdict": "可实施",
+  "audit_status": "DONE_WITH_CONCERNS",
+  "graphify_bootstrap": "exists",
+  "graphify_update": "ok",
+  "project_memory": {
+    "path": "openspec/project-memory.md",
+    "exists": true,
+    "phase7_merge": {
+      "change": "v14704-unified-bugfix-image-cache-dcs",
+      "added": 4,
+      "merged": 0,
+      "removed": 0,
+      "superseded_ids": [],
+      "sections": ["架构锚点", "实现陷阱"]
+    }
+  },
+  "okf_knowledge": {
+    "path": "openspec/knowledge/",
+    "okf_version": "0.1",
+    "last_sync_change": "v14704-unified-bugfix-image-cache-dcs",
+    "concepts": 62,
+    "capabilities": 19
+  },
+  "phase5_order": "bug-image-dcs",
+  "bug1_investigation": "root-cause-gesture-chain",
+  "updated_at": "2026-07-06T21:00:00+08:00"
+}

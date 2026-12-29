@@ -1,8 +1,10 @@
 package com.xmankevin.lightspot.ui.screens
 
+import com.xmankevin.lightspot.test.guard.KotlinAst
 import com.xmankevin.lightspot.test.guard.SourceGuard
 import com.xmankevin.lightspot.test.guard.hasCode
 import com.xmankevin.lightspot.test.guard.hasText
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -28,6 +30,13 @@ class MyAiProfilePeriodFilterGuardTest {
         assertFalse(insight.hasCode("InsightCardHeightMorph"))
         assertFalse(insight.hasCode("UnifiedAnimateFilledContentHeight"))
         assertFalse(insight.hasCode("fillIncomingHeight = true"))
+        // 每一张统一卡片都要关掉默认高度形变；漏一张，换周期后下方卡片又要滑一下才到位。
+        assertEquals(
+            KotlinAst.callCount(KotlinAst.parseMain("ui/screens/MyAiProfileInsightItems.kt"), "UnifiedCard"),
+            Regex("""animateContentSize\s*=\s*false""").findAll(insight).count(),
+        )
+        assertFalse(insight.hasCode("UnifiedInsightSignalCard"))
+        assertFalse(insight.hasText("insight_drift_blind_gap"))
         assertFalse(insight.hasCode("forceChildHeight"))
         assertFalse(insight.hasCode("minIntrinsicHeight"))
         val profile = SourceGuard.read("ui/screens/MyAiProfileScreen.kt")

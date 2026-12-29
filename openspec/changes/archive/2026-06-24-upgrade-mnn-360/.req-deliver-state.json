@@ -1,0 +1,70 @@
+{
+  "phase": 7,
+  "last_hard_stop": "STOP_6",
+  "change_name": "upgrade-mnn-360",
+  "change_root": "/Users/kevincheung/Desktop/Cursor/LightSpot/openspec/changes/archive/2026-06-24-upgrade-mnn-360",
+  "gates": {
+    "init-gate": "start-phase1",
+    "stop1-gate": "next-critic",
+    "stop2-gate": "next-propose",
+    "stop3-gate": "next-audit",
+    "stop4-gate": "prep-apply",
+    "dev-gate": "start-apply",
+    "stop5-gate": "next-deliver-qa",
+    "preqa-gate": "run-pre-qa",
+    "stop6-gate": "user-verified-ok",
+    "PHASE_7": "passed",
+    "git_committed": true
+  },
+  "decisions": [
+    {
+      "stop": "STOP_4",
+      "id": "stop4-d-1",
+      "choice": "confirm"
+    },
+    {
+      "stop": "STOP_4",
+      "id": "stop4-d-2",
+      "choice": "sync-tasks-from-code"
+    },
+    {
+      "stop": "STOP_4",
+      "id": "stop4-d-3",
+      "choice": "in-scope"
+    },
+    {
+      "stop": "STOP_5",
+      "id": "stop5-d-1",
+      "choice": "accept-risk"
+    },
+    {
+      "stop": "pre-QA",
+      "id": "preqa-gate",
+      "choice": "run-pre-qa"
+    },
+    {
+      "stop": "STOP_6",
+      "id": "stop6-d-1",
+      "choice": "accept-legacy"
+    }
+  ],
+  "audit_verdict": "可实施（concerns 已写入 tasks 0.3–0.4）",
+  "phase5_strategy": "sync-tasks-from-code",
+  "post_audit_scope": "in-scope",
+  "qa_autotest": "skipped-by-user",
+  "STOP_5": "passed",
+  "STOP_6": "passed",
+  "pre_qa": "2026-06-24",
+  "graphify_update": "2026-06-24-req-to-deliver-inline-env",
+  "version_bump": {
+    "authorized": true,
+    "target_version_name": "1.4.6.17",
+    "target_version_code": 14617
+  },
+  "doc_refresh": {
+    "required": true,
+    "readme_paths": ["README.md"],
+    "upgrade_paths": ["UPGRADE.md"]
+  },
+  "updated_at": "2026-06-24T14:30:00+08:00"
+}

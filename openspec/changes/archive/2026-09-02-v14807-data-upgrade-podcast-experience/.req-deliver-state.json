@@ -1,0 +1,571 @@
+{
+  "phase": "7",
+  "last_hard_stop": "DONE",
+  "change_name": "v14807-data-upgrade-podcast-experience",
+  "change_root": "/Users/kevincheung/Desktop/Cursor/LightSpot/openspec/changes/archive/2026-09-02-v14807-data-upgrade-podcast-experience",
+  "project_root": "/Users/kevincheung/Desktop/Cursor/LightSpot",
+  "updated_at": "2026-09-02T17:00:00+08:00",
+  "status": "completed",
+  "investigator": "used",
+  "surface": "android-native",
+  "skip_specs": false,
+  "explore_path": "explore-then-analyst",
+  "graphify_bootstrap": "exists",
+  "graphify_query": {
+    "status": "completed",
+    "nodes": 34,
+    "summary": "查询收敛到 UpgradeMigrationManager，但未展开散落的 DataStore、SQLite、Worker 与冷启动链；已由本机只读调查补齐。"
+  },
+  "version_bump": {
+    "versionName": "1.4.8.07",
+    "versionCode": 14807,
+    "authorized": true,
+    "fromVersionName": "1.4.8.06",
+    "fromVersionCode": 14806
+  },
+  "doc_refresh": {
+    "readme": "README.md",
+    "upgrade": "UPGRADE.md"
+  },
+  "gates": {
+    "INIT": "passed",
+    "STOP_1": "passed",
+    "STOP_2": "passed",
+    "STOP_3": "passed",
+    "STOP_4": "passed",
+    "STOP_5": "passed",
+    "STOP_6": "passed",
+    "PHASE_7": "passed",
+    "git_committed": true,
+    "rag_indexed": true
+  },
+  "decisions": [
+    {
+      "id": "init-project-root",
+      "value": "/Users/kevincheung/Desktop/Cursor/LightSpot"
+    },
+    {
+      "id": "init-change-name",
+      "value": "v14807-version-aware-database-migration"
+    },
+    {
+      "id": "init-explore-path",
+      "value": "explore-then-analyst"
+    },
+    {
+      "id": "init-gate",
+      "value": "start-phase1"
+    },
+    {
+      "id": "stop1-d-failure",
+      "value": "auto-retry-once-then-actions"
+    },
+    {
+      "id": "stop1-d-blocking-scope",
+      "value": "block-all-registered-work"
+    },
+    {
+      "id": "stop1-d-startup-shell",
+      "value": "custom-app-cold-start-screen-every-launch-with-migration-progress"
+    },
+    {
+      "id": "stop1-surface",
+      "value": "mobile-native"
+    },
+    {
+      "id": "stop1-gate",
+      "value": "next-critic"
+    },
+    {
+      "id": "stop2-d-1",
+      "value": "mainstream-app-like-continuous-branded-cold-start-revise-required"
+    },
+    {
+      "id": "stop2-d-2",
+      "value": "must-fix-before-propose"
+    },
+    {
+      "id": "stop2-d-3",
+      "value": "must-fix-before-propose"
+    },
+    {
+      "id": "stop2-d-4",
+      "value": "must-fix-before-propose"
+    },
+    {
+      "id": "stop2-d-5",
+      "value": "must-fix-before-propose"
+    },
+    {
+      "id": "stop2-d-6",
+      "value": "must-fix-before-propose"
+    },
+    {
+      "id": "stop2-d-7",
+      "value": "must-fix-before-propose"
+    },
+    {
+      "id": "stop2-d-8",
+      "value": "must-fix-before-propose"
+    },
+    {
+      "id": "stop2-d-9",
+      "value": "must-fix-before-propose"
+    },
+    {
+      "id": "stop2-d-10",
+      "value": "must-fix-before-propose"
+    },
+    {
+      "id": "stop2-gate",
+      "value": "revise-req"
+    },
+    {
+      "id": "stop1-d-card-memory-progress",
+      "value": "only-current-playing-or-paused-entry-shows-live-progress; restore-position-only-when-progress-memory-enabled"
+    },
+    {
+      "id": "stop1-d-bgm-volume-scope",
+      "value": "accept-assumption"
+    },
+    {
+      "id": "stop1-d-bgm-zero",
+      "value": "bgm-zero-disables-bgm-but-intro-is-always-enabled"
+    },
+    {
+      "id": "stop1-d-bgm-ducking",
+      "value": "voice-always-100-percent-of-media-volume; bgm-is-configured-percent; no-extra-ducking"
+    },
+    {
+      "id": "stop1-d-bgm-existing",
+      "value": "intro-new-generated-only; runtime-bgm-and-volume-apply-to-all-historical-on-device-system-tts-podcasts",
+      "status": "superseded",
+      "supersededBy": "stop2-d-14"
+    },
+    {
+      "id": "stop1-d-bgm-throughout",
+      "value": "loop-throughout-narration-at-configured-media-volume-percent"
+    },
+    {
+      "id": "stop1-d-audio-assets",
+      "value": "accept-assumption"
+    },
+    {
+      "id": "stop1-d-startup-continuity",
+      "value": "mainstream-app-like-single-visible-branded-cold-start-experience"
+    },
+    {
+      "id": "stop1-d-change-name",
+      "value": "v14807-data-upgrade-podcast-experience"
+    },
+    {
+      "id": "stop1-gate",
+      "value": "next-critic"
+    },
+    {
+      "id": "stop2-d-11",
+      "value": "must-fix-no-list-scroll-smoothness-or-load-regression"
+    },
+    {
+      "id": "stop2-d-12",
+      "value": "must-fix-before-propose"
+    },
+    {
+      "id": "stop2-d-13",
+      "value": "must-fix-before-propose"
+    },
+    {
+      "id": "stop2-d-14",
+      "value": "only-v14807-plus-newly-generated-explicit-on-device-system-tts-podcasts"
+    },
+    {
+      "id": "stop2-d-15",
+      "value": "must-fix-before-propose"
+    },
+    {
+      "id": "stop2-d-16",
+      "value": "must-fix-before-propose"
+    },
+    {
+      "id": "stop2-d-17",
+      "value": "must-fix-before-propose"
+    },
+    {
+      "id": "stop2-d-18",
+      "value": "must-fix-before-propose"
+    },
+    {
+      "id": "stop2-d-19",
+      "value": "must-fix-before-propose"
+    },
+    {
+      "id": "stop2-d-20",
+      "value": "must-fix-before-propose"
+    },
+    {
+      "id": "stop2-gate",
+      "value": "next-propose"
+    },
+    {
+      "id": "stop3-spec-scope",
+      "value": "behavior-change"
+    },
+    {
+      "id": "stop3-surface",
+      "value": "android-native"
+    },
+    {
+      "id": "stop3-visual-review",
+      "value": "visual-review-yes",
+      "status": "superseded",
+      "supersededBy": "stop4-visual-waiver"
+    },
+    {
+      "id": "stop3-visual-scope",
+      "value": "startup-normal"
+    },
+    {
+      "id": "stop3-gate",
+      "value": "next-audit"
+    },
+    {
+      "id": "stop4-audit-stages",
+      "value": "audit-all"
+    },
+    {
+      "id": "stop4-health-stack",
+      "value": "run-without-persist"
+    },
+    {
+      "id": "stop4-approach",
+      "value": "full-rewrite"
+    },
+    {
+      "id": "stop4-audit-mode",
+      "value": "hold-scope"
+    },
+    {
+      "id": "stop4-d-stale-guards",
+      "value": "repair-stale-guards"
+    },
+    {
+      "id": "stop4-d-lint-baseline",
+      "value": "fix-all-lint"
+    },
+    {
+      "id": "stop4-d-pre14807-history",
+      "value": "legacy-baseline-then-manifests"
+    },
+    {
+      "id": "stop4-d-migration-bootstrap",
+      "value": "catalog-and-legacy-bootstrap"
+    },
+    {
+      "id": "stop4-d-migration-singleflight",
+      "value": "process-singleflight-lock"
+    },
+    {
+      "id": "stop4-d-cleanup-barrier",
+      "value": "global-validation-cleanup-barrier"
+    },
+    {
+      "id": "stop4-d-init-boundaries",
+      "value": "three-stage-containers"
+    },
+    {
+      "id": "stop4-d-stall-writer-isolation",
+      "value": "confirm"
+    },
+    {
+      "id": "stop4-d-playback-command-actor",
+      "value": "confirm"
+    },
+    {
+      "id": "stop4-d-full-startup-ownership",
+      "value": "confirm"
+    },
+    {
+      "id": "stop4-d-playback-state-channel",
+      "value": "confirm"
+    },
+    {
+      "id": "stop4-d-bgm-wall-clock",
+      "value": "confirm"
+    },
+    {
+      "id": "stop4-d-cleanup-terminal-commit",
+      "value": "confirm"
+    },
+    {
+      "id": "stop4-d-migration-state-integrity",
+      "value": "confirm"
+    },
+    {
+      "id": "stop4-d-migration-failure-taxonomy",
+      "value": "confirm"
+    },
+    {
+      "id": "stop4-d-podcast-origin-fields",
+      "value": "confirm"
+    },
+    {
+      "id": "stop4-d-playback-position-store",
+      "value": "confirm"
+    },
+    {
+      "id": "stop4-d-playback-checkpoint-interval",
+      "value": "checkpoint-15s"
+    },
+    {
+      "id": "stop4-d-root-recomposition-guard",
+      "value": "confirm"
+    },
+    {
+      "id": "stop4-d-bgm-preview-revision",
+      "value": "confirm"
+    },
+    {
+      "id": "stop4-d-bgm-service-recovery",
+      "value": "accept-concern"
+    },
+    {
+      "id": "stop4-d-bgm-peak-protection",
+      "value": "asset-headroom"
+    },
+    {
+      "id": "stop4-d-structured-diagnostics",
+      "value": "confirm"
+    },
+    {
+      "id": "stop4-d-performance-budgets",
+      "value": "strict-budget"
+    },
+    {
+      "id": "stop4-d-legacy-fixture-matrix",
+      "value": "confirm"
+    },
+    {
+      "id": "stop4-d-normal-startup-content",
+      "value": "logo-only"
+    },
+    {
+      "id": "stop4-d-startup-accessibility",
+      "value": "confirm"
+    },
+    {
+      "id": "stop4-visual-waiver",
+      "value": "waive-existing-brand",
+      "reason": "普通冷启动只复用现有主题背景与品牌图标，按已确认文字规格和真机逐帧验收，不再生成效果图。"
+    },
+    {
+      "id": "stop4-d-effective-decisions",
+      "value": "confirm"
+    },
+    {
+      "id": "stop4-d-stall-retry-mode",
+      "value": "auto-once"
+    },
+    {
+      "id": "stop4-d-memory-disabled-completion",
+      "value": "no-write"
+    },
+    {
+      "id": "stop4-d-startup-migration-layout",
+      "value": "full-screen-column"
+    },
+    {
+      "id": "stop4-d-talkback-progress-step",
+      "value": "stage-only"
+    },
+    {
+      "id": "stop4-gate",
+      "value": "prep-apply"
+    },
+    {
+      "id": "dev-gate",
+      "value": "start-apply"
+    },
+    {
+      "id": "stop5-d-gradle-lint",
+      "value": "bump-wrapper-update-guards"
+    },
+    {
+      "id": "stop5-d-device-baseline",
+      "value": "code-now-device-later"
+    },
+    {
+      "id": "stop5-d-lint-surfaces",
+      "value": "no-behavior-change-pause-if-stuck"
+    },
+    {
+      "id": "stop5-d-continue-apply",
+      "value": "continue-apply"
+    },
+    {
+      "id": "stop5-d-splash-first-frame",
+      "value": "accept-defer"
+    },
+    {
+      "id": "stop5-d-talkback-device",
+      "value": "accept-defer"
+    },
+    {
+      "id": "stop5-d-upgrade-first-percent",
+      "value": "accept-defer"
+    },
+    {
+      "id": "stop5-d-formal-device-qa",
+      "value": "accept-defer"
+    },
+    {
+      "id": "stop5-gate",
+      "value": "next-deliver-qa"
+    },
+    {
+      "id": "preqa-gate",
+      "value": "run-pre-qa"
+    },
+    {
+      "id": "stop6-d-upgrade-env",
+      "value": "rebuild-upgrade-scene-debug-only"
+    },
+    {
+      "id": "stop6-d-ellipsis-guard",
+      "value": "restore-old-copy"
+    },
+    {
+      "id": "stop6-d-windowinfo-guard",
+      "value": "update-guard-window-size"
+    },
+    {
+      "id": "stop6-d-overscroll-guard",
+      "value": "update-guard-when-branches"
+    },
+    {
+      "id": "stop6-d-manual-qa",
+      "value": "test-what-we-can"
+    },
+    {
+      "id": "stop6-d-auto-continue",
+      "value": "fix-now"
+    },
+    {
+      "id": "stop7-open-tasks",
+      "value": "continue-archive"
+    },
+    {
+      "id": "stop7-spec-sync",
+      "value": "sync-now"
+    },
+    {
+      "id": "stop6-gate",
+      "value": "user-verified-ok"
+    }
+  ],
+  "effective_decisions": {
+    "podcast_dynamic_bgm_eligibility": {
+      "source": "stop2-d-14",
+      "value": "only-v14807-plus-newly-generated-explicit-on-device-system-tts-podcasts",
+      "supersedes": [
+        "stop1-d-bgm-existing"
+      ]
+    }
+  },
+  "project_memory": {
+    "exists": true,
+    "path": "openspec/project-memory.md",
+    "index": "openspec/project-memory-index.json",
+    "entries_count": 198,
+    "last_change": "v14807-data-upgrade-podcast-experience",
+    "phase7_merge": {
+      "change": "v14807-data-upgrade-podcast-experience",
+      "added": 6,
+      "merged": 0,
+      "removed": 0,
+      "superseded_ids": [],
+      "sections": [
+        "实现陷阱"
+      ]
+    },
+    "index_built": true
+  },
+  "okf_knowledge": {
+    "exists": true,
+    "path": "/Users/kevincheung/Desktop/Cursor/LightSpot/openspec/knowledge",
+    "okf_version": "0.1",
+    "last_sync_change": "v14807-data-upgrade-podcast-experience",
+    "concepts": {
+      "memory": 198,
+      "capabilities": 42,
+      "changes": 4,
+      "playbooks": 1
+    },
+    "rag_stale": false
+  },
+  "openspec_validate": {
+    "phase3": "passed",
+    "phase4": "passed",
+    "phase7_pre_archive": "passed",
+    "phase7": "passed",
+    "archived": "passed_this_change",
+    "archived_summary": {
+      "items": 45,
+      "passed": 37,
+      "failed": 8,
+      "this_change": "valid",
+      "historical_failures": 8
+    },
+    "issues": []
+  },
+  "audit": {
+    "mode": "hold-scope",
+    "approach": "full-rewrite",
+    "verdict": "implementable-with-accepted-concern",
+    "spec_deltas": {
+      "total": 44,
+      "added": 42,
+      "modified": 2
+    },
+    "health_score": 6.1,
+    "memory_compliance": "passed",
+    "unresolved_decisions": 0,
+    "accepted_concerns": [
+      "PodcastPlaybackService重建后BGM从该类型0位置开始，不恢复旧相位"
+    ],
+    "report": "design.md#统一审计报告"
+  },
+  "scope_revision": {
+    "reason": "用户在 STOP_2 修订期间新增播客播放进度修复、字幕跳转与曲目切换进度同步、端侧 TTS 分类开头音频和分类背景音乐及音量设置；需回到探索阶段补齐代码与行业基准。",
+    "added_at": "2026-09-01T03:59:00+08:00",
+    "explored": true,
+    "invalidated_gates": [
+      "STOP_1",
+      "STOP_2"
+    ]
+  },
+  "visual_preview": {
+    "enabled": false,
+    "required": false,
+    "opt_out_reason": "普通冷启动只复用现有主题背景与品牌图标，按已确认文字规格和真机逐帧验收，不再生成效果图。",
+    "approved": false,
+    "platforms": [
+      "android"
+    ],
+    "baseline_status": "waived",
+    "capture_mode": "waived",
+    "pending_screens": [],
+    "current_screen_id": null
+  },
+  "spec_reconcile": {
+    "change": "v14807-data-upgrade-podcast-experience",
+    "capabilities": [
+      "podcast-dynamic-audio",
+      "podcast-playback-state",
+      "android-build-toolchain",
+      "feed-refresh-visibility"
+    ],
+    "delta_updated": 4,
+    "drift_items_applied": 4,
+    "drift_items_skipped": 1
+  }
+}

@@ -1,0 +1,54 @@
+---
+description: 禁止用降视觉/降动效取巧顶 ANR（总铁律）
+alwaysApply: true
+---
+
+# ANR 禁止降视觉 / 降动效取巧（总铁律 · 写死）
+
+> **用户已明确且反复怒斥**：不许再用「取巧、降低视觉效果、削弱动效」来假装解决 ANR。必须在**系统性架构**上修（采样链路、嵌套死锁、无界测高、双采、观察范围、错峰重组等）。违反即测试不得通过。
+
+## 禁止（一律不准 —— 以 ANR/卡顿/主线程/SIGSEGV 为由时尤其不准）
+
+### 视觉降级
+- 关 / 短路 / 强制 null：Kyant Backdrop、可见层 live blur
+- 按压/形变/拖拽期把 chrome 降为 **tint-only**（仅 scrim、无 blur）
+- 为「轻一点」擅自下调 Menu/Dialog/Panel 等方案 C 的 blur / 折射 / 色散地板（见单测锁值）
+- 注释或 PR 写「先降画质顶 ANR / 静止 glass 按压 tint」当作合法方案
+
+### 动效降级
+- 关掉或绕开可见层 [unifiedInteractiveChromeOuterTransform]（缩放 / 形变 / 位移）
+- 拆掉松手 **spring 回弹**（`AnimateInteractiveChromeDeform` / Press·Release spring）
+- 把标签/按钮 `pressedScaleMin/Max` 改到 ≈1f，或把形变幅度改到肉眼不可见
+- 用「占位无缩放盖住 Popup」等时序让形变**看起来失效**
+- 把形变写入节流改到 **>1 帧（>16ms）** 以致跟手明显掉帧（`InteractiveChromeDeformMinFrameIntervalMs` 上限 16）
+
+### 流程偷懒
+- 用「单测去掉 Backdrop/形变后变绿」当通过标准
+- 先砍效果交付，再口头说「以后再加回来」
+
+## 允许（仅架构正修，且不得牺牲上述可见效果）
+
+- 修嵌套 Backdrop 死锁、跨 VRI 误采、无界 intrinsic 测高
+- **不可见**占位（`hideVisual`）不双采 glass；**可见层仍须完整 blur + 完整形变**
+- 缩小 Snapshot 观察范围、隔离重组、错峰；pointer→state 写入 ≤1 帧合并（**不得**变成可见动效降采样）
+- 真 ANR：按包名+时间范围拉 log → 定位根因 → 架构修复
+- 新增光效或常驻动画引起的卡顿同样只能架构正修，不得降玻璃参数
+
+## 分册（必须同时遵守）
+
+| 分册 | 规则 | 单测 |
+|---|---|---|
+| 总册（本文件） | `anr-no-degrade-visual-motion.mdc` | `AnrNoDegradeVisualMotionRegressionTest` |
+| 禁止 Haze / 禁止拆 Backdrop | `liquid-glass-anr-no-strip-haze.mdc` | `LiquidGlassBlurBackendAnrRegressionTest` |
+| 按压 tint-only | `interactive-chrome-press-no-tint-only.mdc` | `InteractiveChromePressBlurNoTintOnlyRegressionTest` |
+| Tag 形变拆除 | `unified-tag-press-transform-no-strip.mdc` | `UnifiedTagPressTransformRegressionTest` |
+
+## 必须跑通
+
+```bash
+./gradlew :app:testReleaseUnitTest \
+  --tests 'com.xmankevin.lightspot.ui.unified.AnrNoDegradeVisualMotionRegressionTest' \
+  --tests 'com.xmankevin.lightspot.ui.unified.LiquidGlassBlurBackendAnrRegressionTest' \
+  --tests 'com.xmankevin.lightspot.ui.unified.InteractiveChromePressBlurNoTintOnlyRegressionTest' \
+  --tests 'com.xmankevin.lightspot.ui.unified.UnifiedTagPressTransformRegressionTest'
+```

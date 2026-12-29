@@ -1,0 +1,51 @@
+---
+description: LightSpot 端侧 LLM 五约束（质量/负载/耗时/兼容/架构）与冲突决策
+globs: LightSpot/**
+alwaysApply: true
+---
+
+# 端侧大模型优化约束
+
+## 五约束（优化时不得默认牺牲任一维）
+
+1. **质量**：维持或提升生成质量  
+2. **负载**：维持或降低系统/资源负载  
+3. **耗时**：维持或降低端到端耗时  
+4. **兼容与演进**：不冲突现有方案；老旧/不适用技术须改或移除  
+5. **架构与落地**：全局架构指导，细节完整可执行  
+
+## 冲突处理
+
+方案与约束冲突或约束互斥时：**列冲突点 → 现状 vs 方案对比 → 交用户决策**（不默认替用户牺牲某约束）。计划/评审用简表标五维影响：质量/负载/耗时/兼容性/可落地性（↑/→/↓）。流程同 `development-defaults.mdc`。
+
+## 下载源
+
+端侧模型下载 **优先 ModelScope**；魔搭无资源时才回退 Hugging Face。代码须实现「先 ModelScope / 再 HF」，禁止默认仅 HF。
+
+## 争用档位铁律（Embedding × 主 LLM）
+
+预向量化（`MnnEmbeddingNative`）与主 LLM（`MnnNative`）的 native 错峰须走 **`NativeInferenceContentionPolicy`**（`data/llm/prevec/`），禁止散落「仅看 Embedding 是否 NPU」等等价判定。
+
+**原则**：仅当二者**设置/实际运行档位相同**且主 LLM **已加载**时，才允许 `MnnNative.waitForGenerationIdle`；档位不同则**不得**等待。
+
+| 争用档位 | 典型 backend 标签 |
+|---------|------------------|
+| `NPU` | `mnn_qnn` / `mnn_neuropilot` / 含 npu |
+| `GPU` | `opencl` / `vulkan` |
+| `CPU` | `mnn_cpu` / 含 cpu |
+| `NONE` | 未加载 / 云端 / 无法识别 |
+
+**判定顺序（Embedding 侧）**：优先 **实际 loaded backend**（`MnnEmbeddingNative.getEmbeddingBackend()`）；未 load 时回退用户档位经 `EmbeddingBackendPolicy` 解析的首项。
+
+**须接入 Policy 的路径**（新增/改动时不得旁路）：
+
+- `EmbeddingNpuGate`（`withPreVecEmbeddingLock` / `withPreVecEmbeddingLoadLock` / `withStandaloneNpuEmbedding`）
+- `LlmTaskRouter.ensureEmbeddingLoadedForPreVectorization`
+- `PreVecScheduler.requestPreVectorizationExecution`
+
+**示例**：OpenCL 向量化 + NPU 主题分类 → 异档 → **不** `waitForGenerationIdle`、**不**因 LLM 队列 busy 阻塞预向量化；NPU 向量化 + NPU LLM 生成中 → 同档 → 短等 idle / defer / 让路。
+
+**预向量化队列让路**（`PreVecWorkBlockers.isBlockedByOnDeviceWork`）：与 idle 等待共用 [NativeInferenceContentionPolicy.shouldPreVectorizationYieldToOnDeviceWork]——异档时不因 `backgroundTasksPaused` / 前台端侧任务阻塞 OpenCL/CPU 预向量化。
+
+`PreVecWorkBlockers.embeddingTouchesNpu` 仅用于 NPU 后台门控等**配置快照**；generation idle、队列让路与「主 LLM 加载期间是否阻塞预向量化」须以 Policy 双向档位为准（见 `isBlockedByMainLlmModelLoad` / `shouldYieldPreVectorizationToOnDeviceLlmQueue`）。
+

@@ -1,0 +1,34 @@
+---
+description: 禁止为 ANR 关掉 UnifiedTag 按压形变/位移/回弹
+alwaysApply: true
+---
+
+# UnifiedTag 按压形变禁止拆除（写死）
+
+> **用户已明确怒斥**：不得为解决 ANR / 卡顿，把统一标签的点击/按压**形变、位移、松手回弹**整段关掉或弄到看不见。
+> **2026-07-10**：可交互 Tag 与按钮同源内联 chrome（`OuterTransform` + Overlays + TapGestures）；**禁止**再默认 Popup 双体系。
+
+## 禁止（一律不准）
+
+- 可见按压层去掉 [unifiedInteractiveChromeOuterTransform]，或 `enabled = false`
+- 把 `SelectableTag` 的 `pressedScaleMin/Max` 改成 `1f`，或拆掉 `AnimateInteractiveChromeDeform` 的 spring 回弹
+- 以 ANR / 主线程 / glass 采样为由，用「关形变 / tint-only 且无缩放」顶替
+- 为「避裁切」把可交互 Tag **默认**改回 [InteractiveChipPressPopup]（须与按钮同策略：父级 `clip = false` / elevate）
+
+## 允许（ANR 正修方向 —— 不得降可见形变）
+
+- 缩小 Snapshot 观察范围、隔离重组；嵌套 Haze / 无界测高等**架构根因**向前修
+- 总册：`anr-no-degrade-visual-motion.mdc`
+
+## 架构对齐（与按钮同源）
+
+- 可交互：单层 `applyScale=true` + `unifiedInteractiveChromeOuterTransform`
+- 缩放地板：与按钮相同 `UnifiedInteractiveChromePressedScaleMin/Max`（1.058 / 1.138）
+- 光晕：`UnifiedInteractiveChromeOverlays` / `UnifiedInteractiveChromePressGlow`
+
+## 必须跑通
+
+```bash
+./gradlew :app:testReleaseUnitTest --tests 'com.xmankevin.lightspot.ui.unified.UnifiedTagPressTransformRegressionTest'
+./gradlew :app:testReleaseUnitTest --tests 'com.xmankevin.lightspot.ui.unified.AnrNoDegradeVisualMotionRegressionTest'
+```

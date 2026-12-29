@@ -1,0 +1,45 @@
+{
+  "phase": "7",
+  "last_hard_stop": "DONE",
+  "change_name": "ai-insight-batch-handoff-scheduler",
+  "change_root": "openspec/changes/archive/2026-06-30-ai-insight-batch-handoff-scheduler",
+  "project_root": "/Users/kevincheung/Desktop/Cursor/LightSpot",
+  "gates": {
+    "INIT": "start-phase1",
+    "STOP_6": "user-verified-ok",
+    "PHASE_7": "passed"
+  },
+  "decisions": [
+    { "id": "init-project-root", "value": "/Users/kevincheung/Desktop/Cursor/LightSpot" },
+    { "id": "init-change-name", "value": "ai-insight-batch-handoff-scheduler" },
+    { "id": "init-gate", "value": "start-phase1" },
+    { "id": "phase7-direct", "value": "user-skip-to-phase7" }
+  ],
+  "version_bump": null,
+  "version_bump_authorized": false,
+  "doc_refresh": false,
+  "surface": "android-native",
+  "graphify_bootstrap": "exists",
+  "project_memory": {
+    "path": "openspec/project-memory.md",
+    "exists": true,
+    "phase7_merge": {
+      "change": "ai-insight-batch-handoff-scheduler",
+      "added": 6,
+      "merged": 0,
+      "removed": 0,
+      "sections": ["边界与禁区", "用户强调", "架构锚点", "实现陷阱", "测试与验证"]
+    }
+  },
+  "okf_knowledge": {
+    "path": "openspec/knowledge/",
+    "okf_version": "0.1",
+    "last_sync_change": "ai-insight-batch-handoff-scheduler",
+    "concepts": 25,
+    "capabilities": 16
+  },
+  "build_verification": {
+    "note": "adhoc session; user log verified 02:08 handoff"
+  },
+  "updated_at": "2026-06-30T02:15:00+08:00"
+}

@@ -1,0 +1,17 @@
+{
+  "phase": "7",
+  "last_hard_stop": "STOP_6",
+  "gates": {
+    "PHASE_7": "passed",
+    "git_committed": false
+  },
+  "decisions": [
+    {
+      "id": "no-version-bump",
+      "note": "并入 1.4.6.17 文档，未改 versionCode/versionName"
+    }
+  ],
+  "version_bump": { "authorized": false },
+  "doc_refresh": { "readme": true, "upgrade": true },
+  "updated_at": "2026-06-24T12:00:00Z"
+}

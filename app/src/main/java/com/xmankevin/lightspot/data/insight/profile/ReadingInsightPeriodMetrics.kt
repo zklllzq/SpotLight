@@ -111,9 +111,9 @@ fun readingInsightBlindSpots(
         if (hits > 0) {
             null
         } else {
-            "你关注了「$topic」，这个周期读了 ${inPeriod.size} 篇，没有一篇对得上"
+            topic
         }
-    }.take(3)
+    }.take(ReadingInsightSignalCardMax)
 }
 
 fun readingInsightPeriodHasValidReads(
@@ -143,15 +143,14 @@ fun pickUnreadBlindSpotArticle(
     }
 }
 
-/** 盲点句里用「」点名了主题就只按主题找；没点名的旧文案才拆词，避免「你关注」这类套话配到无关文章。 */
+/** 旧快照若仍是「你关注了「主题」……」整句，收成主题本身；已经是主题就原样留下。 */
+fun readingInsightBlindSpotPhrase(spot: String): String? {
+    val quoted = QuotedTopic.find(spot)?.groupValues?.getOrNull(1)?.trim().orEmpty()
+    return qualifyReadingInsightPhrase(quoted.ifEmpty { spot })
+}
+
+/** 盲点就是主题本身。旧整句才从「」里取出主题；不再把套话拆开去配文章。 */
 internal fun blindSpotNeedles(blindSpots: List<String>): List<String> =
-    blindSpots.map { it.trim() }.filter { it.isNotEmpty() }.flatMap { text ->
-        val quoted = QuotedTopic.findAll(text).map { it.groupValues[1].trim() }.filter { it.isNotEmpty() }.toList()
-        quoted.ifEmpty {
-            val parts = text.split('，', ',', '、', '。', '；', ';', '：', ':', ' ', '的', '了', '与', '和')
-                .map { it.trim() }
-            (listOf(text) + parts).filter { it.length >= 2 }
-        }
-    }.distinct()
+    blindSpots.mapNotNull { readingInsightBlindSpotPhrase(it) }.distinct()
 
 private val QuotedTopic = Regex("「([^」]+)」")

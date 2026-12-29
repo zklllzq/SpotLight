@@ -1,0 +1,22 @@
+{
+  "phase": "7",
+  "last_hard_stop": "DONE",
+  "change_name": "v14706-overlay-backdrop-follow-hand",
+  "change_root": "/Users/kevincheung/Desktop/Cursor/LightSpot/openspec/changes/archive/2026-07-08-v14706-overlay-backdrop-follow-hand",
+  "project_root": "/Users/kevincheung/Desktop/Cursor/LightSpot",
+  "surface": "android-native",
+  "version_bump": null,
+  "version_bump_authorized": false,
+  "gates": {
+    "STOP_6": "passed",
+    "PHASE_7": "passed",
+    "git_committed": false
+  },
+  "decisions": [
+    {"id": "stop6-gate", "value": "user-verified-blur-ok"},
+    {"id": "dialog-blur-animate", "value": "defer-not-needed"},
+    {"id": "home-backdrop-extract", "value": "defer-not-needed"}
+  ],
+  "graphify_bootstrap": "exists",
+  "updated_at": "2026-07-08T01:40:00+08:00"
+}

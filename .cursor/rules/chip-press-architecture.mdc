@@ -1,0 +1,49 @@
+---
+description: LightSpot Chip 按压缩放架构（Tag=按钮同源内联 OuterTransform；横滑=LazyRow；禁 Popup/禁 Tag 行 pressOverflow）
+globs: LightSpot/**
+alwaysApply: true
+---
+
+# LightSpot Chip 按压缩放架构
+
+> **仅 LightSpot 工程**。与 `unified-components.mdc` 一致：可交互 [UnifiedTag] **与按钮同源内联** [unifiedInteractiveChromeTapGestures] + [unifiedInteractiveChromeOuterTransform] + Overlays + [unifiedInteractiveChromeElevatedLayer]。横滑必须 [LazyRow]。**禁止**默认 [InteractiveChipPressPopup]。**禁止**把顶栏 Tag 行改成 pressOverflow。
+
+## [UnifiedTag] 可交互默认结构
+
+1. 有 [UnifiedInteractiveChromeClipEscapeHost]：占位手势 + Host 层 `TagVisualRow(applyScale=true)`（树内裁切逃逸）。
+2. 无 Host：单层 `TagVisualRow(applyScale=true, receiveInput=true)` 纯内联。
+3. 形变/位移/光晕：`OuterTransform`（内含 ElevatedLayer → [UnifiedInteractiveChromeElevatedZIndex]）。
+4. `chipPressPopup` **默认 false**；禁止再改回默认 true。
+5. 父级 LazyRow / FlowRow / 顶栏第二行须 `graphicsLayer { clip = false }`；渐隐用上层遮罩。
+
+## 横滑 / 分页
+
+- 顶栏 Tag 行：[UnifiedTopBarFilterTagRow] = TopicTagRowWithFadeAndBlur + **LazyRow** + 每项 [UnifiedInteractiveChromeElevateHost]；整栏外包 [UnifiedInteractiveChromeClipEscapeHost]。
+- 搜索历史：[UnifiedHorizontalChipScrollRow] = LazyRowWithFadeEdge + **LazyRow**。
+- 分页：[UnifiedHorizontalPager] + FlowRow + ElevateHost；外包 [UnifiedInteractiveChromeClipEscapeHost]。
+- **允许**树内 ClipEscapeHost（非 Window Popup、非 pressOverflow）逃 LazyRow/Pager 硬裁。
+- **最外层 Host 必须在** `clipToBounds` / LazyColumn / Scroll 渐隐区**之外**；嵌套 Host 透传祖先 state，避免仍落在硬裁内。
+- 松手回弹：`useClipEscape` 须覆盖 scale+位移 spring 全程；禁止松手瞬间拆 Host 导致无回弹。
+- **禁止**为避裁切把 Tag 横滑改成 pressOverflow（已反复弄坏横滑）。
+- **禁止**为避裁切给 Tag 套 Popup。
+
+## 手势
+
+- down **不** consume；仅 `positionChange` 时 consume，保证 LazyRow 可横滑。
+- **禁止**用「ownership / 横向让出取消按压」重写手势弄坏形变。
+
+## 禁止
+
+- 默认可交互 Tag 再挂 [InteractiveChipPressPopup]
+- 顶栏 Tag 行从 LazyRow 改成 pressOverflow
+- 为 ANR 关掉形变/位移/回弹
+- 给 Capsule/Circle 按钮套 Popup
+- 在单个页面或单个组件里自行加减按压反馈效果；加减反馈只在统一实现里做
+
+## Agent 自检
+
+- 顶栏 Tag 还是 LazyRow 吗？→ 必须是
+- Tag 默认是内联 OuterTransform（非 Popup）吗？→ 必须是
+- 顶栏/分页有 ClipEscapeHost 吗？→ 必须有
+- 是否又用 pressOverflow 顶栏 Tag 行？→ 禁止
+- 每项有 ElevateHost 吗？→ 必须有

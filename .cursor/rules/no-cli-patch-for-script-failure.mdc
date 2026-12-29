@@ -1,0 +1,24 @@
+---
+description: 脚本失败禁止擅自改 CLI（写死）
+alwaysApply: true
+---
+
+# 脚本失败禁止擅自改 CLI（写死）
+
+> **2026-12-23 用户怒斥**：baseline / lsctl 脚本跑失败时，未经本轮书面同意，禁止改 CLI 来迁就脚本。违反按用户原话处理。
+
+## 禁止（无用户**本轮**书面授权时一律不准）
+
+- 因为 `scripts/refresh-baseline-prof.sh`、`scripts/lsctl`、进页套餐、命令失败、`MISSING_CONTENT`、点到底栏，去改 `app/src/main/java/com/xmankevin/lightspot/cli/` 或对应 CLI 单测
+- 把脚本选错目标、没看 `observe.ui.screen` 的 `tappable`、脚本自己多走/少走步骤，包装成 CLI 缺陷再补丁
+- 未写明「可以改 CLI」就动点击、滑动、到达、命中、可见判定
+
+## 必须
+
+- 脚本失败先查脚本自己的选点、观察和步骤
+- 要改 CLI，必须等用户本轮明确写出可以改 CLI
+- 已擅自改过的 CLI，按用户要求撤回，不得留着当既成事实
+
+## 2026-12-23 违规
+
+`refresh-baseline-prof.sh --walk` 失败后，未经同意改了设置行底栏判定和「查看更多」送入空档行程。用户已要求撤回。以后脚本问题只许动脚本，不许顺手改 CLI。

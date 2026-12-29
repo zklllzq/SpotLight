@@ -1,0 +1,67 @@
+{
+  "phase": "6",
+  "last_hard_stop": "STOP_6",
+  "change_name": "article-content-video-fix",
+  "change_root": "openspec/changes/article-content-video-fix",
+  "project_root": "/Users/kevincheung/Desktop/Cursor/LightSpot",
+  "gates": {
+    "INIT": "start-phase1",
+    "STOP_1": "next-critic",
+    "STOP_2": "next-propose",
+    "STOP_3": "next-audit",
+    "STOP_4": "prep-apply",
+    "STOP_5": "start-phase6",
+    "STOP_6": "pending-user-verification"
+  },
+  "decisions": [
+    { "id": "init-project-root", "value": "/Users/kevincheung/Desktop/Cursor/LightSpot" },
+    { "id": "init-change-name", "value": "article-content-video-fix" },
+    { "id": "version-bump", "value": "1.4.6.21", "versionCode": 14621 },
+    { "id": "stop1-gate", "value": "next-critic" },
+    { "id": "stop2-d-1", "value": "accept-risk" },
+    { "id": "stop2-d-2", "value": "accept-risk" },
+    { "id": "stop2-d-3", "value": "must-fix-smooth" },
+    { "id": "stop2-d-4", "value": "must-fix-before-propose" },
+    { "id": "stop2-d-5", "value": "must-fix-before-propose" },
+    { "id": "stop2-gate", "value": "next-propose" },
+    { "id": "stop3-surface", "value": "android-native" },
+    { "id": "stop3-visual-review", "value": "visual-review-no" },
+    { "id": "stop3-gate", "value": "next-audit" },
+    { "id": "stop4-gate", "value": "prep-apply" },
+    { "id": "stop5-gate", "value": "start-phase6" }
+  ],
+  "version_bump": "1.4.6.21",
+  "version_bump_authorized": true,
+  "version_code_target": 14621,
+  "surface": "android-native",
+  "visual_preview": {
+    "enabled": false,
+    "required": false,
+    "opt_out_reason": "parser/video logic change; no new screens",
+    "platforms": ["android"],
+    "approved": true,
+    "baseline_status": "skipped",
+    "capture_mode": null,
+    "pending_screens": [],
+    "current_screen_id": null
+  },
+  "doc_refresh": {
+    "readme": true,
+    "upgrade": true,
+    "strategy": "new-block-1.4.6.21"
+  },
+  "graphify_bootstrap": "exists",
+  "project_memory": {
+    "path": "openspec/project-memory.md",
+    "exists": true
+  },
+  "audit_verdict": "可实施",
+  "phase5_complete": true,
+  "phase6": {
+    "install_device": "31715590",
+    "change_scoped_tests": "PASS",
+    "full_suite": "20 failures unrelated (InferenceTaskCoordinator NoClassDefFoundError, OnDeviceLlmDataStore NPE)",
+    "docs_refresh": "README + UPGRADE 1.4.6.21 updated with image pipeline + fullscreen drag"
+  },
+  "updated_at": "2026-06-30T18:00:00+08:00"
+}

@@ -1,0 +1,29 @@
+{
+  "id": "kill-restore",
+  "title": "杀进程五项恢复",
+  "why": "3.4 BUILD。tab / 设置 L2 / 子栈 / 文章 / 滚动走导航与文章 SavedStateHandle。禁止进清理数据，禁止 pane-leftover。杀进程：HOME 后 run-as kill -9（ColorOS 上 am kill 不杀）；禁止 am force-stop（会丢掉任务恢复）。",
+  "install": {
+    "package": "com.xmankevin.lightspot.debug",
+    "note": "本分支验证包，不是 D3 基线"
+  },
+  "hard_checklist": ["tab", "settings_l2", "child_stack", "article", "scroll"],
+  "not_hard": ["panel", "search_field", "podcast_playing", "inbox_mode"],
+  "forbidden": [
+    "nav.settings.data_cleanup",
+    "data.cleanup.confirm",
+    "pane-leftover",
+    "pane-then-open"
+  ],
+  "steps": [
+    {"kind": "lsctl", "id": "ping"},
+    {"kind": "lsctl", "id": "how", "args": {"id": "nav.settings.rss"}},
+    {"kind": "lsctl", "id": "nav.tab.settings"},
+    {"kind": "lsctl", "id": "nav.settings.rss"},
+    {"kind": "lsctl", "id": "how", "args": {"id": "list.scroll.rss"}},
+    {"kind": "lsctl", "id": "list.scroll.rss"},
+    {"kind": "lsctl", "id": "observe.ui", "capture": "before-kill-rss"},
+    {"kind": "host", "id": "KEYCODE_HOME then run-as kill -9, then launcher start"},
+    {"kind": "lsctl", "id": "ping"},
+    {"kind": "lsctl", "id": "observe.ui", "capture": "after-kill-rss"}
+  ]
+}

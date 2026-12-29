@@ -1,0 +1,16 @@
+06-10 20:40:47.208  4025  5861 I OplusHansManager : uid=10400, pkg=com.tencent.mm F enter(), M stay=5
+06-10 20:40:47.216  4025  5861 I OplusHansManager : freeze uid: 10400 com.tencent.mm pids: [24596, 24700] scene: LcdOn
+06-10 20:40:47.217  4025  5866 I OplusHansManager : p_BC uid=10400 pkg=com.tencent.mm
+06-10 20:40:47.218  4025  5866 I OplusHansManager : p_sensor: 10400
+06-10 20:40:47.219  4025  5866 I OplusHansManager : p_gps: uid 10400 result false
+06-10 20:40:47.220  4025  5866 I OplusHansManager : p_BtScan: uid 10400 isProxy true
+06-10 20:40:47.220  4025  5866 W OplusHansManager : Failed to notify phone app uid : not register
+06-10 20:40:52.882  4025  5458 I OplusHansManager : front pkg: com.xmankevin.lightspot, uid: 10558, prev pkg: com.android.launcher, prev uid: 10147
+06-10 20:40:52.883  4025  5190 W OplusHansManager : Failed to notify phone app uid : not register
+06-10 20:40:52.884  4025  5190 I OplusHansManager : enter FF, front: 10558, frzUids: [], impUids: {10098=bt, 10200=input}, r: cold-start
+06-10 20:40:52.891  4025  5190 I OplusHansManager : onUidActive() update stay time, uid=10558, pkgName=com.xmankevin.lightspot, U stay=255
+06-10 20:40:52.941 10751 10751 I LightSpot/VectorPrecompute: gateState[ensureRunning-app-init-start]: uiInteractive=false appForeground=false screenInteractive=true backgroundPaused=false pendingCount=0 hasFgTask=false runningFg=0 aiSummary=false aiInsightJob=false
+06-10 20:40:52.941 10751 10751 I LightSpot/VectorPrecompute: ensureRunning: app-init (starting job)
+06-10 20:40:52.942 10751 10751 I LightSpot/VectorPrecompute: screenInteractive=true powerInteractive=true keyguardLocked=false
+06-10 20:40:52.965 10751 10751 I LightSpot/VectorPrecompute: uiGate: wasInteractive=false nowInteractive=true wasAppForeground=false appForeground=true screenInteractive=true
+06-10 20:40:52.965 10751 10751 I LightSpot/VectorPrecompute: appForeground entered: cancel encode nowInteractive=true

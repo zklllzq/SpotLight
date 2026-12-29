@@ -1,0 +1,128 @@
+{
+  "phase": "5",
+  "last_hard_stop": "STOP_4",
+  "change_name": "v15004-shared-title-transition",
+  "change_root": "/Users/kevincheung/Desktop/Cursor/LightSpot/openspec/changes/archive/2026-11-24-v15004-shared-title-transition",
+  "project_root": "/Users/kevincheung/Desktop/Cursor/LightSpot",
+  "status": "archived",
+  "surface": "android-native",
+  "branch": "req/v15004-shared-title-transition",
+  "git_branch": {
+    "name": "req/v15004-shared-title-transition",
+    "created_by_skill": true
+  },
+  "updated_at": "2026-11-24T02:25:00+08:00",
+  "skip_specs": false,
+  "doc_refresh": {
+    "readme": "README.md",
+    "upgrade": "UPGRADE.md"
+  },
+  "openspec_validate": {
+    "phase3": "passed"
+  },
+  "visual_preview": {
+    "enabled": false,
+    "required": false,
+    "opt_out_reason": "user-stop3-visual-review-no",
+    "approved": true
+  },
+  "propose_blocked_by": [],
+  "scope_revision": {
+    "reason": "用户追加：竖屏资讯顶栏筛选菜单的模糊和液态玻璃采不到内容，横屏可以；必须修，且不得新增采样层",
+    "added_at": "2026-11-19T02:00:00+08:00",
+    "invalidated_gates": ["STOP_1", "STOP_2"],
+    "kept_decision_ids": [
+      "init-project-root",
+      "init-change-name",
+      "init-git-branch",
+      "init-explore-path",
+      "init-gate",
+      "stop1-d-article-title-which",
+      "stop1-d-keep-page-grow",
+      "stop1-surface",
+      "stop1-capture"
+    ],
+    "reask_decision_ids": ["stop1-d-glow-before-return"],
+    "explored": true
+  },
+  "version_bump": {
+    "versionName": "1.5.0.04",
+    "versionCode": 15004,
+    "authorized": true,
+    "source": "同会话需求原文写明版本 1.5.0.04；开工指令本身未重复版本号"
+  },
+  "gates": {
+    "INIT": "passed",
+    "STOP_1": "passed",
+    "STOP_2": "passed",
+    "STOP_3": "passed",
+    "STOP_4": "passed",
+    "DEV_SWITCH": "passed"
+  },
+  "decisions": [
+    { "id": "init-project-root", "value": "/Users/kevincheung/Desktop/Cursor/LightSpot" },
+    { "id": "init-change-name", "value": "v15004-shared-title-transition" },
+    { "id": "init-git-branch", "value": "create-branch" },
+    { "id": "init-explore-path", "value": "explore-then-analyst" },
+    { "id": "init-gate", "value": "start-phase1" },
+    { "id": "stop1-d-article-title-which", "value": "user-text", "text": "上划后且正文大标题消失时要对应的是顶栏标题" },
+    { "id": "stop1-d-glow-before-return", "value": "user-text", "text": "不得影响返回。要么光晕跟着内容变淡，要么在当前场景下改短。未在二者中选定。", "status": "superseded", "supersededBy": "stop1-d-glow-before-return-2" },
+    { "id": "stop1-d-glow-before-return-2", "value": "user-text", "text": "光晕跟着页面内容一起变淡" },
+    { "id": "stop1-d-title-when-body-visible", "value": "user-text", "text": "结合返回前正文内容展示情况来跟随" },
+    { "id": "stop1-d-keep-page-grow", "value": "accept-assumption" },
+    { "id": "stop1-surface", "value": "mobile-native" },
+    { "id": "stop1-capture", "value": "capture-no" },
+    { "id": "stop1-gate", "value": "next-critic", "status": "superseded", "supersededBy": "stop1-gate-2" },
+    { "id": "stop1-gate-2", "value": "next-critic" },
+    { "id": "stop2-d-glow-bright", "value": "must-fix-before-propose", "text": "更亮的那层按压光晕也必须跟着页面内容一起变淡。平时点击的光晕快慢不变。" },
+    { "id": "stop2-d-title-overlap", "value": "must-fix-before-propose", "status": "done", "text": "正文大标题还露着（含没滑完）就跟正文大标题；完全滑走才跟顶栏标题。" },
+    { "id": "stop2-d-title-overlap-which", "value": "follow-body-while-any-visible" },
+    { "id": "stop2-d-menu-cause", "value": "must-fix-before-propose", "status": "done", "text": "竖屏资讯页预挂的文章层采样宿主默认一直登记为前台页。菜单优先采这层，这层里没有资讯列表。横屏不挂这层，所以采到脚手架上的列表。不得新增采样层，只要这层在文章没打开时不要登记为前台页。" },
+    { "id": "stop2-gate", "value": "next-propose", "status": "done", "text": "写方案排在必须先改的事之后；那些事已完成。" },
+    { "id": "stop3-spec-scope", "value": "behavior-change" },
+    { "id": "stop3-surface", "value": "android-native" },
+    { "id": "stop3-visual-review", "value": "visual-review-no" },
+    { "id": "stop3-gate", "value": "next-audit" },
+    { "id": "stop4-sections", "value": "audit-relevant" },
+    { "id": "stop4-d-title-flight-soft", "value": "user-text", "text": "字号有差异，就要有形变或者动画过渡" },
+    { "id": "stop4-gate", "value": "prep-apply" }
+  ],
+  "effective_decisions": {
+    "init-project-root": "/Users/kevincheung/Desktop/Cursor/LightSpot",
+    "init-change-name": "v15004-shared-title-transition",
+    "init-git-branch": "create-branch",
+    "init-explore-path": "explore-then-analyst",
+    "init-gate": "start-phase1",
+    "stop1-d-article-title-which": "上划后且正文大标题消失时要对应的是顶栏标题",
+    "stop1-d-glow-before-return": "光晕跟着页面内容一起变淡",
+    "stop1-d-title-when-body-visible": "结合返回前正文内容展示情况来跟随",
+    "stop1-d-keep-page-grow": "accept-assumption",
+    "stop1-surface": "mobile-native",
+    "stop1-capture": "capture-no",
+    "stop1-gate": "next-critic",
+    "stop2-d-glow-bright": "must-fix-before-propose",
+    "stop2-d-title-overlap": "正文大标题还露着就跟正文大标题，完全滑走才跟顶栏",
+    "stop2-d-menu-cause": "竖屏预挂文章层把菜单采样抢走，文章没打开时不该登记为前台页",
+    "stop2-gate": "next-propose",
+    "stop3-spec-scope": "behavior-change",
+    "stop3-surface": "android-native",
+    "stop3-visual-review": "visual-review-no",
+    "stop3-gate": "next-audit",
+    "stop4-sections": "audit-relevant",
+    "stop4-d-title-flight-soft": "字号有差异，就要有形变或者动画过渡",
+    "stop4-gate": "prep-apply"
+  },
+  "project_memory": {
+    "exists": true,
+    "path": "openspec/project-memory.md",
+    "index": "openspec/project-memory-index.json",
+    "entries_count": 256,
+    "last_change": "v15001-design-refresh"
+  },
+  "graphify_bootstrap": "exists",
+  "okf_knowledge": {
+    "indexed_at": "2026-11-18T17:28:25Z",
+    "chunks": 443,
+    "stale": false
+  }
+}

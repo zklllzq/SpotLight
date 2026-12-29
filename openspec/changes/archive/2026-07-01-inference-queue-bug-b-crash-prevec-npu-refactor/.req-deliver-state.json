@@ -1,0 +1,27 @@
+{
+  "phase": "7",
+  "last_hard_stop": null,
+  "gates": {
+    "PHASE_7": "passed",
+    "git_committed": true
+  },
+  "decisions": [
+    {"id": "skip-phase-3-6", "choice": "新建 change 但跳过 Phase 3-6，直接 Phase 7 sync+archive", "reason": "本次为已归档 change 的后续 bug 修复 + 架构收敛，无需重复探索/critic/audit/apply 流程"},
+    {"id": "bug-b-fix-location", "choice": "在 requeueForegroundBatchAfterEmptyWorkerAbort 内调用 backgroundWorkStateNotifier", "reason": "requeue 是状态变更原子点，通知应紧跟状态变更"},
+    {"id": "crash-double-defense", "choice": "状态层守卫 + UI 层去重双层防御", "reason": "状态层守卫无法覆盖历史预览与运行态竞态，UI 层兜底"},
+    {"id": "npu-contention-ownership", "choice": "embeddingTouchesNpu 归 PreVecWorkBlockers", "reason": "NPU 争用是预向量化领域判定，不应由全局容器持有领域状态"}
+  ],
+  "version_bump": {"authorized": false, "reason": "用户本轮未明示版本号，禁止改版本字段"},
+  "doc_refresh": {"readme": false, "upgrade": false, "reason": "本次为内部 bug 修复 + 架构收敛，无用户可见行为变更需文档化"},
+  "graphify_bootstrap": "ok",
+  "project_root": "/Users/kevincheung/Desktop/Cursor/LightSpot",
+  "project_memory": {"exists": true, "path": "openspec/project-memory.md", "phase7_merge": true},
+  "visual_preview": {"enabled": false, "approved": false},
+  "okf_knowledge": {
+    "path": "/Users/kevincheung/Desktop/Cursor/LightSpot/openspec/knowledge",
+    "okf_version": "0.1",
+    "last_sync_change": "inference-queue-bug-b-crash-prevec-npu-refactor",
+    "concepts": {"memory": 34, "capabilities": 17, "changes": 0, "playbooks": 1}
+  },
+  "updated_at": "2026-07-01T12:21:00Z"
+}

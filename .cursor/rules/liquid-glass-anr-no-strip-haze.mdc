@@ -1,0 +1,30 @@
+---
+description: 方案 B/Haze 已产品移除；禁止再用 Haze，禁止为 ANR 拆 Backdrop / tint-only
+alwaysApply: true
+---
+
+# 液态玻璃 ANR 回归铁律（写死）
+
+> **方案 B（Haze 2.0 frosted glass）已产品移除。** 全局仅方案 C（Kyant Backdrop 液态玻璃）。
+> **用户已明确**：不得再引入 Haze；不得为解决 ANR 拆掉 Backdrop / 降成 tint-only。违反即测试不得通过。
+
+## 禁止（一律不准）
+
+- 再引入 `dev.chrisbanes.haze`、`HazeState`、`hazeSource`、`hazeEffect`、`rememberHazeState`、`HazeEnhancedFrostedLayer`
+- 同一 island 双挂 `hazeSource` + `layerBackdrop`
+- 为「修 ANR / 卡顿 / SnapshotStateObserver」而删除、短路、强制 null 掉页/浮层 Backdrop
+- 有页 Backdrop 时改成纯 tint 冒充有 blur
+- 背板 / 纵滑渐隐 blur 走 `hazeEffect` 或任何 Haze 回落
+- 单测里用「去掉 Backdrop / 关掉 blur 后绿」当通过标准
+
+## 必须
+
+- 背板 / 渐隐 blur 只走 Kyant Backdrop；无 Backdrop → 仅 tint，**禁止** Haze
+- 有 Backdrop 时必须 Backdrop，不得 TintOnly（见 `LiquidGlassBlurBackendPolicy`）
+- 改动相关代码后必须跑通：
+  `./gradlew :app:testReleaseUnitTest --tests 'com.xmankevin.lightspot.ui.unified.LiquidGlassBlurBackendAnrRegressionTest'`
+
+## 真 ANR 怎么修
+
+向前修：缩小观察范围、错峰、减少无效重组、隔离跨 VRI 误采、修嵌套死锁/无界测高——**不得**以去掉 Backdrop、降 blur、关形变、tint-only、加回 Haze 为手段。
+总册：`anr-no-degrade-visual-motion.mdc`。

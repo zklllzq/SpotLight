@@ -21,6 +21,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.xmankevin.lightspot.ui.unified.icon.AppIconStore as Icons
+import com.xmankevin.lightspot.ui.unified.icon.UnifiedIcon
+import com.xmankevin.lightspot.ui.unified.icon.UnifiedIconSize
 import com.xmankevin.lightspot.util.display.DisplayTextKind
 
 internal val UnifiedInsightWarmAccent = UnifiedAuroraBlobAmber
@@ -35,6 +38,9 @@ data class UnifiedInsightMetricTile(
     val value: String,
     val detail: String,
     val accent: Color,
+    val anchorKey: String? = null,
+    val showTrailingArrow: Boolean = false,
+    val cliId: String? = null,
 )
 
 internal fun insightMetricGridColumns(widthDp: Float, count: Int): Int {
@@ -52,6 +58,7 @@ internal fun insightMetricGridColumns(widthDp: Float, count: Int): Int {
 fun UnifiedInsightMetricGrid(
     tiles: List<UnifiedInsightMetricTile>,
     modifier: Modifier = Modifier,
+    onTileClick: ((index: Int, tile: UnifiedInsightMetricTile) -> Unit)? = null,
 ) {
     if (tiles.isEmpty()) return
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
@@ -60,19 +67,25 @@ fun UnifiedInsightMetricGrid(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            tiles.chunked(columns).forEach { rowTiles ->
+            tiles.chunked(columns).forEachIndexed { rowIndex, rowTiles ->
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(IntrinsicSize.Max),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    rowTiles.forEach { tile ->
+                    rowTiles.forEachIndexed { columnIndex, tile ->
+                        val index = rowIndex * columns + columnIndex
                         UnifiedInsightMetricCard(
                             tile = tile,
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxHeight(),
+                            onClick = if (tile.showTrailingArrow && onTileClick != null) {
+                                { onTileClick(index, tile) }
+                            } else {
+                                {}
+                            },
                         )
                     }
                 }
@@ -85,19 +98,22 @@ fun UnifiedInsightMetricGrid(
 private fun UnifiedInsightMetricCard(
     tile: UnifiedInsightMetricTile,
     modifier: Modifier = Modifier,
+    onClick: () -> Unit,
 ) {
     UnifiedCard(
-        onClick = {},
+        onClick = onClick,
         modifier = modifier,
         groupPosition = UnifiedCardGroupPosition.Single,
         animateContentSize = false,
         fillIncomingHeight = true,
+        cliId = tile.cliId,
+        anchorKey = tile.anchorKey,
     ) {
         Row(
             modifier = Modifier
                 .fillMaxHeight()
                 .padding(12.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(UnifiedCardTextToTrailingSpacing),
         ) {
             Box(
                 modifier = Modifier
@@ -134,64 +150,15 @@ private fun UnifiedInsightMetricCard(
                     )
                 }
             }
-        }
-    }
-}
-
-@Composable
-fun UnifiedInsightSignalCard(
-    kind: String,
-    title: String,
-    detail: String,
-    accent: Color,
-    modifier: Modifier = Modifier,
-    groupPosition: UnifiedCardGroupPosition = UnifiedCardGroupPosition.Single,
-    anchorKey: String? = null,
-    trailing: (@Composable () -> Unit)? = null,
-) {
-    UnifiedCard(
-        onClick = {},
-        modifier = modifier.fillMaxWidth(),
-        groupPosition = groupPosition,
-        anchorKey = anchorKey,
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Box(
-                modifier = Modifier
-                    .width(4.dp)
-                    .height(36.dp)
-                    .clip(RoundedCornerShape(2.dp))
-                    .background(accent),
-            )
-            Column(modifier = Modifier.weight(1f)) {
-                DisplayText(
-                    text = kind,
-                    kind = DisplayTextKind.Tag,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = accent,
-                )
-                DisplayText(
-                    text = title,
-                    kind = DisplayTextKind.Body,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.padding(top = 2.dp),
-                )
-                DisplayText(
-                    text = detail,
-                    kind = DisplayTextKind.Description,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 4.dp),
+            if (tile.showTrailingArrow) {
+                UnifiedIcon(
+                    image = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    size = UnifiedIconSize.Dp20,
+                    modifier = Modifier.align(Alignment.CenterVertically),
                 )
             }
-            trailing?.invoke()
         }
     }
 }

@@ -1,0 +1,68 @@
+{
+  "phase": "7",
+  "last_hard_stop": "DONE",
+  "gates": {
+    "init-gate": "start-phase1",
+    "stop3-gate": "next-audit",
+    "stop4-gate": "prep-apply",
+    "dev-gate": "start-apply",
+    "stop5-gate": "next-deliver-qa",
+    "preqa-gate": "skip-pre-qa",
+    "stop6-gate": "user-verified-ok",
+    "PHASE_7": "passed",
+    "git_committed": true
+  },
+  "decisions": [
+    {
+      "stop6-gate": "user-verified-ok"
+    },
+    {
+      "preqa-gate": "skip-pre-qa"
+    },
+    {
+      "stop5-gate": "next-deliver-qa"
+    },
+    {
+      "stop5-d-manual-qa": "accept-manual-qa-phase6"
+    },
+    {
+      "stop5-d-panel-sidefix": "include-panel-fix"
+    }
+  ],
+  "version_bump": "1.4.7.09 (versionCode 14708->14709, versionName 1.4.7.08->1.4.7.09)",
+  "doc_refresh": true,
+  "graphify_bootstrap": "skipped (graph.json exists)",
+  "project_root": "/Users/kevincheung/Desktop/Cursor/LightSpot",
+  "project_memory": {
+    "exists": true,
+    "path": "openspec/project-memory.md",
+    "phase7_merge": {
+      "change": "v14709-local-hdr-display-arch",
+      "added": 5,
+      "merged": 0,
+      "removed": 0,
+      "superseded_ids": [],
+      "sections": [
+        "用户强调",
+        "架构锚点",
+        "实现陷阱",
+        "测试与验证"
+      ]
+    }
+  },
+  "okf_knowledge": {
+    "path": "openspec/knowledge/",
+    "okf_version": "0.1",
+    "last_sync_change": "v14709-local-hdr-display-arch",
+    "concepts": 106,
+    "capabilities": 21
+  },
+  "surface": "android-native",
+  "updated_at": "2026-07-18T18:20:00+08:00",
+  "graphify_update": {
+    "status": "ok",
+    "nodes": 104402,
+    "communities": 6004,
+    "html_via_export": true
+  }
+}

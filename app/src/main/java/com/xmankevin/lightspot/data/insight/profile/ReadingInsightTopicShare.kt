@@ -158,7 +158,32 @@ fun readingInsightComputedDriftRows(
             rows += ReadingInsightDriftRow("在退潮", share.topic, "这个周期几乎没再读到")
         }
     }
-    return rows.distinctBy { it.label + it.value }.take(4)
+    return capReadingInsightDriftRows(rows)
+}
+
+/** 盲点宫格上限，以及升温、退潮各自的上限。有几条出几条，不超过这个数。 */
+internal const val ReadingInsightSignalCardMax = 4
+
+internal fun capReadingInsightDriftRows(
+    rows: List<ReadingInsightDriftRow>,
+): List<ReadingInsightDriftRow> {
+    var warming = 0
+    var cooling = 0
+    return rows.distinctBy { it.label + it.value }.filter { row ->
+        when (row.label) {
+            "在升温" -> {
+                val keep = warming < ReadingInsightSignalCardMax
+                if (keep) warming++
+                keep
+            }
+            "在退潮" -> {
+                val keep = cooling < ReadingInsightSignalCardMax
+                if (keep) cooling++
+                keep
+            }
+            else -> true
+        }
+    }
 }
 
 fun readingInsightDriftRows(driftTopics: List<String>): List<ReadingInsightDriftRow> {
@@ -191,7 +216,7 @@ fun readingInsightDriftRows(driftTopics: List<String>): List<ReadingInsightDrift
         }
         rows += ReadingInsightDriftRow(label = label, value = value, detail = detail)
     }
-    return rows
+    return capReadingInsightDriftRows(rows)
 }
 
 fun readingInsightWeekChangeLine(

@@ -17,7 +17,6 @@ import com.xmankevin.lightspot.ui.unified.DisplayText
 import com.xmankevin.lightspot.ui.unified.ListItemFadeInSpec
 import com.xmankevin.lightspot.ui.unified.ListItemFadeOutSpec
 import com.xmankevin.lightspot.ui.unified.ListItemPlacementAnimationSpec
-import com.xmankevin.lightspot.ui.unified.UnifiedCapsuleButton
 import com.xmankevin.lightspot.ui.unified.UnifiedInsightTopicBar
 import com.xmankevin.lightspot.ui.unified.UnifiedCard
 import com.xmankevin.lightspot.ui.unified.UnifiedCardGroupPosition
@@ -26,7 +25,6 @@ import com.xmankevin.lightspot.ui.unified.UnifiedInsightMetricTile
 import com.xmankevin.lightspot.ui.unified.UnifiedMetricGrid
 import com.xmankevin.lightspot.ui.unified.UnifiedMetricGridItem
 import com.xmankevin.lightspot.ui.unified.UnifiedInsightBlindAccent
-import com.xmankevin.lightspot.ui.unified.UnifiedInsightSignalCard
 import com.xmankevin.lightspot.ui.unified.UnifiedInsightDisclosureCard
 import com.xmankevin.lightspot.ui.unified.UnifiedInsightRelationCluster
 import com.xmankevin.lightspot.ui.unified.UnifiedInsightRelationEdge
@@ -113,6 +111,7 @@ internal fun LazyListScope.myAiProfileInsightItems(
             } else {
                 UnifiedCardGroupPosition.Single
             },
+            animateContentSize = false,
         ) {
             Column(
                 modifier = Modifier.fillMaxWidth().padding(16.dp),
@@ -153,6 +152,7 @@ internal fun LazyListScope.myAiProfileInsightItems(
                 onClick = {},
                 modifier = insightItemMotion().fillMaxWidth(),
                 groupPosition = UnifiedCardGroupPosition.Last,
+                animateContentSize = false,
             ) {
                 Column(
                     modifier = Modifier.fillMaxWidth().padding(16.dp),
@@ -185,6 +185,7 @@ internal fun LazyListScope.myAiProfileInsightItems(
                     onClick = {},
                     modifier = insightItemMotion().fillMaxWidth(),
                     groupPosition = UnifiedCardGroupPosition.Single,
+                    animateContentSize = false,
                 ) {
                     DisplayText(
                         text = "这个周期还没有兴趣漂移或盲点",
@@ -195,53 +196,46 @@ internal fun LazyListScope.myAiProfileInsightItems(
                 }
             }
         } else {
-            if (driftRows.isNotEmpty()) {
-                item(key = "insight_drift_grid") {
-                    UnifiedInsightMetricGrid(
-                        tiles = driftRows.map { row ->
-                            UnifiedInsightMetricTile(
-                                kind = row.label,
-                                value = row.value,
-                                detail = row.detail,
-                                accent = insightDriftAccent(row.label),
+            item(key = "insight_drift_grid") {
+                UnifiedInsightMetricGrid(
+                    tiles = buildList {
+                        driftRows.forEach { row ->
+                            add(
+                                UnifiedInsightMetricTile(
+                                    kind = row.label,
+                                    value = row.value,
+                                    detail = row.detail,
+                                    accent = insightDriftAccent(row.label),
+                                ),
                             )
-                        },
-                        modifier = insightItemMotion(),
-                    )
-                }
-            }
-            if (driftRows.isNotEmpty() && spots.isNotEmpty()) {
-                item(key = "insight_drift_blind_gap") {
-                    Spacer(
-                        modifier = insightItemMotion()
-                            .fillMaxWidth()
-                            .height(InsightIndependentCardGap),
-                    )
-                }
-            }
-            spots.forEachIndexed { index, spot ->
-                item(key = "insight.blind.$index") {
-                    UnifiedInsightSignalCard(
-                        kind = "盲点",
-                        title = spot,
-                        detail = "这个周期的阅读还没覆盖到这里",
-                        accent = UnifiedInsightBlindAccent,
-                        groupPosition = insightGroupPosition(index, spots.size),
-                        anchorKey = "insight.blind.$index",
-                        modifier = insightItemMotion(),
-                        trailing = {
+                        }
+                        spots.forEachIndexed { index, spot ->
                             val fillLink = uiState.insightFillLinks.getOrNull(index)
-                            if (fillLink != null) {
-                                UnifiedCapsuleButton(
-                                    onClick = { viewModel.onFillArticleClick(fillLink) },
-                                    text = "补一篇",
-                                    icon = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                    cliId = "settings.profile.insight.fill",
-                                )
-                            }
-                        },
-                    )
-                }
+                            val tile = UnifiedInsightMetricTile(
+                                kind = "盲点",
+                                value = spot,
+                                detail = "这个周期没有阅读",
+                                accent = UnifiedInsightBlindAccent,
+                                anchorKey = "insight.blind.$index",
+                            )
+                            add(
+                                if (fillLink == null) {
+                                    tile
+                                } else {
+                                    tile.copy(showTrailingArrow = true, cliId = "settings.profile.insight.fill")
+                                },
+                            )
+                        }
+                    },
+                    modifier = insightItemMotion(),
+                    onTileClick = { index, _ ->
+                        val blindIndex = index - driftRows.size
+                        val fillLink = uiState.insightFillLinks.getOrNull(blindIndex)
+                        if (blindIndex >= 0 && fillLink != null) {
+                            viewModel.onFillArticleClick(fillLink)
+                        }
+                    },
+                )
             }
         }
     }
@@ -273,13 +267,6 @@ internal fun LazyListScope.myAiProfileInsightItems(
             )
         }
     }
-}
-
-private fun insightGroupPosition(index: Int, total: Int): UnifiedCardGroupPosition = when {
-    total <= 1 -> UnifiedCardGroupPosition.Single
-    index == 0 -> UnifiedCardGroupPosition.First
-    index == total - 1 -> UnifiedCardGroupPosition.Last
-    else -> UnifiedCardGroupPosition.Middle
 }
 
 internal fun LazyItemScope.insightItemMotion(): Modifier =

@@ -1,0 +1,5459 @@
+{
+  "updated_at": "2026-12-27",
+  "last_change": "memory-cleanup-2026-12-27",
+  "entries_count": 295,
+  "memory_md": "openspec/project-memory.md",
+  "query_aliases": {
+    "haze": [
+      "backdrop",
+      "layerBackdrop",
+      "liquid-glass",
+      "方案C",
+      "毛玻璃",
+      "液态玻璃",
+      "tint-only"
+    ],
+    "毛玻璃": [
+      "backdrop",
+      "liquid-glass",
+      "frosted",
+      "方案C"
+    ],
+    "hdr": [
+      "gainmap",
+      "角标",
+      "badge",
+      "SkipNested",
+      "Live",
+      "实况",
+      "HdrVerification"
+    ],
+    "角标": [
+      "HDR",
+      "LIVE",
+      "badge",
+      "portal",
+      "SkipNested"
+    ],
+    "anr": [
+      "Backdrop",
+      "tint-only",
+      "形变",
+      "deform",
+      "禁止降视觉"
+    ],
+    "chip": [
+      "UnifiedTag",
+      "padding",
+      "边距铁律",
+      "pressOverflow"
+    ],
+    "标签": [
+      "UnifiedTag",
+      "chip",
+      "按压"
+    ],
+    "backdrop": [
+      "layerBackdrop",
+      "SkipNested",
+      "自采样",
+      "CombinedBackdrop"
+    ],
+    "岛": [
+      "island",
+      "底栏",
+      "capsule",
+      "LiquidBottom"
+    ],
+    "npu": [
+      "MNN",
+      "OpenCL",
+      "prevec",
+      "争用",
+      "驻留"
+    ],
+    "phase7": [
+      "session-memory-digest",
+      "整段会话",
+      "memory-candidates"
+    ]
+  },
+  "domain_packs": {
+    "glass": [
+      "mem-003",
+      "mem-076",
+      "mem-092",
+      "mem-194",
+      "mem-198",
+      "mem-186",
+      "mem-193",
+      "mem-199",
+      "mem-159"
+    ],
+    "hdr": [
+      "mem-173",
+      "mem-196",
+      "mem-193",
+      "mem-115",
+      "mem-170",
+      "mem-194",
+      "mem-174",
+      "mem-167",
+      "mem-160"
+    ],
+    "anr": [
+      "mem-076",
+      "mem-098"
+    ],
+    "chip": [
+      "mem-004",
+      "mem-079"
+    ],
+    "llm": [
+      "mem-010",
+      "mem-034",
+      "mem-076",
+      "mem-132",
+      "mem-062"
+    ],
+    "island": [
+      "mem-186",
+      "mem-183",
+      "mem-164",
+      "mem-179"
+    ],
+    "dialog": [
+      "mem-077",
+      "mem-001",
+      "mem-100",
+      "mem-095",
+      "mem-148"
+    ],
+    "rotation": [
+      "mem-105",
+      "mem-112",
+      "mem-107"
+    ],
+    "glow": [
+      "mem-136",
+      "mem-178",
+      "mem-139"
+    ],
+    "feed": [
+      "mem-011",
+      "mem-090",
+      "mem-154"
+    ],
+    "delivery": [
+      "mem-180",
+      "mem-188",
+      "mem-181",
+      "mem-042"
+    ]
+  },
+  "force_read_when_domain": {
+    "glass": [
+      "mem-003",
+      "mem-076",
+      "mem-092",
+      "mem-194",
+      "mem-198",
+      "mem-186",
+      "mem-193",
+      "mem-199",
+      "mem-159"
+    ],
+    "hdr": [
+      "mem-173",
+      "mem-196",
+      "mem-193",
+      "mem-115",
+      "mem-170",
+      "mem-194",
+      "mem-174",
+      "mem-167",
+      "mem-160"
+    ],
+    "anr": [
+      "mem-076",
+      "mem-098"
+    ],
+    "chip": [
+      "mem-004",
+      "mem-079"
+    ],
+    "llm": [
+      "mem-010",
+      "mem-034",
+      "mem-076",
+      "mem-132",
+      "mem-062"
+    ],
+    "island": [
+      "mem-186",
+      "mem-183",
+      "mem-164",
+      "mem-179"
+    ],
+    "dialog": [
+      "mem-077",
+      "mem-001",
+      "mem-100",
+      "mem-095",
+      "mem-148"
+    ],
+    "rotation": [
+      "mem-105",
+      "mem-112",
+      "mem-107"
+    ],
+    "glow": [
+      "mem-136",
+      "mem-178",
+      "mem-139"
+    ],
+    "feed": [
+      "mem-011",
+      "mem-090",
+      "mem-154"
+    ],
+    "delivery": [
+      "mem-180",
+      "mem-188",
+      "mem-181",
+      "mem-042"
+    ]
+  },
+  "entries": [
+    {
+      "id": "mem-303",
+      "scene": "landscape-parent-top-plate-hollow",
+      "section": "边界与禁区",
+      "phases": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "path": "openspec/knowledge/memory/constraints/mem-303-landscape-parent-top-plate-hollow.md",
+      "covered_by_rules": false,
+      "since": "2026-11-24",
+      "confidence": "high",
+      "domains": [
+        "island"
+      ],
+      "supersedes": [],
+      "text": "横屏父栏顶板必须铺到屏幕左缘，只在竖岛和迷你播放器形状上硬镂空。这是贴边模糊不得越过侧栏的一处例外，仍不得越过父子级分割线"
+    },
+    {
+      "id": "mem-287",
+      "scene": "four-pillar-version-gate-removed",
+      "section": "边界与禁区",
+      "phases": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "path": "openspec/knowledge/memory/constraints/mem-287-four-pillar-version-gate-removed.md",
+      "covered_by_rules": false,
+      "since": "2026-11-17",
+      "confidence": "high",
+      "domains": [
+        "hdr",
+        "feed",
+        "island"
+      ],
+      "supersedes": [],
+      "text": "「岛、高动态、实况、封面表四项不齐就不能升版本号」已从活记忆删除。它只约束过 1.4.7.20。禁止写回"
+    },
+    {
+      "id": "mem-001",
+      "scene": "unified-dialog-fade",
+      "section": "边界与禁区",
+      "phases": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "path": "openspec/knowledge/memory/constraints/mem-001-unified-dialog-fade.md",
+      "covered_by_rules": false,
+      "since": "2026-06-27",
+      "confidence": "high",
+      "domains": [
+        "dialog"
+      ],
+      "supersedes": [],
+      "text": "UnifiedDialog 长内容渐隐须用 `VerticalScrollWithFadeEdge` 上层遮罩，禁止 DstIn 裁切内容层"
+    },
+    {
+      "id": "mem-002",
+      "scene": "unified-image-crossfade",
+      "section": "边界与禁区",
+      "phases": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "path": "openspec/knowledge/memory/constraints/mem-002-unified-image-crossfade.md",
+      "covered_by_rules": false,
+      "since": "2026-06-27",
+      "confidence": "high",
+      "domains": [
+        "feed"
+      ],
+      "supersedes": [],
+      "text": "GIF/`UnifiedAnimatedImage` 排除 static crossfade；正文 Cached 图走 `ArticleBodyImage` 直出无 crossfade；首次无 HTML 可信尺寸时静态图 280ms alpha"
+    },
+    {
+      "id": "mem-003",
+      "scene": "liquid-glass-c-backdrop-pipeline",
+      "section": "边界与禁区",
+      "phases": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "path": "openspec/knowledge/memory/constraints/mem-003-liquid-glass-c-backdrop-pipeline.md",
+      "covered_by_rules": false,
+      "since": "2026-08-29",
+      "confidence": "high",
+      "domains": [
+        "glass"
+      ],
+      "supersedes": [
+        "mem-039"
+      ],
+      "text": "全局仅方案 C（Kyant Backdrop）；方案 B/Haze 与液态玻璃总开关已移除。禁止加回 Haze 冒充 C，禁止恢复 `LocalLiquidGlassEnabled` / `LiquidGlassSettingsDataStore` 及设置页 C/B 开关"
+    },
+    {
+      "id": "mem-004",
+      "scene": "chip-layout-margins",
+      "section": "边界与禁区",
+      "phases": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "path": "openspec/knowledge/memory/constraints/mem-004-chip-layout-margins.md",
+      "covered_by_rules": false,
+      "since": "2026-06-27",
+      "confidence": "high",
+      "domains": [
+        "chip"
+      ],
+      "supersedes": [],
+      "text": "修复 chip 按压缩放裁切时禁止改 padding/margin/contentPadding/行高；见 unified-components 边距铁律"
+    },
+    {
+      "id": "mem-068",
+      "scene": "destructive-action-color",
+      "section": "边界与禁区",
+      "phases": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "path": "openspec/knowledge/memory/constraints/mem-068-destructive-action-color.md",
+      "covered_by_rules": false,
+      "since": "2026-07-09",
+      "confidence": "high",
+      "domains": [
+        "dialog"
+      ],
+      "supersedes": [],
+      "text": "icon+文案删除按钮与 `UnifiedDeleteConfirmDialog` 确认钮须 `unifiedDestructiveActionColor()`；仅 icon 删除（问题箱等）不在本 change 范围除非用户明示"
+    },
+    {
+      "id": "mem-042",
+      "scene": "no-rollback-without-head",
+      "section": "边界与禁区",
+      "phases": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "path": "openspec/knowledge/memory/constraints/mem-042-no-rollback-without-head.md",
+      "covered_by_rules": false,
+      "since": "2026-07-04",
+      "confidence": "high",
+      "domains": [],
+      "supersedes": [],
+      "text": "用户说回退一笔只动一笔；禁止 git restore 整文件、禁止私自对照 HEAD/`git show HEAD` 当正确版还原"
+    },
+    {
+      "id": "mem-066",
+      "scene": "overlay-backdrop-no-window-blur",
+      "section": "边界与禁区",
+      "phases": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "path": "openspec/knowledge/memory/constraints/mem-066-overlay-backdrop-no-window-blur.md",
+      "covered_by_rules": false,
+      "since": "2026-07-08",
+      "confidence": "high",
+      "domains": [
+        "glass",
+        "dialog"
+      ],
+      "supersedes": [],
+      "text": "Panel/Dialog 背后模糊禁止 `FLAG_BLUR_BEHIND`；页内 RenderEffect（dim 方案）+ window dimAmount 暗色遮罩为唯一组合"
+    },
+    {
+      "id": "mem-071",
+      "scene": "interactive-chrome-press-clip",
+      "section": "边界与禁区",
+      "phases": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "path": "openspec/knowledge/memory/constraints/mem-071-interactive-chrome-press-clip.md",
+      "covered_by_rules": false,
+      "since": "2026-07-09",
+      "confidence": "high",
+      "domains": [
+        "anr",
+        "chip"
+      ],
+      "supersedes": [],
+      "text": "morph 滑入态（搜索/摘要添加）须 morph 阶段 `clipToBounds()`；`layoutProgress >= 0.999f` 时 `graphicsLayer { clip = false }` 防按压形变裁切；禁止改 chip 边距铁律值（mem-004）"
+    },
+    {
+      "id": "mem-020",
+      "scene": "ai-insight-batch-merge",
+      "section": "边界与禁区",
+      "phases": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "path": "openspec/knowledge/memory/constraints/mem-020-ai-insight-batch-merge.md",
+      "covered_by_rules": false,
+      "since": "2026-06-30",
+      "confidence": "high",
+      "domains": [],
+      "supersedes": [
+        "mem-024"
+      ],
+      "text": "AI 速览 merge：skip 桶仅 prune existingPending；`listPendingInsightGenerationItems` 候选不得被 skip 过滤。preserve 禁止 skip/processed 幽灵；queueEmpty 禁止 retain；dismiss 仅当 newPen"
+    },
+    {
+      "id": "mem-021",
+      "scene": "ai-insight-worker-claim",
+      "section": "边界与禁区",
+      "phases": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "path": "openspec/knowledge/memory/constraints/mem-021-ai-insight-worker-claim.md",
+      "covered_by_rules": false,
+      "since": "2026-06-30",
+      "confidence": "high",
+      "domains": [],
+      "supersedes": [],
+      "text": "worker 须在 launch 前同步置 batchJob 并原子 claim workQueue；禁止 launch 体内才赋值导致 merge 清空 pending"
+    },
+    {
+      "id": "mem-033",
+      "scene": "lazycolumn-key-dedup",
+      "section": "边界与禁区",
+      "phases": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "path": "openspec/knowledge/memory/constraints/mem-033-lazycolumn-key-dedup.md",
+      "covered_by_rules": false,
+      "since": "2026-07-01",
+      "confidence": "high",
+      "domains": [],
+      "supersedes": [],
+      "text": "taskId 重复致 LazyColumn key crash 须状态层 `enqueueForegroundTask` 守卫 + UI 层 `toForegroundStructure` 去重双层防御；单层无法覆盖历史预览与运行态竞态"
+    },
+    {
+      "id": "mem-076",
+      "scene": "anr-no-degrade-visual",
+      "section": "边界与禁区",
+      "phases": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "path": "openspec/knowledge/memory/constraints/mem-076-anr-no-degrade-visual.md",
+      "covered_by_rules": true,
+      "since": "2026-08-29",
+      "confidence": "high",
+      "domains": [
+        "glass",
+        "anr",
+        "chip",
+        "llm"
+      ],
+      "supersedes": [
+        "mem-087",
+        "mem-141"
+      ],
+      "text": "禁止为 ANR/卡顿拆 Backdrop、拆 Tag 按压形变/回弹、或按压期 tint-only；Haze 已产品移除，禁止加回。此类降视觉反复被否，须架构修 + 回归单测。OpenCL 不常驻是产品决策，收窄驻留也不得借此降视觉"
+    },
+    {
+      "id": "mem-077",
+      "scene": "unified-dialog-width-no-fullbleed",
+      "section": "边界与禁区",
+      "phases": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "path": "openspec/knowledge/memory/constraints/mem-077-unified-dialog-width-no-fullbleed.md",
+      "covered_by_rules": true,
+      "since": "2026-07-11",
+      "confidence": "high",
+      "domains": [
+        "glass",
+        "dialog"
+      ],
+      "supersedes": [
+        "mem-085"
+      ],
+      "text": "UnifiedDialog 禁止默认拉满全宽；禁止为躲裁切改弹窗宽高/内容区尺寸。宽度拉满、内容滑出框、按压被裁、背板采样错误曾同会话多轮回归"
+    },
+    {
+      "id": "mem-078",
+      "scene": "unified-dialog-scroll-press-decouple",
+      "section": "边界与禁区",
+      "phases": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "path": "openspec/knowledge/memory/constraints/mem-078-unified-dialog-scroll-press-decouple.md",
+      "covered_by_rules": false,
+      "since": "2026-07-11",
+      "confidence": "high",
+      "domains": [
+        "chip",
+        "dialog"
+      ],
+      "supersedes": [],
+      "text": "弹窗/面板滚动硬裁与按压溢出须解耦；FormField/Tag 按压可溢出内容区框但滚动内容不得突破框"
+    },
+    {
+      "id": "mem-079",
+      "scene": "unified-tag-chrome-no-popup",
+      "section": "边界与禁区",
+      "phases": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "path": "openspec/knowledge/memory/constraints/mem-079-unified-tag-chrome-no-popup.md",
+      "covered_by_rules": false,
+      "since": "2026-07-11",
+      "confidence": "high",
+      "domains": [
+        "chip"
+      ],
+      "supersedes": [
+        "mem-050",
+        "mem-086"
+      ],
+      "text": "可交互 UnifiedTag 必须接 UnifiedInteractiveChrome；禁止 Popup 双图层或旁路 pressOverflow。按压裁切、无回弹、横滑被改坏、另起 Popup 曾上百轮回归，须统一 chrome + 断言"
+    },
+    {
+      "id": "mem-080",
+      "scene": "blur-no-cross-pane-boundary",
+      "section": "边界与禁区",
+      "phases": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "path": "openspec/knowledge/memory/constraints/mem-080-blur-no-cross-pane-boundary.md",
+      "covered_by_rules": false,
+      "since": "2026-07-11",
+      "confidence": "high",
+      "domains": [
+        "glass"
+      ],
+      "supersedes": [
+        "mem-088"
+      ],
+      "text": "禁止用顶栏/玻璃层画过父子级分割线或侧栏边界来「修」贴边 blur。顶栏状态栏上缘 blur 丢失、贴侧栏渐隐，同样不得越界偷修"
+    },
+    {
+      "id": "mem-081",
+      "scene": "panel-drag-keep-liquid-glass",
+      "section": "边界与禁区",
+      "phases": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "path": "openspec/knowledge/memory/constraints/mem-081-panel-drag-keep-liquid-glass.md",
+      "covered_by_rules": false,
+      "since": "2026-07-11",
+      "confidence": "high",
+      "domains": [
+        "glass",
+        "dialog"
+      ],
+      "supersedes": [],
+      "text": "面板伸缩/拖把手全程不得降级液态玻璃（禁拖拽期关 lens）"
+    },
+    {
+      "id": "mem-105",
+      "scene": "rotation-freeze-no-stretch",
+      "section": "边界与禁区",
+      "phases": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "path": "openspec/knowledge/memory/constraints/mem-105-rotation-freeze-no-stretch.md",
+      "covered_by_rules": false,
+      "since": "2026-07-14",
+      "confidence": "high",
+      "domains": [
+        "rotation"
+      ],
+      "supersedes": [
+        "mem-106"
+      ],
+      "text": "旋转过渡禁止用旋转前截图/FillBounds 拉伸作遮罩，禁止延长 `OrientationTransition.beginFreeze` 盖闪；须 Preserver/Bootstrap/holder 架构正修"
+    },
+    {
+      "id": "mem-122",
+      "scene": "shape-aa-no-arc",
+      "section": "边界与禁区",
+      "phases": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "path": "openspec/knowledge/memory/constraints/mem-122-shape-aa-no-arc.md",
+      "covered_by_rules": false,
+      "since": "2026-08-14",
+      "confidence": "high",
+      "domains": [
+        "glow"
+      ],
+      "supersedes": [],
+      "text": "圆边 AA 须背板与光晕同一条 SDF 覆盖率；Kyant clip 用 AABB Outline，真圆弧留给 lens。禁止 arcW/额外弧线/keepout/每帧 SDR RuntimeShader DstIn/16px 宽带覆盖率"
+    },
+    {
+      "id": "mem-125",
+      "scene": "glass-fg-contrast-no-scrim",
+      "section": "边界与禁区",
+      "phases": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "path": "openspec/knowledge/memory/constraints/mem-125-glass-fg-contrast-no-scrim.md",
+      "covered_by_rules": false,
+      "since": "2026-08-17",
+      "confidence": "high",
+      "domains": [
+        "glass",
+        "island"
+      ],
+      "supersedes": [],
+      "text": "玻璃背板对比只改前景 token/icon，禁止调 Menu/BottomBar scrim/blur 或拆 Backdrop"
+    },
+    {
+      "id": "mem-134",
+      "scene": "glow-no-sdr-hold-warmup",
+      "section": "边界与禁区",
+      "phases": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "path": "openspec/knowledge/memory/constraints/mem-134-glow-no-sdr-hold-warmup.md",
+      "covered_by_rules": false,
+      "since": "2026-08-18",
+      "confidence": "high",
+      "domains": [
+        "hdr",
+        "glow"
+      ],
+      "supersedes": [],
+      "text": "禁止首次手势走 SDR、禁止按满光晕等 HDR、禁止竖屏空闲预热满屏 glow GL"
+    },
+    {
+      "id": "mem-173",
+      "scene": "video-never-hdr-badge",
+      "section": "边界与禁区",
+      "phases": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "path": "openspec/knowledge/memory/constraints/mem-173-video-never-hdr-badge.md",
+      "covered_by_rules": false,
+      "since": "2026-08-26",
+      "confidence": "high",
+      "domains": [
+        "hdr",
+        "feed"
+      ],
+      "supersedes": [],
+      "text": "视频块与封面永不打 HDR 角标"
+    },
+    {
+      "id": "mem-170",
+      "scene": "live-hdr-coexist-no-degrade",
+      "section": "边界与禁区",
+      "phases": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "path": "openspec/knowledge/memory/constraints/mem-170-live-hdr-coexist-no-degrade.md",
+      "covered_by_rules": false,
+      "since": "2026-08-26",
+      "confidence": "high",
+      "domains": [
+        "hdr"
+      ],
+      "supersedes": [],
+      "text": "Live+HDR 须同时可开；禁为性能/冲突静默关 Live 或关 HDR；总开关关仅 HDR 回落 SDR，Live 仍播"
+    },
+    {
+      "id": "mem-200",
+      "scene": "frosted-chrome-fill-no-rollback",
+      "section": "边界与禁区",
+      "phases": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "path": "openspec/knowledge/memory/constraints/mem-200-frosted-chrome-fill-no-rollback.md",
+      "covered_by_rules": false,
+      "since": "2026-08-29",
+      "confidence": "high",
+      "domains": [
+        "glass",
+        "hdr"
+      ],
+      "supersedes": [],
+      "text": "禁止借采样重构回滚 `frostedChromeBarColor` / `GradientCardFrostedMaterialFillAlpha`（主题色/微白与 HDR 槽正交）"
+    },
+    {
+      "id": "mem-211",
+      "scene": "dcs-upgrade-full-rewrite",
+      "section": "边界与禁区",
+      "phases": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "path": "openspec/knowledge/memory/constraints/mem-211-dcs-upgrade-full-rewrite.md",
+      "covered_by_rules": false,
+      "since": "2026-08-31",
+      "confidence": "high",
+      "domains": [
+        "feed"
+      ],
+      "supersedes": [],
+      "text": "`FORMATTER_VERSION` 升级须覆盖安装窗内写完文章+Feed 展示副本再进首页；新安装不扫空库、不弹升级窗"
+    },
+    {
+      "id": "mem-212",
+      "scene": "dcs-sidecar-lifetime",
+      "section": "边界与禁区",
+      "phases": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "path": "openspec/knowledge/memory/constraints/mem-212-dcs-sidecar-lifetime.md",
+      "covered_by_rules": false,
+      "since": "2026-08-31",
+      "confidence": "high",
+      "domains": [
+        "feed"
+      ],
+      "supersedes": [],
+      "text": "列表移除/7 天 prune/清资讯缓存须连坐删文章+Feed 展示副本；单篇重载只删文章副本，禁止把 Feed 副本无条件塞进 `deleteArticleBlockCaches`"
+    },
+    {
+      "id": "mem-276",
+      "scene": "list-mode-switch-no-heap-reorder",
+      "section": "边界与禁区",
+      "phases": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "path": "openspec/knowledge/memory/constraints/mem-276-list-mode-switch-no-heap-reorder.md",
+      "covered_by_rules": false,
+      "since": "2026-10-05",
+      "confidence": "high",
+      "domains": [],
+      "supersedes": [],
+      "text": "资讯页在 AI 分流和普通列表之间切换不得重排主题组；已关注组不得因此被抬到时间带前面"
+    },
+    {
+      "id": "mem-331",
+      "scene": "perf-plan-worst-case-articles",
+      "section": "用户强调",
+      "phases": [
+        2,
+        3,
+        5
+      ],
+      "path": "openspec/knowledge/memory/emphasis/mem-331-perf-plan-worst-case-articles.md",
+      "covered_by_rules": false,
+      "since": "2026-12-15",
+      "confidence": "high",
+      "domains": [
+        "hdr"
+      ],
+      "supersedes": [],
+      "text": "性能方案禁止乐观估算开销。必须按极端资讯推算并实测：几百张图、几十张 HDR 与实况大图、上千个文字块；按单层或单项实测开销乘到最坏数量，超出一帧预算就不交付、换方案"
+    },
+    {
+      "id": "mem-320",
+      "scene": "volc-credential-bundle-history",
+      "section": "用户强调",
+      "phases": [
+        2,
+        3,
+        5
+      ],
+      "path": "openspec/knowledge/memory/emphasis/mem-320-volc-credential-bundle-history.md",
+      "covered_by_rules": false,
+      "since": "2026-11-29",
+      "confidence": "high",
+      "domains": [],
+      "supersedes": [],
+      "text": "火山私人字段历史按一整套增减，禁止按单字段各记一条"
+    },
+    {
+      "id": "mem-321",
+      "scene": "open-source-cloud-credentials",
+      "section": "用户强调",
+      "phases": [
+        2,
+        3,
+        5
+      ],
+      "path": "openspec/knowledge/memory/emphasis/mem-321-open-source-cloud-credentials.md",
+      "covered_by_rules": false,
+      "since": "2026-11-29",
+      "confidence": "high",
+      "domains": [],
+      "supersedes": [],
+      "text": "开源保留固定资源号与固定 App-Key；私人字段不得写死，未配置不得回退内置值"
+    },
+    {
+      "id": "mem-318",
+      "scene": "residency-must-not-block-refresh",
+      "section": "用户强调",
+      "phases": [
+        2,
+        3,
+        5
+      ],
+      "path": "openspec/knowledge/memory/emphasis/mem-318-residency-must-not-block-refresh.md",
+      "covered_by_rules": false,
+      "since": "2026-11-26",
+      "confidence": "high",
+      "domains": [
+        "glass",
+        "llm"
+      ],
+      "supersedes": [],
+      "text": "端侧模型驻留不得挡住离开超过 30 分钟后的资讯自动刷新。禁止为此关掉驻留或拆玻璃按压。搜索模式仍不能下拉"
+    },
+    {
+      "id": "mem-140",
+      "scene": "model-residency-cpu-only",
+      "section": "用户强调",
+      "phases": [
+        2,
+        3,
+        5
+      ],
+      "path": "openspec/knowledge/memory/emphasis/mem-140-model-residency-cpu-only.md",
+      "covered_by_rules": false,
+      "since": "2026-08-22",
+      "confidence": "high",
+      "domains": [
+        "llm"
+      ],
+      "supersedes": [],
+      "text": "驻留开关仅 CPU 后端预载/跳过空闲卸载；OpenCL 不得靠此开关常驻；默认关，升级 true→false"
+    },
+    {
+      "id": "mem-005",
+      "scene": "image-cache-authoritative",
+      "section": "用户强调",
+      "phases": [
+        2,
+        3,
+        5
+      ],
+      "path": "openspec/knowledge/memory/emphasis/mem-005-image-cache-authoritative.md",
+      "covered_by_rules": false,
+      "since": "2026-06-27",
+      "confidence": "high",
+      "domains": [
+        "feed"
+      ],
+      "supersedes": [],
+      "text": "「已缓存」以 ImageCacheRepository/DataStore 为准，Coil miss 须从 Repository 灌回，非仅 Coil 命中"
+    },
+    {
+      "id": "mem-010",
+      "scene": "llm-prompt-quality",
+      "section": "用户强调",
+      "phases": [
+        2,
+        3,
+        5
+      ],
+      "path": "openspec/knowledge/memory/emphasis/mem-010-llm-prompt-quality.md",
+      "covered_by_rules": false,
+      "since": "2026-06-28",
+      "confidence": "high",
+      "domains": [
+        "chip",
+        "llm"
+      ],
+      "supersedes": [],
+      "text": "禁止通过缩短收藏/标签 LLM 输入正文换端侧性能；须从 OP_ENCODER 缓存隔离、调度让步、JSON 修复、会话 reset 等路径优化"
+    },
+    {
+      "id": "mem-015",
+      "scene": "unified-panel-gesture",
+      "section": "用户强调",
+      "phases": [
+        2,
+        3,
+        5
+      ],
+      "path": "openspec/knowledge/memory/emphasis/mem-015-unified-panel-gesture.md",
+      "covered_by_rules": false,
+      "since": "2026-06-28",
+      "confidence": "high",
+      "domains": [
+        "glass",
+        "dialog"
+      ],
+      "supersedes": [],
+      "text": "统一面板正文滚动不得驱动 sheet 收起；把手部分下拉后上滑松手须回弹展开；遮罩/模糊须跟手渐变（blur 与 dim 同源 scrim，draw 阶段更新 GraphicsLayer）"
+    },
+    {
+      "id": "mem-022",
+      "scene": "ai-insight-debug-discipline",
+      "section": "用户强调",
+      "phases": [
+        2,
+        3,
+        5
+      ],
+      "path": "openspec/knowledge/memory/emphasis/mem-022-ai-insight-debug-discipline.md",
+      "covered_by_rules": false,
+      "since": "2026-06-30",
+      "confidence": "high",
+      "domains": [],
+      "supersedes": [],
+      "text": "修 AI 速览须先拉 logcat 再改；禁止 pending/phase 补丁式双入口（kick+resume）"
+    },
+    {
+      "id": "mem-029",
+      "scene": "capability-userstop-separation",
+      "section": "用户强调",
+      "phases": [
+        2,
+        3,
+        5
+      ],
+      "path": "openspec/knowledge/memory/emphasis/mem-029-capability-userstop-separation.md",
+      "covered_by_rules": false,
+      "since": "2026-06-30",
+      "confidence": "high",
+      "domains": [],
+      "supersedes": [],
+      "text": "用户列表取消设 `userStopRequested`；能力 disable 不设，以便 re-enable 自动 schedule"
+    },
+    {
+      "id": "mem-047",
+      "scene": "rules-not-verbal-promise",
+      "section": "用户强调",
+      "phases": [
+        2,
+        3,
+        5
+      ],
+      "path": "openspec/knowledge/memory/emphasis/mem-047-rules-not-verbal-promise.md",
+      "covered_by_rules": false,
+      "since": "2026-07-04",
+      "confidence": "high",
+      "domains": [],
+      "supersedes": [],
+      "text": "铁律/禁令须写入 `.cursor/rules/`；禁止仅会话口头「记下了」"
+    },
+    {
+      "id": "mem-082",
+      "scene": "opacity-weaken-means-more-opaque",
+      "section": "用户强调",
+      "phases": [
+        2,
+        3,
+        5
+      ],
+      "path": "openspec/knowledge/memory/emphasis/mem-082-opacity-weaken-means-more-opaque.md",
+      "covered_by_rules": false,
+      "since": "2026-07-11",
+      "confidence": "high",
+      "domains": [],
+      "supersedes": [],
+      "text": "「透明度减弱」= 更不透（提高 scrim），不是更透"
+    },
+    {
+      "id": "mem-083",
+      "scene": "upgrade-full-session-summary",
+      "section": "用户强调",
+      "phases": [
+        2,
+        3,
+        5
+      ],
+      "path": "openspec/knowledge/memory/emphasis/mem-083-upgrade-full-session-summary.md",
+      "covered_by_rules": false,
+      "since": "2026-07-11",
+      "confidence": "high",
+      "domains": [
+        "glass"
+      ],
+      "supersedes": [],
+      "text": "UPGRADE/README 版本条目须覆盖本会话全部大主题（含液态玻璃正式引入），禁止薄摘要敷衍"
+    },
+    {
+      "id": "mem-084",
+      "scene": "press-z-order-follow-rules",
+      "section": "用户强调",
+      "phases": [
+        2,
+        3,
+        5
+      ],
+      "path": "openspec/knowledge/memory/emphasis/mem-084-press-z-order-follow-rules.md",
+      "covered_by_rules": false,
+      "since": "2026-07-11",
+      "confidence": "high",
+      "domains": [
+        "chip"
+      ],
+      "supersedes": [],
+      "text": "按压态层级须高于当前显示区内相邻组件；须遵循 chip-press / interactive-chrome 规则，禁止口头答应不落地"
+    },
+    {
+      "id": "mem-116",
+      "scene": "no-unauthorized-colormode-flash",
+      "section": "用户强调",
+      "phases": [
+        2,
+        3,
+        5
+      ],
+      "path": "openspec/knowledge/memory/emphasis/mem-116-no-unauthorized-colormode-flash.md",
+      "covered_by_rules": false,
+      "since": "2026-07-18",
+      "confidence": "high",
+      "domains": [],
+      "supersedes": [],
+      "text": "禁止擅自为 `window.colorMode` 切换加黑遮罩淡出等未授权视觉手段；仅用户本轮书面要求才可加"
+    },
+    {
+      "id": "mem-118",
+      "scene": "glass-on-glass-sample-freeze",
+      "section": "用户强调",
+      "phases": [
+        2,
+        3,
+        5
+      ],
+      "path": "openspec/knowledge/memory/emphasis/mem-118-glass-on-glass-sample-freeze.md",
+      "covered_by_rules": false,
+      "since": "2026-07-26",
+      "confidence": "high",
+      "domains": [
+        "glass",
+        "chip",
+        "dialog",
+        "rotation",
+        "island"
+      ],
+      "supersedes": [],
+      "text": "组件上组件（glass-on-glass）毛玻璃/液态玻璃采样角色矩阵（`GlassSampleSession`/`GlassSampleRole`）不得为降耗改错；DirtyGate 仅壳层（顶栏条/底栏/Rail/页级边渐隐主体），其上按钮/标签/chip/菜单算嵌套不挂 Gate"
+    },
+    {
+      "id": "mem-119",
+      "scene": "fusion-visual-veto-full-strip",
+      "section": "用户强调",
+      "phases": [
+        2,
+        3,
+        5
+      ],
+      "path": "openspec/knowledge/memory/emphasis/mem-119-fusion-visual-veto-full-strip.md",
+      "covered_by_rules": false,
+      "since": "2026-08-14",
+      "confidence": "high",
+      "domains": [],
+      "supersedes": [],
+      "text": "邻域融球/邻居内缘光真机否决后须整段拆除源码与单测，禁止留开关或半残交互场"
+    },
+    {
+      "id": "mem-120",
+      "scene": "menu-not-from-press-deform",
+      "section": "用户强调",
+      "phases": [
+        2,
+        3,
+        5
+      ],
+      "path": "openspec/knowledge/memory/emphasis/mem-120-menu-not-from-press-deform.md",
+      "covered_by_rules": false,
+      "since": "2026-08-14",
+      "confidence": "high",
+      "domains": [
+        "anr",
+        "chip",
+        "delivery"
+      ],
+      "supersedes": [],
+      "text": "UnifiedMenu 四象限落点不是从按压形变弹出；不得把象限 QA 当「从形变长出」验收"
+    },
+    {
+      "id": "mem-121",
+      "scene": "glow-softness-narrow-core",
+      "section": "用户强调",
+      "phases": [
+        2,
+        3,
+        5
+      ],
+      "path": "openspec/knowledge/memory/emphasis/mem-121-glow-softness-narrow-core.md",
+      "covered_by_rules": false,
+      "since": "2026-08-14",
+      "confidence": "high",
+      "domains": [
+        "hdr",
+        "glow"
+      ],
+      "supersedes": [],
+      "text": "光晕柔化须窄核基线 + 叠加项；禁止把 HDR/SDR 统一到宽核；柔球须有符号距离 `dist−ρ`，禁止 `dist/ρ` 碎成孤立亮点。核边靠次级 halo 盖对比，禁止摊 sigma 或加大 SmoothUnionK"
+    },
+    {
+      "id": "mem-123",
+      "scene": "glow-breath-hold",
+      "section": "用户强调",
+      "phases": [
+        2,
+        3,
+        5
+      ],
+      "path": "openspec/knowledge/memory/emphasis/mem-123-glow-breath-hold.md",
+      "covered_by_rules": false,
+      "since": "2026-08-14",
+      "confidence": "high",
+      "domains": [
+        "glow"
+      ],
+      "supersedes": [],
+      "text": "按住无论是否移动都要呼吸（瓣心距脉冲 + 柔球慢旋）；禁止抬峰值、铺满组件、退回宽核"
+    },
+    {
+      "id": "mem-126",
+      "scene": "cleanup-copy-short-irreversible",
+      "section": "用户强调",
+      "phases": [
+        2,
+        3,
+        5
+      ],
+      "path": "openspec/knowledge/memory/emphasis/mem-126-cleanup-copy-short-irreversible.md",
+      "covered_by_rules": false,
+      "since": "2026-08-17",
+      "confidence": "high",
+      "domains": [
+        "dialog"
+      ],
+      "supersedes": [
+        "mem-127"
+      ],
+      "text": "清资讯缓存确认文案必须短且写明不可恢复；清理后倒计时用 UnifiedDialog 不可关，不用 toast。扩删展示副本时确认文案与倒计时不得改写"
+    },
+    {
+      "id": "mem-128",
+      "scene": "home-status-menu-no-leading-icon",
+      "section": "用户强调",
+      "phases": [
+        2,
+        3,
+        5
+      ],
+      "path": "openspec/knowledge/memory/emphasis/mem-128-home-status-menu-no-leading-icon.md",
+      "covered_by_rules": false,
+      "since": "2026-08-17",
+      "confidence": "high",
+      "domains": [
+        "dialog"
+      ],
+      "supersedes": [],
+      "text": "「全部状态」菜单四项不要 leading icon；禁止擅自换成与未读/已读无关的图标"
+    },
+    {
+      "id": "mem-129",
+      "scene": "on-device-decode-stable",
+      "section": "用户强调",
+      "phases": [
+        2,
+        3,
+        5
+      ],
+      "path": "openspec/knowledge/memory/emphasis/mem-129-on-device-decode-stable.md",
+      "covered_by_rules": false,
+      "since": "2026-08-17",
+      "confidence": "high",
+      "domains": [
+        "llm"
+      ],
+      "supersedes": [],
+      "text": "连续任意次端侧任务（含 JSON 重试）decode 除热控外不得掉档，须正常速度与质量"
+    },
+    {
+      "id": "mem-135",
+      "scene": "npu-removal-orthogonal",
+      "section": "用户强调",
+      "phases": [
+        2,
+        3,
+        5
+      ],
+      "path": "openspec/knowledge/memory/emphasis/mem-135-npu-removal-orthogonal.md",
+      "covered_by_rules": false,
+      "since": "2026-08-18",
+      "confidence": "high",
+      "domains": [
+        "llm"
+      ],
+      "supersedes": [],
+      "text": "拆除旧 QNN/NeuroPilot NPU 路径不得影响 CPU/OpenCL/Main/Hexagon 任何逻辑"
+    },
+    {
+      "id": "mem-136",
+      "scene": "glow-release-keep-feel",
+      "section": "用户强调",
+      "phases": [
+        2,
+        3,
+        5
+      ],
+      "path": "openspec/knowledge/memory/emphasis/mem-136-glow-release-keep-feel.md",
+      "covered_by_rules": false,
+      "since": "2026-08-18",
+      "confidence": "high",
+      "domains": [
+        "glow"
+      ],
+      "supersedes": [
+        "mem-137"
+      ],
+      "text": "普通点击光晕消散须保持改前 640ms + 2.2 淡入；禁止为修切 TAB 全局改短/改硬。首次切 TAB 快散是横竖屏/父子级同一问题，禁止当成仅竖屏"
+    },
+    {
+      "id": "mem-180",
+      "scene": "req-deliver-phase7-full-session-memory",
+      "section": "用户强调",
+      "phases": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "path": "openspec/knowledge/memory/emphasis/mem-180-req-deliver-phase7-full-session-memory.md",
+      "covered_by_rules": false,
+      "since": "2026-08-29",
+      "confidence": "high",
+      "domains": [
+        "delivery"
+      ],
+      "supersedes": [],
+      "text": "Phase 7 必须先把本 change **整段会话**（Explore→QA 全部操作、踩坑、回退、真机、单测债务、用户纠正）写成 `session-memory-digest.md`，再入库 memory+OKF；禁止只搬运 `memory-candidates.md`"
+    },
+    {
+      "id": "mem-196",
+      "scene": "media-badge-no-page-portal",
+      "section": "用户强调",
+      "phases": [
+        2,
+        3,
+        5
+      ],
+      "path": "openspec/knowledge/memory/emphasis/mem-196-media-badge-no-page-portal.md",
+      "covered_by_rules": false,
+      "since": "2026-08-29",
+      "confidence": "high",
+      "domains": [
+        "hdr"
+      ],
+      "supersedes": [],
+      "text": "HDR/LIVE 角标必须就地画在媒体表面；禁止页源外 portal/Host。用户已两笔回退"
+    },
+    {
+      "id": "mem-181",
+      "scene": "memory-conflict-ask-user",
+      "section": "用户强调",
+      "phases": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "path": "openspec/knowledge/memory/emphasis/mem-181-memory-conflict-ask-user.md",
+      "covered_by_rules": false,
+      "since": "2026-08-26",
+      "confidence": "high",
+      "domains": [
+        "delivery"
+      ],
+      "supersedes": [],
+      "text": "新 memory 与既有 `mem-*` **同 scene 矛盾**时须 **AskQuestion 交用户决策**；禁止静默覆盖或只写候选不晋升"
+    },
+    {
+      "id": "mem-188",
+      "scene": "req-deliver-gmem-every-instruction",
+      "section": "用户强调",
+      "phases": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "path": "openspec/knowledge/memory/emphasis/mem-188-req-deliver-gmem-every-instruction.md",
+      "covered_by_rules": false,
+      "since": "2026-08-29",
+      "confidence": "high",
+      "domains": [
+        "delivery"
+      ],
+      "supersedes": [],
+      "text": "Phase 1–6 每条用户指令处理前必须 G-MEM：index 按 phase + **域包强制命中** + `okf-rag.sh query --gmem`；禁止跳过、禁止凭聊天印象乱改"
+    },
+    {
+      "id": "mem-184",
+      "scene": "scope-qa-contract-stop1",
+      "section": "用户强调",
+      "phases": [
+        2,
+        3,
+        5
+      ],
+      "path": "openspec/knowledge/memory/emphasis/mem-184-scope-qa-contract-stop1.md",
+      "covered_by_rules": false,
+      "since": "2026-08-26",
+      "confidence": "high",
+      "domains": [
+        "hdr",
+        "feed",
+        "delivery"
+      ],
+      "supersedes": [],
+      "text": "QA 验收合同以 STOP_1/proposal 收窄范围为准；禁按 INIT 原文「全站图片/视频封面 HDR」打回"
+    },
+    {
+      "id": "mem-202",
+      "scene": "debug-session-sha-clear",
+      "section": "用户强调",
+      "phases": [
+        2,
+        3,
+        5
+      ],
+      "path": "openspec/knowledge/memory/emphasis/mem-202-debug-session-sha-clear.md",
+      "covered_by_rules": false,
+      "since": "2026-08-30",
+      "confidence": "high",
+      "domains": [],
+      "supersedes": [],
+      "text": "Debug 会话 zip 须写完并 SHA 对读一致才清空；失败/成功都用短 toast，卡内不写结果句"
+    },
+    {
+      "id": "mem-203",
+      "scene": "debug-logcat-pump-required",
+      "section": "用户强调",
+      "phases": [
+        2,
+        3,
+        5
+      ],
+      "path": "openspec/knowledge/memory/emphasis/mem-203-debug-logcat-pump-required.md",
+      "covered_by_rules": false,
+      "since": "2026-08-30",
+      "confidence": "high",
+      "domains": [],
+      "supersedes": [],
+      "text": "本进程 logcat 泵读不到则不得发版；禁止只靠推理 mirror 顶替"
+    },
+    {
+      "id": "mem-209",
+      "scene": "npu-settings-vocab-keep",
+      "section": "用户强调",
+      "phases": [
+        2,
+        3,
+        5
+      ],
+      "path": "openspec/knowledge/memory/emphasis/mem-209-npu-settings-vocab-keep.md",
+      "covered_by_rules": false,
+      "since": "2026-11-05",
+      "confidence": "high",
+      "domains": [
+        "llm"
+      ],
+      "supersedes": [],
+      "text": "旧 NPU 文案可留在历史展示；存储档 `npu` 归一为 CPU，不得再当可选加载档。Hexagon 是另一档，机型支持时可另选"
+    },
+    {
+      "id": "mem-242",
+      "scene": "capability-disabled-honest-state",
+      "section": "用户强调",
+      "phases": [
+        2,
+        3,
+        5
+      ],
+      "path": "openspec/knowledge/memory/emphasis/mem-242-capability-disabled-honest-state.md",
+      "covered_by_rules": false,
+      "since": "2026-09-06",
+      "confidence": "medium",
+      "domains": [],
+      "supersedes": [],
+      "text": "能力被用户关闭导致后台任务无法运行时，UI 状态须诚实显示「不可用 + 原因」，不得显示误导性「已暂停」；pending 标记保留，开启能力后自动续跑"
+    },
+    {
+      "id": "mem-253",
+      "scene": "home-ai-ordinary-cards",
+      "section": "用户强调",
+      "phases": [
+        2,
+        3,
+        5
+      ],
+      "path": "openspec/knowledge/memory/emphasis/mem-253-home-ai-ordinary-cards.md",
+      "covered_by_rules": false,
+      "since": "2026-09-15",
+      "confidence": "high",
+      "domains": [],
+      "supersedes": [],
+      "text": "首页 AI 分流必须是普通资讯卡 + 同一套 DCS；禁止另做堆卡大图加瘦行"
+    },
+    {
+      "id": "mem-272",
+      "scene": "cold-start-date-filter-clears",
+      "section": "用户强调",
+      "phases": [
+        2,
+        3,
+        5
+      ],
+      "path": "openspec/knowledge/memory/emphasis/mem-272-cold-start-date-filter-clears.md",
+      "covered_by_rules": false,
+      "since": "2026-09-20",
+      "confidence": "high",
+      "domains": [],
+      "supersedes": [],
+      "text": "冷启动首页日期筛选与已读未读一样回到全部；磁盘可留日期键，首屏必须清日期"
+    },
+    {
+      "id": "mem-301",
+      "scene": "miniplayer-ring-scrub",
+      "section": "用户强调",
+      "phases": [
+        2,
+        3,
+        5
+      ],
+      "path": "openspec/knowledge/memory/emphasis/mem-301-miniplayer-ring-scrub.md",
+      "covered_by_rules": false,
+      "since": "2026-11-22",
+      "confidence": "high",
+      "domains": [],
+      "supersedes": [],
+      "text": "迷你播放器进度环在手指还按着卡片进度条时跟着转，真机否决。只回退这一笔；松手、快进、快退后的缓动保留"
+    },
+    {
+      "id": "mem-340",
+      "scene": "study-habit-kicker",
+      "section": "用户强调",
+      "phases": [
+        2,
+        3,
+        5
+      ],
+      "path": "openspec/knowledge/memory/emphasis/mem-340-study-habit-kicker.md",
+      "covered_by_rules": false,
+      "since": "2026-12-27",
+      "confidence": "high",
+      "domains": [],
+      "supersedes": [],
+      "text": "书房摘要卡顶部小字必须写「本周我的习惯」，不得再写 AI 画像或阅读洞察"
+    },
+    {
+      "id": "mem-334",
+      "scene": "habit-card-aurora-no-radius",
+      "section": "用户强调",
+      "phases": [
+        2,
+        3,
+        5
+      ],
+      "path": "openspec/knowledge/memory/emphasis/mem-334-habit-card-aurora-no-radius.md",
+      "covered_by_rules": false,
+      "since": "2026-12-24",
+      "confidence": "high",
+      "domains": [],
+      "supersedes": [],
+      "text": "习惯页和书房摘要卡进出过渡底色保持极光，不得中途铺纯色或发黑。用户没要求时不得改统一卡片圆角"
+    },
+    {
+      "id": "mem-044",
+      "scene": "unified-circle-shadow-octagon",
+      "section": "历史反复",
+      "phases": [
+        2,
+        4,
+        5
+      ],
+      "path": "openspec/knowledge/memory/recurring/mem-044-unified-circle-shadow-octagon.md",
+      "covered_by_rules": false,
+      "since": "2026-08-31",
+      "confidence": "high",
+      "domains": [
+        "glass",
+        "anr",
+        "chip"
+      ],
+      "supersedes": [],
+      "text": "顶栏/卡内圆钮玻璃、描边、阴影须与胶囊同源（BackgroundLayer+Foreground；顶栏 floating / 卡内 0.5dp）；圆钮平台阴影 `clip=true` 防八边形。禁止径向软阴影另起一套，禁止为对齐关 blur/关形变"
+    },
+    {
+      "id": "mem-213",
+      "scene": "dcs-feed-no-raw-fallback",
+      "section": "历史反复",
+      "phases": [
+        2,
+        4,
+        5
+      ],
+      "path": "openspec/knowledge/memory/recurring/mem-213-dcs-feed-no-raw-fallback.md",
+      "covered_by_rules": false,
+      "since": "2026-09-20",
+      "confidence": "high",
+      "domains": [
+        "feed"
+      ],
+      "supersedes": [],
+      "text": "Feed 卡禁止未格式化原文顶上；刚刷到须在写入管线算一次落盘一次后再进可见列表；禁止视口预热与滑动先原文。组成员/异常证据标题只认快照 DCS（与 RSS 原文不同才拷）；Factory/peek 禁止 `fillFromDisk`；禁止把 `item.title` 塞进 `formattedTitles`"
+    },
+    {
+      "id": "mem-045",
+      "scene": "article-fullscreen-image-freeze",
+      "section": "历史反复",
+      "phases": [
+        2,
+        4,
+        5
+      ],
+      "path": "openspec/knowledge/memory/recurring/mem-045-article-fullscreen-image-freeze.md",
+      "covered_by_rules": false,
+      "since": "2026-07-04",
+      "confidence": "high",
+      "domains": [
+        "rotation"
+      ],
+      "supersedes": [],
+      "text": "全屏看图走 `ArticleFullscreenGallery*` + 锚点注册表 + Coordinator；禁止退回会卡死的旧路径"
+    },
+    {
+      "id": "mem-046",
+      "scene": "article-back-to-top-motion",
+      "section": "历史反复",
+      "phases": [
+        2,
+        4,
+        5
+      ],
+      "path": "openspec/knowledge/memory/recurring/mem-046-article-back-to-top-motion.md",
+      "covered_by_rules": false,
+      "since": "2026-07-04",
+      "confidence": "high",
+      "domains": [
+        "chip",
+        "llm",
+        "dialog"
+      ],
+      "supersedes": [],
+      "text": "文章回顶 overlay/正文层与 postScrollMotionSuppressMs 反复改错；禁止对齐 HEAD 修回顶动效"
+    },
+    {
+      "id": "mem-049",
+      "scene": "unified-menu-systemic-only",
+      "section": "历史反复",
+      "phases": [
+        2,
+        4,
+        5
+      ],
+      "path": "openspec/knowledge/memory/recurring/mem-049-unified-menu-systemic-only.md",
+      "covered_by_rules": false,
+      "since": "2026-07-04",
+      "confidence": "high",
+      "domains": [
+        "dialog"
+      ],
+      "supersedes": [],
+      "text": "UnifiedMenu 禁止按 Screen 分叉 overlay/anchor；全站同一管线，文章页特判仅作对照不得复制分支。对齐须唯一函数 `resolveMenuCornerAlignment`，call site 不得传 `popupAlignment`"
+    },
+    {
+      "id": "mem-089",
+      "scene": "scheme-c-hairline-no-kill-lens",
+      "section": "历史反复",
+      "phases": [
+        2,
+        4,
+        5
+      ],
+      "path": "openspec/knowledge/memory/recurring/mem-089-scheme-c-hairline-no-kill-lens.md",
+      "covered_by_rules": false,
+      "since": "2026-07-11",
+      "confidence": "high",
+      "domains": [
+        "glass"
+      ],
+      "supersedes": [],
+      "text": "方案 C 中心细线禁止用关 lens「修」掉折射色散；须保留玻璃质感换修法"
+    },
+    {
+      "id": "mem-090",
+      "scene": "feed-refresh-second-cold-start",
+      "section": "历史反复",
+      "phases": [
+        2,
+        4,
+        5
+      ],
+      "path": "openspec/knowledge/memory/recurring/mem-090-feed-refresh-second-cold-start.md",
+      "covered_by_rules": false,
+      "since": "2026-07-11",
+      "confidence": "high",
+      "domains": [
+        "feed"
+      ],
+      "supersedes": [],
+      "text": "已拉取新资讯本轮列表不更新须第二次冷启动 — bootstrap 优先旧快照 + defer 早标 lastLoaded"
+    },
+    {
+      "id": "mem-091",
+      "scene": "triage-card-half-height-jump",
+      "section": "历史反复",
+      "phases": [
+        2,
+        4,
+        5
+      ],
+      "path": "openspec/knowledge/memory/recurring/mem-091-triage-card-half-height-jump.md",
+      "covered_by_rules": false,
+      "since": "2026-07-11",
+      "confidence": "high",
+      "domains": [
+        "feed"
+      ],
+      "supersedes": [],
+      "text": "修 Feed 后冷启动分流卡半张矮高再跳高 — restore 前须有数据收起高占位"
+    },
+    {
+      "id": "mem-112",
+      "scene": "rotation-topbar-flash",
+      "section": "历史反复",
+      "phases": [
+        2,
+        4,
+        5
+      ],
+      "path": "openspec/knowledge/memory/recurring/mem-112-rotation-topbar-flash.md",
+      "covered_by_rules": false,
+      "since": "2026-07-14",
+      "confidence": "high",
+      "domains": [
+        "glass",
+        "rotation"
+      ],
+      "supersedes": [],
+      "text": "旋转顶栏底板闪/内容上跳：禁 `key(orientation)` 重建 Backdrop；顶栏高度须进程级 holder；勿靠延长 freeze"
+    },
+    {
+      "id": "mem-199",
+      "scene": "foreground-host-source-always-warm",
+      "section": "历史反复",
+      "phases": [
+        2,
+        4,
+        5
+      ],
+      "path": "openspec/knowledge/memory/recurring/mem-199-foreground-host-source-always-warm.md",
+      "covered_by_rules": false,
+      "since": "2026-08-29",
+      "confidence": "high",
+      "domains": [
+        "dialog"
+      ],
+      "supersedes": [],
+      "text": "禁止「只给可见前台建源」（进出场两层都要录）。常驻预热因功耗回退，勿再当默认；`active` 挡空 overlay 报名，当前仍按 active 建源"
+    },
+    {
+      "id": "mem-206",
+      "scene": "page-body-capsule-skipnested",
+      "section": "历史反复",
+      "phases": [
+        2,
+        4,
+        5
+      ],
+      "path": "openspec/knowledge/memory/recurring/mem-206-page-body-capsule-skipnested.md",
+      "covered_by_rules": false,
+      "since": "2026-08-30",
+      "confidence": "high",
+      "domains": [
+        "glass",
+        "hdr",
+        "island"
+      ],
+      "supersedes": [],
+      "text": "用户说「样式/颜色」时禁止改调用组件；页内无显式底色的 `UnifiedCapsuleButton` 用 SkipNested 对齐卡内，禁止换成 `UnifiedOptionValue`"
+    },
+    {
+      "id": "mem-330",
+      "scene": "article-body-text-layer-groups",
+      "section": "架构锚点",
+      "phases": [
+        1,
+        4
+      ],
+      "path": "openspec/knowledge/memory/architecture/mem-330-article-body-text-layer-groups.md",
+      "covered_by_rules": false,
+      "since": "2026-12-15",
+      "confidence": "high",
+      "domains": [
+        "glass",
+        "hdr"
+      ],
+      "supersedes": [],
+      "text": "正文整项只有一层时，补块、图片定尺寸、位图到达都让整篇文字重画。连续文字块按约一屏字数（≤1200 字、≤16 块）合组各占一层；图片、HDR、实况、视频、嵌入、公式、SVG、折叠块与含行内图的块不入组不套层；分组前缀稳定，补块不换组。实测主线程画文字采样 242→15，渲染线程每帧基本不变"
+    },
+    {
+      "id": "mem-332",
+      "scene": "usage-duration-count-states",
+      "section": "架构锚点",
+      "phases": [
+        1,
+        4
+      ],
+      "path": "openspec/knowledge/memory/architecture/mem-332-usage-duration-count-states.md",
+      "covered_by_rules": false,
+      "since": "2026-12-24",
+      "confidence": "high",
+      "domains": [],
+      "supersedes": [],
+      "text": "使用时长只在前台、后台出声播客、推理正在跑、预向量化正在跑时累计；排队、暂停、播完不算。前后台同时满足只加一份。离开立刻存，计时期间每分钟再存。杀进程只用上次已存时长"
+    },
+    {
+      "id": "mem-313",
+      "scene": "anomaly-evidence-cached-link",
+      "section": "架构锚点",
+      "phases": [
+        1,
+        4
+      ],
+      "path": "openspec/knowledge/memory/architecture/mem-313-anomaly-evidence-cached-link.md",
+      "covered_by_rules": false,
+      "since": "2026-11-25",
+      "confidence": "high",
+      "domains": [
+        "feed"
+      ],
+      "supersedes": [],
+      "text": "异常组时间轴对本地资讯的身份在证据链写入分组时记下；组装分组只补空白，不覆盖已有链接；首页打开不再整表重扫"
+    },
+    {
+      "id": "mem-142",
+      "scene": "npu-dead-cleanup",
+      "section": "架构锚点",
+      "phases": [
+        1,
+        4
+      ],
+      "path": "openspec/knowledge/memory/architecture/mem-142-npu-dead-cleanup.md",
+      "covered_by_rules": false,
+      "since": "2026-08-22",
+      "confidence": "high",
+      "domains": [
+        "llm"
+      ],
+      "supersedes": [],
+      "text": "旧 QNN/NeuroPilot 拆除后不得再走加载/health/probe；禁止写 `qnn_*.log`；CMake 不得随包拷 QNN/NeuroPilot；安静窗保留通用 20s/45s（勿以 NPU 命名）。Hexagon 是现行 DSP 档，不在这条拆除范围"
+    },
+    {
+      "id": "mem-210",
+      "scene": "inference-cpu-backend-icon",
+      "section": "架构锚点",
+      "phases": [
+        1,
+        4
+      ],
+      "path": "openspec/knowledge/memory/architecture/mem-210-inference-cpu-backend-icon.md",
+      "covered_by_rules": false,
+      "since": "2026-08-30",
+      "confidence": "high",
+      "domains": [
+        "chip",
+        "llm",
+        "delivery"
+      ],
+      "supersedes": [],
+      "text": "推理任务 CPU/`mnn_cpu` 标签须 `DeveloperBoard`；禁止与「端侧」Memory 共用 icon"
+    },
+    {
+      "id": "mem-006",
+      "scene": "feed-cover-coordinator",
+      "section": "架构锚点",
+      "phases": [
+        1,
+        4
+      ],
+      "path": "openspec/knowledge/memory/architecture/mem-006-feed-cover-coordinator.md",
+      "covered_by_rules": false,
+      "since": "2026-06-27",
+      "confidence": "high",
+      "domains": [
+        "feed"
+      ],
+      "supersedes": [],
+      "text": "Feed 封面须单例 Coordinator + 优先 DataStore 灌 Coil；多 Screen 同 URL 共享代际/退避/永久 logo 状态"
+    },
+    {
+      "id": "mem-007",
+      "scene": "cold-start-feed-stable",
+      "section": "架构锚点",
+      "phases": [
+        1,
+        4
+      ],
+      "path": "openspec/knowledge/memory/architecture/mem-007-cold-start-feed-stable.md",
+      "covered_by_rules": false,
+      "since": "2026-06-27",
+      "confidence": "medium",
+      "domains": [
+        "feed"
+      ],
+      "supersedes": [],
+      "text": "冷启动稳定窗（~8s）只 defer 列表全量替换，不 defer 后台 `refreshFeeds` 网络 fetch"
+    },
+    {
+      "id": "mem-013",
+      "scene": "feed-pending-flush",
+      "section": "架构锚点",
+      "phases": [
+        1,
+        4
+      ],
+      "path": "openspec/knowledge/memory/architecture/mem-013-feed-pending-flush.md",
+      "covered_by_rules": false,
+      "since": "2026-06-28",
+      "confidence": "high",
+      "domains": [
+        "feed"
+      ],
+      "supersedes": [],
+      "text": "Feed 刷新 pending visible update 须在稳定窗/UI 保护解除时主动 flush（`schedulePendingFeedRefreshFlush`），不可仅依赖后续 flow 发射；**flush 写入 UI 后**须补 post-refresh heavy IO（含预向量化）与 inbox"
+    },
+    {
+      "id": "mem-017",
+      "scene": "foreground-task-lease",
+      "section": "架构锚点",
+      "phases": [
+        1,
+        4
+      ],
+      "path": "openspec/knowledge/memory/architecture/mem-017-foreground-task-lease.md",
+      "covered_by_rules": false,
+      "since": "2026-06-28",
+      "confidence": "high",
+      "domains": [
+        "llm"
+      ],
+      "supersedes": [
+        "mem-018",
+        "mem-019"
+      ],
+      "text": "前台 AI 须经 `ForegroundTaskExecutor` 租约后再 HTTP/JNI；禁止业务层抢先 `taskStarted`、`reportToInferenceTaskList=false` 裸云端请求，禁止单场景补丁或按 taskType 特判。并行复现须查 `lease_granted`/`leas"
+    },
+    {
+      "id": "mem-023",
+      "scene": "ai-insight-batch-scheduler",
+      "section": "架构锚点",
+      "phases": [
+        1,
+        4
+      ],
+      "path": "openspec/knowledge/memory/architecture/mem-023-ai-insight-batch-scheduler.md",
+      "covered_by_rules": false,
+      "since": "2026-06-30",
+      "confidence": "high",
+      "domains": [],
+      "supersedes": [],
+      "text": "AI 速览 pending/worker/handoff 唯一权威：`AiInsightBatchScheduler` + `scheduleExecutionMutex`；VM 禁止裸 merge/clear pending"
+    },
+    {
+      "id": "mem-026",
+      "scene": "capability-lifecycle-batch-stop",
+      "section": "架构锚点",
+      "phases": [
+        1,
+        4
+      ],
+      "path": "openspec/knowledge/memory/architecture/mem-026-capability-lifecycle-batch-stop.md",
+      "covered_by_rules": false,
+      "since": "2026-06-30",
+      "confidence": "high",
+      "domains": [],
+      "supersedes": [],
+      "text": "能力 disable batch 须 `ForegroundCapabilityLifecycle` + `cancelWithProgress`；禁止 `evictTasksForDisabledCapability` 裸 `taskCancelled` 清 snapshot"
+    },
+    {
+      "id": "mem-034",
+      "scene": "prevec-npu-contention-source",
+      "section": "架构锚点",
+      "phases": [
+        1,
+        4
+      ],
+      "path": "openspec/knowledge/memory/architecture/mem-034-prevec-npu-contention-source.md",
+      "covered_by_rules": false,
+      "since": "2026-08-22",
+      "confidence": "high",
+      "domains": [
+        "llm"
+      ],
+      "supersedes": [],
+      "text": "争用单一来源 `NativeInferenceContentionPolicy`。前台任务让路只走 `PreVecWorkBlockers`。档位 CPU/GPU/Hexagon/NONE。同档且主模型已加载才等生成空闲。两边都是 Hexagon 时，让路放开后先卸闲置主模型，向量化再上 DSP。`embeddingT"
+    },
+    {
+      "id": "mem-035",
+      "scene": "per-task-state-flow",
+      "section": "架构锚点",
+      "phases": [
+        1,
+        4
+      ],
+      "path": "openspec/knowledge/memory/architecture/mem-035-per-task-state-flow.md",
+      "covered_by_rules": false,
+      "since": "2026-07-01",
+      "confidence": "high",
+      "domains": [
+        "llm"
+      ],
+      "supersedes": [],
+      "text": "N 个列表项各自订阅整份 `queueState` 做 N 次 map 会引发重组风暴；须改 per-task flow（coordinator 维护 `ConcurrentHashMap<String, MutableStateFlow<InferenceTaskState?>>`，`updateQueueState"
+    },
+    {
+      "id": "mem-058",
+      "scene": "display-copy-gateway",
+      "section": "架构锚点",
+      "phases": [
+        1,
+        4
+      ],
+      "path": "openspec/knowledge/memory/architecture/mem-058-display-copy-gateway.md",
+      "covered_by_rules": false,
+      "since": "2026-07-06",
+      "confidence": "high",
+      "domains": [],
+      "supersedes": [],
+      "text": "用户可见文案格式化唯一入口 `DisplayCopyGateway`；Screen/business/unified 禁止直调 `DisplayCopyFormatter` 或 display 包装外裸 Material3 `Text`"
+    },
+    {
+      "id": "mem-069",
+      "scene": "bottom-toolbar-unified-capsule",
+      "section": "架构锚点",
+      "phases": [
+        1,
+        4
+      ],
+      "path": "openspec/knowledge/memory/architecture/mem-069-bottom-toolbar-unified-capsule.md",
+      "covered_by_rules": false,
+      "since": "2026-07-09",
+      "confidence": "high",
+      "domains": [
+        "glass",
+        "island"
+      ],
+      "supersedes": [],
+      "text": "竖屏 TAB 底栏与编辑模式操作栏须共用 `UnifiedBottomCapsuleBar` + `ui/business/` 业务项；禁止 Screen 自建 LazyRow/SpaceBetween 底栏或 duplicate frosted 壳"
+    },
+    {
+      "id": "mem-070",
+      "scene": "unified-interactive-chrome-physics",
+      "section": "架构锚点",
+      "phases": [
+        1,
+        4
+      ],
+      "path": "openspec/knowledge/memory/architecture/mem-070-unified-interactive-chrome-physics.md",
+      "covered_by_rules": false,
+      "since": "2026-07-09",
+      "confidence": "high",
+      "domains": [
+        "anr",
+        "chip",
+        "glow"
+      ],
+      "supersedes": [],
+      "text": "按压形变/缩放/光晕物理须 `UnifiedInteractiveChromePhysics` + `UnifiedInteractiveChromeState`；`UnifiedButtonPressEffect.kt` 已删，禁止复活或旁路 duplicate 内核"
+    },
+    {
+      "id": "mem-073",
+      "scene": "interactive-chrome-preview",
+      "section": "架构锚点",
+      "phases": [
+        1,
+        4
+      ],
+      "path": "openspec/knowledge/memory/architecture/mem-073-interactive-chrome-preview.md",
+      "covered_by_rules": false,
+      "since": "2026-07-09",
+      "confidence": "high",
+      "domains": [
+        "dialog",
+        "island"
+      ],
+      "supersedes": [],
+      "text": "底栏 TAB/Rail/菜单滑动预选中须 `isPreviewed` + `performUnifiedInteractiveChromePreviewHaptic()`；禁止各组件自建振动分支"
+    },
+    {
+      "id": "mem-092",
+      "scene": "liquid-glass-blur-backend-policy",
+      "section": "架构锚点",
+      "phases": [
+        1,
+        4
+      ],
+      "path": "openspec/knowledge/memory/architecture/mem-092-liquid-glass-blur-backend-policy.md",
+      "covered_by_rules": false,
+      "since": "2026-08-29",
+      "confidence": "high",
+      "domains": [
+        "glass"
+      ],
+      "supersedes": [
+        "mem-092"
+      ],
+      "text": "独立 VRI 背板唯一策略 `LiquidGlassBlurBackendPolicy`：有 Backdrop→C，无源→TintOnly；禁止 Haze"
+    },
+    {
+      "id": "mem-093",
+      "scene": "liquid-glass-backdrop-locals",
+      "section": "架构锚点",
+      "phases": [
+        1,
+        4
+      ],
+      "path": "openspec/knowledge/memory/architecture/mem-093-liquid-glass-backdrop-locals.md",
+      "covered_by_rules": false,
+      "since": "2026-07-11",
+      "confidence": "high",
+      "domains": [
+        "glass",
+        "dialog"
+      ],
+      "supersedes": [],
+      "text": "Page/TopBar/MenuSample/Overlay/Card Backdrop CompositionLocal 分离，禁止自采样环"
+    },
+    {
+      "id": "mem-094",
+      "scene": "feed-warmup-prefer-warmed",
+      "section": "架构锚点",
+      "phases": [
+        1,
+        4
+      ],
+      "path": "openspec/knowledge/memory/architecture/mem-094-feed-warmup-prefer-warmed.md",
+      "covered_by_rules": false,
+      "since": "2026-07-11",
+      "confidence": "high",
+      "domains": [
+        "feed"
+      ],
+      "supersedes": [],
+      "text": "`ensureFeedCacheWarmedForUi` 优先 `warmedSnapshot`；defer 禁止提前 lastLoaded；`scheduleFeedUiDiskReconcile`"
+    },
+    {
+      "id": "mem-099",
+      "scene": "glass-sample-session",
+      "section": "架构锚点",
+      "phases": [
+        1,
+        4
+      ],
+      "path": "openspec/knowledge/memory/architecture/mem-099-glass-sample-session.md",
+      "covered_by_rules": false,
+      "since": "2026-07-12",
+      "confidence": "high",
+      "domains": [
+        "glass",
+        "dialog"
+      ],
+      "supersedes": [],
+      "text": "L1 采样收敛为 `GlassSampleSession` + `GlassSampleRole`（Page/TopBarList/MenuSample/Card/OverlayExport/Gallery）；薄委托现有 CompositionLocal，禁旁路 `LiquidGlassBlurBackendPolic"
+    },
+    {
+      "id": "mem-100",
+      "scene": "overlay-capture-stack",
+      "section": "架构锚点",
+      "phases": [
+        1,
+        4
+      ],
+      "path": "openspec/knowledge/memory/architecture/mem-100-overlay-capture-stack.md",
+      "covered_by_rules": false,
+      "since": "2026-07-12",
+      "confidence": "high",
+      "domains": [
+        "glass",
+        "dialog"
+      ],
+      "supersedes": [],
+      "text": "嵌套 Dialog/Panel 须 `OverlayCaptureStack` 压栈采外层 overlay backdrop 注入内层 `LocalPageContentBackdrop`；深度>2 降级 TintOnly；禁 fallback 链到 page 背后 backdrop"
+    },
+    {
+      "id": "mem-101",
+      "scene": "ui-performance-protect-window",
+      "section": "架构锚点",
+      "phases": [
+        1,
+        4
+      ],
+      "path": "openspec/knowledge/memory/architecture/mem-101-ui-performance-protect-window.md",
+      "covered_by_rules": false,
+      "since": "2026-07-12",
+      "confidence": "high",
+      "domains": [
+        "glass",
+        "anr",
+        "llm",
+        "dialog"
+      ],
+      "supersedes": [],
+      "text": "`UiPerformanceCoordinator.uiPerformanceProtected` 仅让 PreVec 错峰；保护窗 bounded（overlay 可见 + fling + 280ms tail）；玻璃 blur/lens/deform 参数不变；chrome 禁订阅端侧推理状态"
+    },
+    {
+      "id": "mem-109",
+      "scene": "rotation-page-state-preserver",
+      "section": "架构锚点",
+      "phases": [
+        1,
+        4
+      ],
+      "path": "openspec/knowledge/memory/architecture/mem-109-rotation-page-state-preserver.md",
+      "covered_by_rules": false,
+      "since": "2026-07-14",
+      "confidence": "high",
+      "domains": [
+        "dialog",
+        "rotation"
+      ],
+      "supersedes": [],
+      "text": "横竖屏 remount 状态经 `RotationPageStatePreserver`+`RotationDataBootstrap`；禁止合并竖屏 overlay 与横屏 Compose 树，禁止改 BackHandler/子栈路由"
+    },
+    {
+      "id": "mem-117",
+      "scene": "local-hdr-main-window-sdr",
+      "section": "架构锚点",
+      "phases": [
+        1,
+        4
+      ],
+      "path": "openspec/knowledge/memory/architecture/mem-117-local-hdr-main-window-sdr.md",
+      "covered_by_rules": false,
+      "since": "2026-07-18",
+      "confidence": "high",
+      "domains": [
+        "hdr",
+        "dialog",
+        "glow"
+      ],
+      "supersedes": [],
+      "text": "主窗口保持 SDR；HDR 仅局部（全屏 Activity/窗口 colorMode、内联 SurfaceView per-layer、光晕 overlay）；整窗 `colorMode=hdr` 禁用于 MainActivity"
+    },
+    {
+      "id": "mem-130",
+      "scene": "unified-menu-anchor-trigger",
+      "section": "架构锚点",
+      "phases": [
+        1,
+        4
+      ],
+      "path": "openspec/knowledge/memory/architecture/mem-130-unified-menu-anchor-trigger.md",
+      "covered_by_rules": false,
+      "since": "2026-08-17",
+      "confidence": "high",
+      "domains": [],
+      "supersedes": [],
+      "text": "UnifiedMenu 锚点取父 Box 而非触发控件；SettingRow 须把 Menu 挂右侧值区"
+    },
+    {
+      "id": "mem-138",
+      "scene": "on-device-single-running",
+      "section": "架构锚点",
+      "phases": [
+        1,
+        4
+      ],
+      "path": "openspec/knowledge/memory/architecture/mem-138-on-device-single-running.md",
+      "covered_by_rules": false,
+      "since": "2026-09-01",
+      "confidence": "high",
+      "domains": [
+        "llm"
+      ],
+      "supersedes": [],
+      "text": "端侧同时 running 仅允许 1 个主 LLM 生成 + 1 个用户主动 AI 搜索向量；禁止第二段生成、两路搜索向量、或预计算成为第三件。排队/暂停可并存"
+    },
+    {
+      "id": "mem-183",
+      "scene": "kyant-backdrop-not-island-widget",
+      "section": "架构锚点",
+      "phases": [
+        1,
+        4
+      ],
+      "path": "openspec/knowledge/memory/architecture/mem-183-kyant-backdrop-not-island-widget.md",
+      "covered_by_rules": false,
+      "since": "2026-08-26",
+      "confidence": "high",
+      "domains": [
+        "glass",
+        "island"
+      ],
+      "supersedes": [],
+      "text": "Maven `backdrop` **不含**导航岛；catalog `LiquidBottomTabs` 仅为参考，岛运动学/命中须自实现"
+    },
+    {
+      "id": "mem-186",
+      "scene": "bottom-capsule-island-stack",
+      "section": "架构锚点",
+      "phases": [
+        1,
+        4
+      ],
+      "path": "openspec/knowledge/memory/architecture/mem-186-bottom-capsule-island-stack.md",
+      "covered_by_rules": false,
+      "since": "2026-08-29",
+      "confidence": "high",
+      "domains": [
+        "glass",
+        "anr",
+        "dialog",
+        "island"
+      ],
+      "supersedes": [
+        "mem-161",
+        "mem-162",
+        "mem-163",
+        "mem-067"
+      ],
+      "text": "底栏方案 C：外条采页 → 隐藏染色 layerBackdrop → 岛 CombinedBackdrop；岛与外条/染色层须兄弟叠放（岛禁止做 layerBackdrop 子节点，否则 SIGSEGV）。竖屏底栏不得被页级采样源整树包裹，AdaptiveScaffold 仅内容区挂源。外条禁止整板 PanelHost"
+    },
+    {
+      "id": "mem-193",
+      "scene": "skipnested-merges-hdr-slots",
+      "section": "架构锚点",
+      "phases": [
+        1,
+        4
+      ],
+      "path": "openspec/knowledge/memory/architecture/mem-193-skipnested-merges-hdr-slots.md",
+      "covered_by_rules": false,
+      "since": "2026-08-29",
+      "confidence": "high",
+      "domains": [
+        "glass",
+        "hdr"
+      ],
+      "supersedes": [
+        "mem-197"
+      ],
+      "text": "`SkipNested` 只禁嵌套 LayerBackdrop，仍须 `withHdrGlassSampleBackdrops`；HDR 角标须在 `MediaCapabilityBadgeRow` 内清 SkipNested（禁止 portal）。曾掐静图槽致角标采空、实况因宿主另清仍正常——禁只改验证页或抄实况外包"
+    },
+    {
+      "id": "mem-194",
+      "scene": "nested-layerbackdrop-forbidden",
+      "section": "架构锚点",
+      "phases": [
+        1,
+        4
+      ],
+      "path": "openspec/knowledge/memory/architecture/mem-194-nested-layerbackdrop-forbidden.md",
+      "covered_by_rules": false,
+      "since": "2026-08-29",
+      "confidence": "high",
+      "domains": [
+        "glass",
+        "hdr",
+        "feed",
+        "dialog"
+      ],
+      "supersedes": [
+        "mem-171"
+      ],
+      "text": "弹窗/面板/普通卡/渐变卡/实况封面禁止 `rememberLayerBackdrop`；全屏画廊仅 overlay 本次调用建源。实况封面 HDR Surface 与页源分离，挖洞走 `ReportHdrGlassSampleSlot`"
+    },
+    {
+      "id": "mem-195",
+      "scene": "menu-current-full-page-source",
+      "section": "架构锚点",
+      "phases": [
+        1,
+        4
+      ],
+      "path": "openspec/knowledge/memory/architecture/mem-195-menu-current-full-page-source.md",
+      "covered_by_rules": false,
+      "since": "2026-08-29",
+      "confidence": "high",
+      "domains": [],
+      "supersedes": [],
+      "text": "UnifiedMenu 禁止 `MenuSampleOrigin`；顶栏与页内一律当前全页源。顶栏禁止 KeyTopBar portal"
+    },
+    {
+      "id": "mem-198",
+      "scene": "layerbackdrop-sites-not-mergeable",
+      "section": "架构锚点",
+      "phases": [
+        1,
+        4
+      ],
+      "path": "openspec/knowledge/memory/architecture/mem-198-layerbackdrop-sites-not-mergeable.md",
+      "covered_by_rules": false,
+      "since": "2026-09-01",
+      "confidence": "high",
+      "domains": [
+        "glass",
+        "dialog",
+        "island"
+      ],
+      "supersedes": [],
+      "text": "Page / 前台 Host / TopBar list / 画廊 / Island tabs / Switch·Slider 轨的 `rememberLayerBackdrop` 不可合并；禁把 list 并进 Page。MenuSample/OverlayExport 是采全页的角色名，不是再录一份全页"
+    },
+    {
+      "id": "mem-189",
+      "scene": "provide-unified-list-scroll",
+      "section": "架构锚点",
+      "phases": [
+        1,
+        4
+      ],
+      "path": "openspec/knowledge/memory/architecture/mem-189-provide-unified-list-scroll.md",
+      "covered_by_rules": false,
+      "since": "2026-08-26",
+      "confidence": "high",
+      "domains": [],
+      "supersedes": [],
+      "text": "资讯/播客/设置主列表/设置 Lazy 子页滚动会话唯一入口 `ProvideUnifiedListScroll`；薄封装可保留，禁 Screen 层永久分叉 FastScrolling"
+    },
+    {
+      "id": "mem-216",
+      "scene": "ai-search-embed-load-exempt",
+      "section": "架构锚点",
+      "phases": [
+        1,
+        4
+      ],
+      "path": "openspec/knowledge/memory/architecture/mem-216-ai-search-embed-load-exempt.md",
+      "covered_by_rules": false,
+      "since": "2026-09-01",
+      "confidence": "high",
+      "domains": [],
+      "supersedes": [],
+      "text": "用户主动 AI 搜索的向量加载不得套安静窗/界面保护窗/自身队列忙；保护窗只让预计算错峰"
+    },
+    {
+      "id": "mem-217",
+      "scene": "ai-search-no-wait-generation-idle",
+      "section": "架构锚点",
+      "phases": [
+        1,
+        4
+      ],
+      "path": "openspec/knowledge/memory/architecture/mem-217-ai-search-no-wait-generation-idle.md",
+      "covered_by_rules": false,
+      "since": "2026-09-01",
+      "confidence": "high",
+      "domains": [
+        "llm"
+      ],
+      "supersedes": [],
+      "text": "交互 AI 搜索并行路径禁止等到整段生成结束；档位仍只问 `NativeInferenceContentionPolicy`，预计算路径不另写判断"
+    },
+    {
+      "id": "mem-234",
+      "scene": "topic-tag-selection-repo",
+      "section": "架构锚点",
+      "phases": [
+        1,
+        4
+      ],
+      "path": "openspec/knowledge/memory/architecture/mem-234-topic-tag-selection-repo.md",
+      "covered_by_rules": false,
+      "since": "2026-09-05",
+      "confidence": "high",
+      "domains": [
+        "chip"
+      ],
+      "supersedes": [],
+      "text": "主题标签选择缓存走 `TopicTagSelectionRepository`（主题页与面板共用）；Screen/冷启动禁止直读 DataStore 预热该缓存"
+    },
+    {
+      "id": "mem-246",
+      "scene": "cli-pane-leftover",
+      "section": "架构锚点",
+      "phases": [
+        1,
+        4
+      ],
+      "path": "openspec/knowledge/memory/architecture/mem-246-cli-pane-leftover.md",
+      "covered_by_rules": false,
+      "since": "2026-09-10",
+      "confidence": "high",
+      "domains": [],
+      "supersedes": [],
+      "text": "大屏观察分左栏/右栏/leftover；首页 TAB 时右栏可仍是设置子页。首页相关判断以左栏为准，禁止把整窗写成已回首页"
+    },
+    {
+      "id": "mem-248",
+      "scene": "cli-serial-run-no-journey",
+      "section": "架构锚点",
+      "phases": [
+        1,
+        4
+      ],
+      "path": "openspec/knowledge/memory/architecture/mem-248-cli-serial-run-no-journey.md",
+      "covered_by_rules": false,
+      "since": "2026-09-10",
+      "confidence": "high",
+      "domains": [],
+      "supersedes": [],
+      "text": "连发由宿主机 `lsctl serial --id <场景> --run` 逐步跑已有命令；`--run` 不进套接字。目录不加 `journey.*`。套餐链接用 `$HIT_ARTICLE` / `$HIT_GALLERY` 从命中填，禁止写成占位网址"
+    },
+    {
+      "id": "mem-323",
+      "scene": "github-push-after-phase7-main",
+      "section": "流程偏好",
+      "phases": [
+        1,
+        3
+      ],
+      "path": "openspec/knowledge/memory/process/mem-323-github-push-after-phase7-main.md",
+      "covered_by_rules": false,
+      "since": "2026-11-29",
+      "confidence": "high",
+      "domains": [
+        "delivery"
+      ],
+      "supersedes": [],
+      "text": "开源仓可先建空仓；合入与推送延后到收尾后经 main。推公开仓须干净树/公开导出：不得带 Spec、OKF、RAG；graphify-out、traces、密钥等私货同样不得上。本地仓库仍可提交 Spec/OKF（RAG 忽略）"
+    },
+    {
+      "id": "mem-151",
+      "scene": "no-parallel-kotlin-compile",
+      "section": "流程偏好",
+      "phases": [
+        1,
+        3
+      ],
+      "path": "openspec/knowledge/memory/process/mem-151-no-parallel-kotlin-compile.md",
+      "covered_by_rules": false,
+      "since": "2026-08-22",
+      "confidence": "high",
+      "domains": [],
+      "supersedes": [],
+      "text": "本仓不要并行两个 Kotlin compile（debug+release），Kotlin daemon 会 OOM"
+    },
+    {
+      "id": "mem-145",
+      "scene": "toolchain-split-batch",
+      "section": "流程偏好",
+      "phases": [
+        1,
+        3
+      ],
+      "path": "openspec/knowledge/memory/process/mem-145-toolchain-split-batch.md",
+      "covered_by_rules": false,
+      "since": "2026-08-22",
+      "confidence": "high",
+      "domains": [
+        "feed"
+      ],
+      "supersedes": [],
+      "text": "工具链大版本升须拆批：先 AGP+Gradle 门禁绿，再 BOM+Coil+版本；同分支顺序门禁，勿一次整包难归因"
+    },
+    {
+      "id": "mem-147",
+      "scene": "gradle-toolchain",
+      "section": "流程偏好",
+      "phases": [
+        1,
+        3
+      ],
+      "path": "openspec/knowledge/memory/process/mem-147-gradle-toolchain.md",
+      "covered_by_rules": false,
+      "since": "2026-12-27",
+      "confidence": "medium",
+      "domains": [],
+      "supersedes": [],
+      "text": "Gradle Daemon 已钉 toolchain 21，编译已钉 toolchain 25；工具链 change 的 UPGRADE/tasks 须写明这两个 JDK，避免贡献者只装其中一个"
+    },
+    {
+      "id": "mem-182",
+      "scene": "regression-guard-needs-memory",
+      "section": "流程偏好",
+      "phases": [
+        1,
+        3
+      ],
+      "path": "openspec/knowledge/memory/process/mem-182-regression-guard-needs-memory.md",
+      "covered_by_rules": false,
+      "since": "2026-08-26",
+      "confidence": "high",
+      "domains": [
+        "delivery"
+      ],
+      "supersedes": [],
+      "text": "本 change 新增 `*RegressionTest`/源码锁须对应 memory 或 spec-drift；禁只剩单测无项目记忆"
+    },
+    {
+      "id": "mem-190",
+      "scene": "list-scroll-wip-whitelist",
+      "section": "流程偏好",
+      "phases": [
+        1,
+        3
+      ],
+      "path": "openspec/knowledge/memory/process/mem-190-list-scroll-wip-whitelist.md",
+      "covered_by_rules": false,
+      "since": "2026-08-26",
+      "confidence": "high",
+      "domains": [
+        "dialog"
+      ],
+      "supersedes": [],
+      "text": "列表滚动 change 收编 WIP 须白名单；菜单/Dialog 等越界脏文件禁打进同 PR；密度等原排除项须 STOP 显式修订才可纳入"
+    },
+    {
+      "id": "mem-215",
+      "scene": "dcs-identity-skip-sidecar-deferred",
+      "section": "流程偏好",
+      "phases": [
+        1,
+        3
+      ],
+      "path": "openspec/knowledge/memory/process/mem-215-dcs-identity-skip-sidecar-deferred.md",
+      "covered_by_rules": false,
+      "since": "2026-08-31",
+      "confidence": "high",
+      "domains": [],
+      "supersedes": [],
+      "text": "规范串与原文相同就跳过读副本：先不改；收益不明显且 miss 易空标题"
+    },
+    {
+      "id": "mem-231",
+      "scene": "screen-no-appcontainer-direct",
+      "section": "流程偏好",
+      "phases": [
+        1,
+        3
+      ],
+      "path": "openspec/knowledge/memory/process/mem-231-screen-no-appcontainer-direct.md",
+      "covered_by_rules": true,
+      "since": "2026-09-05",
+      "confidence": "high",
+      "domains": [],
+      "supersedes": [],
+      "text": "「Screen 禁直读 AppContainer」覆盖设置子页 + 首页 + 列表页（稍后读/主题/推理/不感兴趣/关注/问题盒/简报/洞察/播客切片）；铁律 `screen-no-appcontainer.mdc`；守卫 `HomeScreenSubscriptionGuardTest` / `SettingsScr"
+    },
+    {
+      "id": "mem-249",
+      "scene": "cli-html-plain-in-skill",
+      "section": "流程偏好",
+      "phases": [
+        1,
+        3
+      ],
+      "path": "openspec/knowledge/memory/process/mem-249-cli-html-plain-in-skill.md",
+      "covered_by_rules": false,
+      "since": "2026-09-10",
+      "confidence": "high",
+      "domains": [],
+      "supersedes": [],
+      "text": "命令会话总结 HTML 每次都写；分段与表头用大白话（停在哪一页、左栏、右栏、还留着旧页）；跟 skill / `lsctl help|collect` 同一套说法，禁止另开 `.cursor/rules` 只放总结文案"
+    },
+    {
+      "id": "mem-257",
+      "scene": "plan-canvas-already-locked",
+      "section": "流程偏好",
+      "phases": [
+        1,
+        3
+      ],
+      "path": "openspec/knowledge/memory/process/mem-257-plan-canvas-already-locked.md",
+      "covered_by_rules": false,
+      "since": "2026-09-17",
+      "confidence": "high",
+      "domains": [],
+      "supersedes": [],
+      "text": "用户已书面指定「按已有 plan/canvas 落地、不要再问范围」时，explore 记为先看现有方案；禁止把同一句话当未选题反复问"
+    },
+    {
+      "id": "mem-258",
+      "scene": "explicit-version-after-stages",
+      "section": "流程偏好",
+      "phases": [
+        1,
+        3
+      ],
+      "path": "openspec/knowledge/memory/process/mem-258-explicit-version-after-stages.md",
+      "covered_by_rules": false,
+      "since": "2026-09-17",
+      "confidence": "high",
+      "domains": [
+        "chip"
+      ],
+      "supersedes": [],
+      "text": "用户明示目标版本时，「旧 plan 不 bump」让位于「七阶段完成后再写版本字段」；禁止把过期 plan 句当成禁 bump"
+    },
+    {
+      "id": "mem-259",
+      "scene": "baselines-recipes-only",
+      "section": "流程偏好",
+      "phases": [
+        1,
+        3
+      ],
+      "path": "openspec/knowledge/memory/process/mem-259-baselines-recipes-only.md",
+      "covered_by_rules": false,
+      "since": "2026-09-17",
+      "confidence": "high",
+      "domains": [],
+      "supersedes": [],
+      "text": "change 真机基线只留 `recipe.json` / `record.py`；会话、截图、完整 log、对照快照不入库、可删"
+    },
+    {
+      "id": "mem-266",
+      "scene": "explore-not-stale-git-status",
+      "section": "流程偏好",
+      "phases": [
+        1,
+        3
+      ],
+      "path": "openspec/knowledge/memory/process/mem-266-explore-not-stale-git-status.md",
+      "covered_by_rules": false,
+      "since": "2026-09-20",
+      "confidence": "high",
+      "domains": [],
+      "supersedes": [],
+      "text": "探索不得把会话开始时的 `git status` 快照当成「现在还没提交」；已在仓库历史里的改动不是本 change 包袱"
+    },
+    {
+      "id": "mem-293",
+      "scene": "cloud-call-timeout-60s",
+      "section": "流程偏好",
+      "phases": [
+        1,
+        3
+      ],
+      "path": "openspec/knowledge/memory/process/mem-293-cloud-call-timeout-60s.md",
+      "covered_by_rules": false,
+      "since": "2026-11-21",
+      "confidence": "high",
+      "domains": [
+        "glass",
+        "anr"
+      ],
+      "supersedes": [],
+      "text": "所有 DeepSeek 云端请求整次等待统一 60 秒，不按能力再分档。长口播稿仍可能超时，不得借此改玻璃或形变"
+    },
+    {
+      "id": "mem-339",
+      "scene": "insight-disclosure-graph",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-339-insight-disclosure-graph.md",
+      "covered_by_rules": false,
+      "since": "2026-12-27",
+      "confidence": "high",
+      "domains": [
+        "chip"
+      ],
+      "supersedes": [],
+      "text": "关注和排斥倾向的披露必须是关系图：主题当枢纽，标签挂在所属主题下。真机否定星图或星云后整套撤掉，禁止再画三维星图"
+    },
+    {
+      "id": "mem-341",
+      "scene": "reading-facts-one-year",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-341-reading-facts-one-year.md",
+      "covered_by_rules": false,
+      "since": "2026-12-27",
+      "confidence": "high",
+      "domains": [],
+      "supersedes": [],
+      "text": "未收藏阅读事实保留 1 年，只给读过、深度、主题占比、漂移、盲点计算。总结和分流提示词仍只看近 7 天"
+    },
+    {
+      "id": "mem-342",
+      "scene": "insight-merged-into-profile",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-342-insight-merged-into-profile.md",
+      "covered_by_rules": false,
+      "since": "2026-12-27",
+      "confidence": "high",
+      "domains": [],
+      "supersedes": [
+        "mem-337"
+      ],
+      "text": "阅读洞察周期快照并进画像同一份存储。不感兴趣向量库仍独立，习惯页统计、导出和配置导入导出仍须带上，不能只看主向量库"
+    },
+    {
+      "id": "mem-344",
+      "scene": "insight-period-list-motion",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-344-insight-period-list-motion.md",
+      "covered_by_rules": false,
+      "since": "2026-12-27",
+      "confidence": "high",
+      "domains": [
+        "anr"
+      ],
+      "supersedes": [],
+      "text": "换周期时洞察卡高度跟着内容变，列表走统一位移。洞察卡和漂移卡不再套高度形变"
+    },
+    {
+      "id": "mem-338",
+      "scene": "anomaly-evidence-title-byline",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-338-anomaly-evidence-title-byline.md",
+      "covered_by_rules": false,
+      "since": "2026-12-24",
+      "confidence": "high",
+      "domains": [],
+      "supersedes": [],
+      "text": "异常组外部证据卡标题只留报纸或网页标题，不得把记者署名和正文粘进去"
+    },
+    {
+      "id": "mem-336",
+      "scene": "embedding-validate-no-yield",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-336-embedding-validate-no-yield.md",
+      "covered_by_rules": false,
+      "since": "2026-12-24",
+      "confidence": "high",
+      "domains": [
+        "llm"
+      ],
+      "supersedes": [],
+      "text": "设置页 Embedding / Main 校验是用户主动操作，不得走后台让路门控。内存不够走 CPU 时，仍能推理的模型不得报失败。动态形状未完成时成功提示不加那一句"
+    },
+    {
+      "id": "mem-335",
+      "scene": "habit-summary-week-metrics",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-335-habit-summary-week-metrics.md",
+      "covered_by_rules": false,
+      "since": "2026-12-24",
+      "confidence": "high",
+      "domains": [],
+      "supersedes": [],
+      "text": "书房摘要卡上的本周读过、平均深度、盲点和主题占比必须与习惯页选「本周」同一套计算"
+    },
+    {
+      "id": "mem-333",
+      "scene": "reading-insight-complete-phrase",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-333-reading-insight-complete-phrase.md",
+      "covered_by_rules": false,
+      "since": "2026-12-24",
+      "confidence": "high",
+      "domains": [],
+      "supersedes": [],
+      "text": "阅读洞察分类、漂移、盲点的点名必须是完整短语，最多 16 字，写不下就不用，禁止截半截"
+    },
+    {
+      "id": "mem-329",
+      "scene": "modifier-lambda-never-skips",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-329-modifier-lambda-never-skips.md",
+      "covered_by_rules": false,
+      "since": "2026-12-15",
+      "confidence": "high",
+      "domains": [],
+      "supersedes": [],
+      "text": "每次组合新建 `onPlaced {}` 等 lambda 的修饰符永远不相等，子级无法跳过重组。正文逐块修饰符须写成值相等的 `ModifierNodeElement` 数据类。逐字拼接字符串是平方级，长段落须只记起止、每段截一次"
+    },
+    {
+      "id": "mem-328",
+      "scene": "compose-content-equal-list-swap",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-328-compose-content-equal-list-swap.md",
+      "covered_by_rules": false,
+      "since": "2026-12-15",
+      "confidence": "high",
+      "domains": [],
+      "supersedes": [],
+      "text": "内容相等的新列表换进组合参数时，Compose 槽位按 equals 判同、不换存的对象，之后每次重组都对旧对象逐元素深比。会话正文与页面已读出的正文内容相同时必须沿用同一个对象，看图与译文对齐也取这一份"
+    },
+    {
+      "id": "mem-324",
+      "scene": "pdf-session-anchor-reading-line",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-324-pdf-session-anchor-reading-line.md",
+      "covered_by_rules": false,
+      "since": "2026-12-01",
+      "confidence": "high",
+      "domains": [
+        "glass"
+      ],
+      "supersedes": [],
+      "text": "应用内 PDF 横竖屏须用阅读线页内比例做会话记忆；拆树瞬间第 1 页采样不得覆盖旧锚点；关篇等宿主 detach 再关文档；禁止用透明度藏阅读器等恢复"
+    },
+    {
+      "id": "mem-316",
+      "scene": "cli-hit-visible-leftover",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-316-cli-hit-visible-leftover.md",
+      "covered_by_rules": false,
+      "since": "2026-12-03",
+      "confidence": "high",
+      "domains": [],
+      "supersedes": [],
+      "text": "横屏右栏残留的设置子页即使当前栏目未选中，只要还在窗口里，调试包命中和读屏就必须保留。禁止只因未选中删掉返回钮。左栏可以不登记"
+    },
+    {
+      "id": "mem-317",
+      "scene": "pull-refresh-close-holding",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-317-pull-refresh-close-holding.md",
+      "covered_by_rules": false,
+      "since": "2026-11-26",
+      "confidence": "high",
+      "domains": [],
+      "supersedes": [],
+      "text": "下拉刷新收起被打断时，回弹没走完不得先清「正在按住」而留下位移，否则胶囊停在「下拉刷新」"
+    },
+    {
+      "id": "mem-319",
+      "scene": "floating-portal-read-state",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-319-floating-portal-read-state.md",
+      "covered_by_rules": false,
+      "since": "2026-11-29",
+      "confidence": "high",
+      "domains": [],
+      "supersedes": [],
+      "text": "交给浮动层宿主去画的内容，会变的值（显隐、回调）必须 rememberUpdatedState 后在内容里读 .value；只靠闭包带过去的值宿主不会跟着变，冷启动回到顶部按钮就出不来"
+    },
+    {
+      "id": "mem-304",
+      "scene": "cli-tap-visible-slice",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-304-cli-tap-visible-slice.md",
+      "covered_by_rules": false,
+      "since": "2026-11-24",
+      "confidence": "high",
+      "domains": [],
+      "supersedes": [],
+      "text": "命令行要点某一行时，必须点它露出来、且没被顶栏、侧栏或系统手势带挡住的那一块。行不在树上就按既定方向甩，滑不动才换方向。禁止再写不看命中框的固定位置"
+    },
+    {
+      "id": "mem-306",
+      "scene": "landscape-island-is-portrait-island",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-306-landscape-island-is-portrait-island.md",
+      "covered_by_rules": false,
+      "since": "2026-11-24",
+      "confidence": "high",
+      "domains": [
+        "glow",
+        "island"
+      ],
+      "supersedes": [],
+      "text": "横屏左栏必须是竖屏底岛转成竖向。禁止另画一列 TAB。样式、间距、按压和光晕都跟竖屏岛，做出来不像就重做"
+    },
+    {
+      "id": "mem-307",
+      "scene": "island-slot-one-label",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-307-island-slot-one-label.md",
+      "covered_by_rules": false,
+      "since": "2026-11-24",
+      "confidence": "high",
+      "domains": [
+        "island"
+      ],
+      "supersedes": [],
+      "text": "岛上选中和未选中只能有一份字，避让只挪格内那一份。横屏太矮不做摄像头避让。一格最矮不低于迷你播放器，高屏可以更高"
+    },
+    {
+      "id": "mem-308",
+      "scene": "landscape-island-bottom-32",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-308-landscape-island-bottom-32.md",
+      "covered_by_rules": false,
+      "since": "2026-11-24",
+      "confidence": "high",
+      "domains": [
+        "island"
+      ],
+      "supersedes": [],
+      "text": "横屏岛和播放器整组贴屏幕底，离底 32dp，播放器在上，岛不让位。不是垂直居中。按压放大可以越过这 32dp，不得裁切"
+    },
+    {
+      "id": "mem-309",
+      "scene": "top-plate-no-fade-band",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-309-top-plate-no-fade-band.md",
+      "covered_by_rules": false,
+      "since": "2026-11-24",
+      "confidence": "high",
+      "domains": [
+        "anr",
+        "island"
+      ],
+      "supersedes": [],
+      "text": "父栏顶板不要 8dp 或更宽的渐隐。镂空跟着岛和播放器的形变。禁止为去掉浅色块把筛选行撤出左栏，也禁止私自把 8dp 改成 20dp"
+    },
+    {
+      "id": "mem-310",
+      "scene": "tab-switch-alpha-layer-extent",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-310-tab-switch-alpha-layer-extent.md",
+      "covered_by_rules": false,
+      "since": "2026-11-24",
+      "confidence": "high",
+      "domains": [],
+      "supersedes": [],
+      "text": "换栏时伸进左栏的内容被裁，只关裁切不够。承载透明度的那一层要向左伸出左栏宽，缩放留在内层"
+    },
+    {
+      "id": "mem-288",
+      "scene": "migration-version-continuity",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-288-migration-version-continuity.md",
+      "covered_by_rules": false,
+      "since": "2026-11-17",
+      "confidence": "high",
+      "domains": [],
+      "supersedes": [],
+      "text": "版本号从 14807 起必须逐个连续。跳号只登记目标号会在启动时报缺少中间号并退出。中间无存储变化的号要补登记"
+    },
+    {
+      "id": "mem-289",
+      "scene": "home-search-exit-motion",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-289-home-search-exit-motion.md",
+      "covered_by_rules": false,
+      "since": "2026-11-17",
+      "confidence": "high",
+      "domains": [],
+      "supersedes": [],
+      "text": "资讯页退出搜索时，列表顶距只用顶栏实测高度。禁止用筛选行完全展开后的估算高度抢先把摘要卡和列表顶到位"
+    },
+    {
+      "id": "mem-290",
+      "scene": "panel-trigger-scale-rejected",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-290-panel-trigger-scale-rejected.md",
+      "covered_by_rules": false,
+      "since": "2026-11-17",
+      "confidence": "high",
+      "domains": [
+        "glass",
+        "dialog"
+      ],
+      "supersedes": [],
+      "text": "面板不要缩放玻璃来假装从触发点长开。真机否定后保持底部升起。禁止改玻璃采样或拖拽期关玻璃来配合这种动画"
+    },
+    {
+      "id": "mem-286",
+      "scene": "unified-panel-open-content-size",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-286-unified-panel-open-content-size.md",
+      "covered_by_rules": false,
+      "since": "2026-10-15",
+      "confidence": "high",
+      "domains": [
+        "glass",
+        "anr",
+        "chip",
+        "dialog"
+      ],
+      "supersedes": [],
+      "text": "统一面板拉起末尾再长一截时，先分清是内容在长还是面板落点在变。内容侧常见是卡片内容形变从起点被拿去当高度。拉起完成前让面板里的高度过渡直接到最终值；禁止改玻璃、把手或边距来躲。被日志否定的猜测不要留在代码里"
+    },
+    {
+      "id": "mem-243",
+      "scene": "cli-finger-tap",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-243-cli-finger-tap.md",
+      "covered_by_rules": false,
+      "since": "2026-09-10",
+      "confidence": "high",
+      "domains": [],
+      "supersedes": [],
+      "text": "CLI 多步必须打到真实命中点（DOWN 按住再 UP），禁止只写路由/开关终态；按住等待不得堵主线程"
+    },
+    {
+      "id": "mem-244",
+      "scene": "cli-visible-gesture",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-244-cli-visible-gesture.md",
+      "covered_by_rules": false,
+      "since": "2026-09-10",
+      "confidence": "high",
+      "domains": [],
+      "supersedes": [],
+      "text": "已在目标页/目标开关态也必须重放按压；已在前台禁止再起 CliWarmActivity，否则动画在暂停窗口播完用户只看到终态"
+    },
+    {
+      "id": "mem-245",
+      "scene": "cli-switch-once",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-245-cli-switch-once.md",
+      "covered_by_rules": false,
+      "since": "2026-09-10",
+      "confidence": "high",
+      "domains": [],
+      "supersedes": [],
+      "text": "开关命令只朝 `--enabled` 拨一次；已在目标态不得先拨反再拨回"
+    },
+    {
+      "id": "mem-247",
+      "scene": "cli-dialog-blocks-open",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-247-cli-dialog-blocks-open.md",
+      "covered_by_rules": false,
+      "since": "2026-09-10",
+      "confidence": "high",
+      "domains": [
+        "dialog"
+      ],
+      "supersedes": [],
+      "text": "有产品弹窗挡住要点的卡片时开文必须失败并写明先关弹窗；关取消走 `dialog.dismiss`、确认走 `dialog.confirm`。禁止用清理数据的确认删除当通用弹窗夹具"
+    },
+    {
+      "id": "mem-218",
+      "scene": "prevec-screenoff-exported-broadcast",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-218-prevec-screenoff-exported-broadcast.md",
+      "covered_by_rules": false,
+      "since": "2026-09-01",
+      "confidence": "high",
+      "domains": [
+        "llm"
+      ],
+      "supersedes": [],
+      "text": "息屏/亮屏/解锁是系统广播，动态注册必须 `RECEIVER_EXPORTED`；`NOT_EXPORTED` 在 ColorOS 上丢事件"
+    },
+    {
+      "id": "mem-219",
+      "scene": "prevec-keepalive-overlay-lifecycle",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-219-prevec-keepalive-overlay-lifecycle.md",
+      "covered_by_rules": false,
+      "since": "2026-09-01",
+      "confidence": "high",
+      "domains": [
+        "llm",
+        "dialog"
+      ],
+      "supersedes": [],
+      "text": "1px 保活浮层必须保留。浮层在且 Activity 未 Resume 须判非交互；禁止拆浮层换续跑。NotStarted 不得计入 FGS 保活"
+    },
+    {
+      "id": "mem-220",
+      "scene": "prevec-full-profile-follows-mode",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-220-prevec-full-profile-follows-mode.md",
+      "covered_by_rules": false,
+      "since": "2026-09-01",
+      "confidence": "high",
+      "domains": [
+        "llm"
+      ],
+      "supersedes": [],
+      "text": "`RUNNING_FULL` 必须用 FULL 档；禁止因屏幕仍亮降成 CONCESSION。已是 FULL 时 ON_STOP 也必须再武装"
+    },
+    {
+      "id": "mem-221",
+      "scene": "prevec-keepalive-activity-onstop",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-221-prevec-keepalive-activity-onstop.md",
+      "covered_by_rules": false,
+      "since": "2026-09-01",
+      "confidence": "high",
+      "domains": [
+        "llm"
+      ],
+      "supersedes": [],
+      "text": "ColorOS 上 Activity 已 stop 时进程仍可能 STARTED；须 `MainActivity.onStop` 立刻武装保活，浮层在则 ON_START 不当作用户回应用"
+    },
+    {
+      "id": "mem-222",
+      "scene": "prevec-screenoff-oplus-force-release-wakelock",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-222-prevec-screenoff-oplus-force-release-wakelock.md",
+      "covered_by_rules": false,
+      "since": "2026-09-01",
+      "confidence": "high",
+      "domains": [
+        "llm"
+      ],
+      "supersedes": [],
+      "text": "ColorOS 息屏约 20s 把预向量化 WakeLock 丢进 ForceRelease；续锁须先拿新锁再放旧锁，禁止先 release 留空窗"
+    },
+    {
+      "id": "mem-223",
+      "scene": "prevec-screenoff-hans-lcdoff-freeze",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-223-prevec-screenoff-hans-lcdoff-freeze.md",
+      "covered_by_rules": false,
+      "since": "2026-09-01",
+      "confidence": "high",
+      "domains": [
+        "llm",
+        "rotation"
+      ],
+      "supersedes": [],
+      "text": "ColorOS Hans LcdOff 可冻整个 UID。自启动/关联启动深链失败禁止回落应用详情冒充；只能打开设置搜索。禁止静音媒体假播放豁免"
+    },
+    {
+      "id": "mem-224",
+      "scene": "landscape-swipe-under-rail-same-card",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-224-landscape-swipe-under-rail-same-card.md",
+      "covered_by_rules": false,
+      "since": "2026-09-01",
+      "confidence": "high",
+      "domains": [
+        "glass"
+      ],
+      "supersedes": [],
+      "text": "横屏左滑卡须仍在列表里跟手伸进已有全页源的 Rail 带。禁止藏树内卡再画进源、左栏叠第二张、只垫窗外采样"
+    },
+    {
+      "id": "mem-225",
+      "scene": "opencl-warmup-must-not-write-inference-history",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-225-opencl-warmup-must-not-write-inference-history.md",
+      "covered_by_rules": false,
+      "since": "2026-09-02",
+      "confidence": "high",
+      "domains": [
+        "llm"
+      ],
+      "supersedes": [],
+      "text": "OpenCL/warmup 完成禁止把 JNI 残留 MNN 指标写入推理历史；解析失败禁止空表覆盖。与 mem-207 相邻，不是同一 scene"
+    },
+    {
+      "id": "mem-226",
+      "scene": "home-tab-offscreen-skip-draw-keep-alive",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-226-home-tab-offscreen-skip-draw-keep-alive.md",
+      "covered_by_rules": false,
+      "since": "2026-09-02",
+      "confidence": "high",
+      "domains": [
+        "glass",
+        "anr"
+      ],
+      "supersedes": [],
+      "text": "资讯 TAB 访问后须 keepAlive；完全离屏 skip-draw。禁止为少采玻璃卸树或关 Backdrop/形变"
+    },
+    {
+      "id": "mem-227",
+      "scene": "feed-ui-ahead-of-stale-snapshot",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-227-feed-ui-ahead-of-stale-snapshot.md",
+      "covered_by_rules": false,
+      "since": "2026-09-02",
+      "confidence": "high",
+      "domains": [
+        "feed"
+      ],
+      "supersedes": [],
+      "text": "首页内存列表已有、warmup/磁盘快照没有的 link 时禁止整表替换；启动自动刷新与手动刷新须共用 Job。与 mem-090 相关，不是同一 scene"
+    },
+    {
+      "id": "mem-228",
+      "scene": "podcast-bgm-full-remainder-loop-xfade",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-228-podcast-bgm-full-remainder-loop-xfade.md",
+      "covered_by_rules": false,
+      "since": "2026-09-02",
+      "confidence": "high",
+      "domains": [],
+      "supersedes": [],
+      "text": "分类 BGM 从源曲 8 秒起到渐隐前整段循环回 8 秒；接点约 0.35 秒等功率交叉。禁止短裁 groove、禁止开头和自己交叉"
+    },
+    {
+      "id": "mem-229",
+      "scene": "podcast-auto-continue-pause-at-end",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-229-podcast-auto-continue-pause-at-end.md",
+      "covered_by_rules": false,
+      "since": "2026-09-02",
+      "confidence": "high",
+      "domains": [],
+      "supersedes": [],
+      "text": "`pauseAtEndOfMediaItems` 曲尾后自动续播须认 `STATE_ENDED` / `END_OF_MEDIA_ITEM`，不得要求 transport 仍在播。禁止关曲尾暂停来连播"
+    },
+    {
+      "id": "mem-230",
+      "scene": "rss-conditional-get-skip-unchanged",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-230-rss-conditional-get-skip-unchanged.md",
+      "covered_by_rules": false,
+      "since": "2026-09-02",
+      "confidence": "high",
+      "domains": [
+        "chip"
+      ],
+      "supersedes": [],
+      "text": "RSS 未变须条件 GET（ETag/Last-Modified）跳过正文与源级 DCS；禁止未变源当全量刷新"
+    },
+    {
+      "id": "mem-235",
+      "scene": "feed-pubdate-retention",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-235-feed-pubdate-retention.md",
+      "covered_by_rules": false,
+      "since": "2026-09-05",
+      "confidence": "high",
+      "domains": [
+        "feed"
+      ],
+      "supersedes": [],
+      "text": "RSS `pubDate` 展示解析须拆词+GMT `Calendar`（`parsePubDateForLabel`），禁止 ICU/`SimpleDateFormat`/`DateTimeFormatter` 半截回退；同 link 刷新仅内容变才跟 RSS 时间（`FeedPubDateRetentionPoli"
+    },
+    {
+      "id": "mem-236",
+      "scene": "topic-tag-chip-measure",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-236-topic-tag-chip-measure.md",
+      "covered_by_rules": false,
+      "since": "2026-09-05",
+      "confidence": "medium",
+      "domains": [
+        "chip"
+      ],
+      "supersedes": [],
+      "text": "主题标签网格分页测宽用 `TextPaint` 估算，禁止在滚动/进视野路径用 Compose `TextMeasurer`"
+    },
+    {
+      "id": "mem-214",
+      "scene": "dcs-feed-title-table-no-replace",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-214-dcs-feed-title-table-no-replace.md",
+      "covered_by_rules": false,
+      "since": "2026-08-31",
+      "confidence": "high",
+      "domains": [
+        "feed"
+      ],
+      "supersedes": [],
+      "text": "Feed 标题表须合并不得整表替换；禁止滑动冻结整表；冷启动禁止先扫译文分片再读已落盘标题。列表热路径可经 `_list_titles.json` 灌表，单条 sidecar 仍是准绳，业务禁止 `getAll`"
+    },
+    {
+      "id": "mem-204",
+      "scene": "npu-pack-switch-is-dead-path",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-204-npu-pack-switch-is-dead-path.md",
+      "covered_by_rules": false,
+      "since": "2026-08-30",
+      "confidence": "high",
+      "domains": [
+        "llm"
+      ],
+      "supersedes": [],
+      "text": "旧 QNN NPU 不得留「关着的随包装开关」；须删 CMake pack / Gradle SDK 路径。不关 `setup-mnn-llm.sh` 的 `MNN_QNN`。Hexagon HTP 随包是现行路径，不按本条拆除"
+    },
+    {
+      "id": "mem-205",
+      "scene": "autotest-three-tiers",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-205-autotest-three-tiers.md",
+      "covered_by_rules": false,
+      "since": "2026-09-10",
+      "confidence": "high",
+      "domains": [],
+      "supersedes": [],
+      "text": "调试档位只留 0 自动 / 1 OpenCL / 2 CPU（现经 `lsctl --forced`）；禁止多旧编号映射同一后端。旧 autotest 剧本已拆除，不得加回"
+    },
+    {
+      "id": "mem-207",
+      "scene": "llm-warmup-wipe-counters",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-207-llm-warmup-wipe-counters.md",
+      "covered_by_rules": false,
+      "since": "2026-08-30",
+      "confidence": "high",
+      "domains": [
+        "llm"
+      ],
+      "supersedes": [],
+      "text": "warmup/reset 须同一套 wipe+清零 `prompt_len`/`prefill_us`/`decode_us`/`sample_us`；收藏空壳最多同会话再生成 1 次、不 unload、阶段为「生成中（重新生成）」"
+    },
+    {
+      "id": "mem-155",
+      "scene": "pane-divider-glow-confine",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-155-pane-divider-glow-confine.md",
+      "covered_by_rules": false,
+      "since": "2026-08-22",
+      "confidence": "high",
+      "domains": [
+        "glass",
+        "hdr",
+        "glow"
+      ],
+      "supersedes": [],
+      "text": "分割线限位外只许 `visualWidthDp()` 橡胶；手指须 coerce 进手柄，禁 `allowGlowCenterOverflow`。高亮走现有唯一 HDR 窗口光晕，由 shader `shapeMask` 裁进把手；禁止 `confineGlowToHostShape=true`，禁止另加采样层或第二条"
+    },
+    {
+      "id": "mem-156",
+      "scene": "article-table-gallery-walk",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-156-article-table-gallery-walk.md",
+      "covered_by_rules": false,
+      "since": "2026-08-26",
+      "confidence": "high",
+      "domains": [],
+      "supersedes": [],
+      "text": "`orderedMediaGalleryItems` 须 walk `TableBlock`/`InlineImageSpan`；否则表内图不进全屏画廊与 hero 锚点"
+    },
+    {
+      "id": "mem-157",
+      "scene": "article-media-original-bytes",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-157-article-media-original-bytes.md",
+      "covered_by_rules": false,
+      "since": "2026-08-26",
+      "confidence": "high",
+      "domains": [
+        "hdr",
+        "feed"
+      ],
+      "supersedes": [],
+      "text": "文章 Live/HDR 检测须保留原始文件字节；Coil 解码位图丢 XMP/尾部视频"
+    },
+    {
+      "id": "mem-159",
+      "scene": "catalog-slider-no-self-backdrop",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-159-catalog-slider-no-self-backdrop.md",
+      "covered_by_rules": false,
+      "since": "2026-08-26",
+      "confidence": "high",
+      "domains": [
+        "glass"
+      ],
+      "supersedes": [],
+      "text": "Catalog 滑条轨道 `drawBackdrop` 自采样会 HWUI 无限递归闪退；仅 thumb 白面 + gutter"
+    },
+    {
+      "id": "mem-160",
+      "scene": "hdr-badge-decode-split",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-160-hdr-badge-decode-split.md",
+      "covered_by_rules": false,
+      "since": "2026-08-26",
+      "confidence": "high",
+      "domains": [
+        "hdr",
+        "llm"
+      ],
+      "supersedes": [],
+      "text": "HDR 角标 `decodedHasGainmap` 在 `ArticleImageBlockContent`；HEIC 解码在 `LivePhotoStillHost`，单测须分文件锁"
+    },
+    {
+      "id": "mem-164",
+      "scene": "bottom-island-catalog-drag",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-164-bottom-island-catalog-drag.md",
+      "covered_by_rules": false,
+      "since": "2026-08-26",
+      "confidence": "high",
+      "domains": [
+        "island"
+      ],
+      "supersedes": [],
+      "text": "岛拖动须 `DampedDragAnimation`+窗口坐标 `bottomCapsuleIslandFollowFinger`；松手 `CatalogBottomIslandSettleSpring`；禁立刻整数 snap `dragIndex`"
+    },
+    {
+      "id": "mem-165",
+      "scene": "catalog-no-interactive-highlight",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-165-catalog-no-interactive-highlight.md",
+      "covered_by_rules": false,
+      "since": "2026-08-26",
+      "confidence": "high",
+      "domains": [
+        "glass",
+        "island"
+      ],
+      "supersedes": [],
+      "text": "`UnifiedCapsuleButton`/`UnifiedCircleButton` 只借 Catalog **玻璃**；按压禁 `InteractiveHighlight`，须统一 chrome"
+    },
+    {
+      "id": "mem-166",
+      "scene": "catalog-theme-primary-not-ios",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-166-catalog-theme-primary-not-ios.md",
+      "covered_by_rules": false,
+      "since": "2026-08-26",
+      "confidence": "high",
+      "domains": [],
+      "supersedes": [],
+      "text": "Catalog 开关/滑条着色走主题 `primary`；禁抄 iOS 绿 `#34C759` / 滑条蓝 `#0088FF`"
+    },
+    {
+      "id": "mem-167",
+      "scene": "hdr-glass-no-freeze-slots",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-167-hdr-glass-no-freeze-slots.md",
+      "covered_by_rules": false,
+      "since": "2026-08-26",
+      "confidence": "high",
+      "domains": [
+        "hdr",
+        "rotation"
+      ],
+      "supersedes": [],
+      "text": "`HdrGlassSampleBridge` 禁 `remember(slots)` 冻槽位/停 publish；滚动期 `onGloballyPositioned` 仍 publish layout+bitmap"
+    },
+    {
+      "id": "mem-168",
+      "scene": "hdr-surface-host-scroll-not-global",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-168-hdr-surface-host-scroll-not-global.md",
+      "covered_by_rules": false,
+      "since": "2026-08-26",
+      "confidence": "high",
+      "domains": [
+        "hdr"
+      ],
+      "supersedes": [],
+      "text": "`HdrGlSurfaceSafety` 仅认本栏 `hostListScrollInProgress`；禁全局 `ListScrollSession` 推迟邻栏 `setFixedSize`"
+    },
+    {
+      "id": "mem-169",
+      "scene": "list-scroll-refcount",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-169-list-scroll-refcount.md",
+      "covered_by_rules": false,
+      "since": "2026-08-26",
+      "confidence": "high",
+      "domains": [],
+      "supersedes": [],
+      "text": "`ListScrollSession` 须 acquire/release 引用计数；禁布尔 `setInProgress` 互相覆盖"
+    },
+    {
+      "id": "mem-191",
+      "scene": "ui-width-density-large-sw",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-191-ui-width-density-large-sw.md",
+      "covered_by_rules": false,
+      "since": "2026-08-26",
+      "confidence": "high",
+      "domains": [],
+      "supersedes": [],
+      "text": "sw>600 若仍 `360/sw`+Min0.75 会钉在 0.75；字面改 `411/sw` 仍无效。大屏须冻结常数（本版 A/B 中点≈0.938）"
+    },
+    {
+      "id": "mem-172",
+      "scene": "article-tap-gallery-long-press-live",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-172-article-tap-gallery-long-press-live.md",
+      "covered_by_rules": false,
+      "since": "2026-08-26",
+      "confidence": "high",
+      "domains": [
+        "chip"
+      ],
+      "supersedes": [],
+      "text": "正文图：**单击**进全屏 gallery、**长按**播 Live；须在 Coordinator 写死优先级"
+    },
+    {
+      "id": "mem-174",
+      "scene": "media-badge-8dp-clip-in-image",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-174-media-badge-8dp-clip-in-image.md",
+      "covered_by_rules": false,
+      "since": "2026-08-26",
+      "confidence": "high",
+      "domains": [
+        "hdr",
+        "chip"
+      ],
+      "supersedes": [],
+      "text": "HDR/Live 角标并排 8.dp；画不下 **裁在图内**；禁 `InteractiveChipPressPopup`"
+    },
+    {
+      "id": "mem-177",
+      "scene": "article-preview-always-url",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-177-article-preview-always-url.md",
+      "covered_by_rules": false,
+      "since": "2026-08-26",
+      "confidence": "high",
+      "domains": [],
+      "supersedes": [],
+      "text": "文章预览 `shouldResolveRepositoryForArticlePreviewDisplay` 恒 false；预览走 URL，勿假设 dataModel 缓存路径"
+    },
+    {
+      "id": "mem-178",
+      "scene": "show-press-finger-down-only",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-178-show-press-finger-down-only.md",
+      "covered_by_rules": false,
+      "since": "2026-08-26",
+      "confidence": "high",
+      "domains": [
+        "chip",
+        "glow"
+      ],
+      "supersedes": [
+        "mem-158"
+      ],
+      "text": "光晕 `showPress` 仅 `fingerDown`；松手 defer 须 `releaseAnimProgress=0` + `deferClockUntilFirstGlow`。禁止 `-1` 维持按压扩张，禁 `awaitingFirstGlowPresentation` 重开按压分支"
+    },
+    {
+      "id": "mem-179",
+      "scene": "island-glow-no-shrink-for-neighbors",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-179-island-glow-no-shrink-for-neighbors.md",
+      "covered_by_rules": false,
+      "since": "2026-08-26",
+      "confidence": "high",
+      "domains": [
+        "glow",
+        "island"
+      ],
+      "supersedes": [],
+      "text": "岛光晕用岛自身 `shapeMask` 尺寸；禁砍半径/亮度「露邻项」（见 mem-076）"
+    },
+    {
+      "id": "mem-185",
+      "scene": "live-crossfade-mem002",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-185-live-crossfade-mem002.md",
+      "covered_by_rules": false,
+      "since": "2026-08-26",
+      "confidence": "high",
+      "domains": [
+        "feed"
+      ],
+      "supersedes": [],
+      "text": "Live 封面↔播放↔末帧切换须遵守 mem-002 静图/GIF crossfade 分叉，禁闪烁"
+    },
+    {
+      "id": "mem-154",
+      "scene": "coil-prune-align-feed",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-154-coil-prune-align-feed.md",
+      "covered_by_rules": false,
+      "since": "2026-08-22",
+      "confidence": "high",
+      "domains": [
+        "feed"
+      ],
+      "supersedes": [],
+      "text": "覆盖安装后封面转圈且 CDN DNS：先查 `CoilCacheCleaner` 与 `FeedCachePrunePolicy` 分叉，勿先改 OkHttp/Coil 网络栈"
+    },
+    {
+      "id": "mem-150",
+      "scene": "agp9-test-task-matching",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-150-agp9-test-task-matching.md",
+      "covered_by_rules": false,
+      "since": "2026-08-22",
+      "confidence": "high",
+      "domains": [],
+      "supersedes": [],
+      "text": "AGP 9 下 `testReleaseUnitTest` 不能过早 `tasks.named`；用 `tasks.matching`.configureEach"
+    },
+    {
+      "id": "mem-149",
+      "scene": "okhttp-android-classpath-pin",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-149-okhttp-android-classpath-pin.md",
+      "covered_by_rules": false,
+      "since": "2026-08-22",
+      "confidence": "high",
+      "domains": [],
+      "supersedes": [],
+      "text": "OkHttp 5 在 Android classpath 上是 `okhttp-android`；钉点守卫须扫解析后的 `com.squareup.okhttp3:*`"
+    },
+    {
+      "id": "mem-146",
+      "scene": "kgp-agp-out-of-matrix",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-146-kgp-agp-out-of-matrix.md",
+      "covered_by_rules": false,
+      "since": "2026-08-22",
+      "confidence": "high",
+      "domains": [],
+      "supersedes": [],
+      "text": "KGP 与 AGP 超出完整支持表时，须在 UPGRADE 写明当时版本，并区分 compile-red / runtime-red 停机，禁止视觉降级换绿"
+    },
+    {
+      "id": "mem-148",
+      "scene": "dialog-overlay-modulate-alpha",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-148-dialog-overlay-modulate-alpha.md",
+      "covered_by_rules": false,
+      "since": "2026-08-29",
+      "confidence": "high",
+      "domains": [
+        "glass",
+        "dialog"
+      ],
+      "supersedes": [],
+      "text": "UnifiedDialog Overlay 卡片进场 `graphicsLayer { alpha }` 须 `CompositingStrategy.ModulateAlpha`；默认 Offscreen 会首开底板采空。Haze 已移除，禁止借此加回 Haze"
+    },
+    {
+      "id": "mem-143",
+      "scene": "capability-switch-hydration",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-143-capability-switch-hydration.md",
+      "covered_by_rules": false,
+      "since": "2026-08-22",
+      "confidence": "high",
+      "domains": [],
+      "supersedes": [],
+      "text": "AI 能力开关默认 choice=CLOUD_ONLY 会在 DataStore 就绪前闪开→关；勿用「先默认关」或「先不画开关」；须预读或整页就绪后再首帧渲染"
+    },
+    {
+      "id": "mem-011",
+      "scene": "home-feed-sections-cache",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-011-home-feed-sections-cache.md",
+      "covered_by_rules": false,
+      "since": "2026-06-28",
+      "confidence": "high",
+      "domains": [
+        "feed"
+      ],
+      "supersedes": [
+        "mem-012"
+      ],
+      "text": "首页 `feedSectionsAndLabels` 异步缓存不得写入来源/日期/状态筛选结果；有筛选时须同步 `computeSections`。文章页视频外跳返回后，切回「全部来源」仍须恢复全量，不得复用污染缓存"
+    },
+    {
+      "id": "mem-027",
+      "scene": "capability-insight-stub",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-027-capability-insight-stub.md",
+      "covered_by_rules": false,
+      "since": "2026-06-30",
+      "confidence": "high",
+      "domains": [],
+      "supersedes": [],
+      "text": "`STALENESS_CAPABILITY_DISABLED` stub 不得 `shouldReuse`；re-enable 须 purge + `markRescheduleBatchPending`"
+    },
+    {
+      "id": "mem-031",
+      "scene": "article-body-image-pipeline",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-031-article-body-image-pipeline.md",
+      "covered_by_rules": false,
+      "since": "2026-06-30",
+      "confidence": "high",
+      "domains": [],
+      "supersedes": [],
+      "text": "正文 `ImageBlock` 须经 `ArticleImageBlockContent` 统一入口；静态/GIF 共用 `ArticleImageLoadPhase`，`ImageBlockView` 禁止分叉实现"
+    },
+    {
+      "id": "mem-032",
+      "scene": "batch-empty-abort-reschedule",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-032-batch-empty-abort-reschedule.md",
+      "covered_by_rules": false,
+      "since": "2026-07-01",
+      "confidence": "high",
+      "domains": [
+        "llm"
+      ],
+      "supersedes": [],
+      "text": "worker 空退/无成果 requeue 后须立即 `backgroundWorkStateNotifier` 触发 `resumeSchedule`；禁止依赖外部触发（如 `main-llm-load-end`）恢复，否则出现数十秒空窗"
+    },
+    {
+      "id": "mem-036",
+      "scene": "suspend-fun-io-dispatch",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-036-suspend-fun-io-dispatch.md",
+      "covered_by_rules": false,
+      "since": "2026-07-01",
+      "confidence": "high",
+      "domains": [],
+      "supersedes": [],
+      "text": "`suspend fun` 不自动切 IO 线程；`listPendingInsightGenerationItems` 在主线程跑 207 条正文过滤致 Davey 1220ms / Skipped 72 frames，须在 suspend 入口 `withContext(Dispatchers.IO)` 把重过滤与"
+    },
+    {
+      "id": "mem-051",
+      "scene": "unified-overlay-glass-single-pipeline",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-051-unified-overlay-glass-single-pipeline.md",
+      "covered_by_rules": false,
+      "since": "2026-07-04",
+      "confidence": "high",
+      "domains": [
+        "glass",
+        "dialog"
+      ],
+      "supersedes": [],
+      "text": "Dialog/Panel blur/透明度对齐须改 UnifiedGlassSurface 等单点，禁止 Screen 局部 patch 导致弹窗/面板/顶栏分叉"
+    },
+    {
+      "id": "mem-053",
+      "scene": "article-fullscreen-gallery-hero",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-053-article-fullscreen-gallery-hero.md",
+      "covered_by_rules": false,
+      "since": "2026-07-04",
+      "confidence": "high",
+      "domains": [
+        "anr"
+      ],
+      "supersedes": [],
+      "text": "全屏 hero 进/出须 **容器四角插值形变**（`computeHeroDisplayRect`+圆角 morph+遮罩淡入淡出）；**禁止**用全屏层 `graphicsLayer` scale/pivot 替代容器动画"
+    },
+    {
+      "id": "mem-059",
+      "scene": "gradient-card-chrome-scope",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-059-gradient-card-chrome-scope.md",
+      "covered_by_rules": false,
+      "since": "2026-08-29",
+      "confidence": "high",
+      "domains": [
+        "glass",
+        "chip",
+        "feed"
+      ],
+      "supersedes": [],
+      "text": "渐变摘要/分流卡内按钮/可选中标签 frosted 须 `GradientCardChromeScope` 内源；禁止用页 Feed 源或 `secondaryContainer` 实色冒充。Haze 已移除，禁止加回"
+    },
+    {
+      "id": "mem-060",
+      "scene": "image-cache-keep-set",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-060-image-cache-keep-set.md",
+      "covered_by_rules": false,
+      "since": "2026-07-06",
+      "confidence": "high",
+      "domains": [
+        "glass",
+        "feed"
+      ],
+      "supersedes": [],
+      "text": "Coil keep set 禁止 per-px 全宽采样键爆炸；正文 HTTP URL 保留键须 bounded；冷启动 `collectImageCacheKeepSets` 须防 OOM"
+    },
+    {
+      "id": "mem-062",
+      "scene": "prevec-watchdog-encode-lock",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-062-prevec-watchdog-encode-lock.md",
+      "covered_by_rules": false,
+      "since": "2026-07-07",
+      "confidence": "high",
+      "domains": [
+        "llm"
+      ],
+      "supersedes": [],
+      "text": "预向量化看门狗 cancel 批 Job 须 `cancelActiveBatch()` 清 encode/load 标志并 `ensureRunning` 恢复主循环；禁止仅 cancel 协程 Job 留 encodeActive 僵尸锁"
+    },
+    {
+      "id": "mem-064",
+      "scene": "overlay-backdrop-blur-draw-phase",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-064-overlay-backdrop-blur-draw-phase.md",
+      "covered_by_rules": false,
+      "since": "2026-07-08",
+      "confidence": "high",
+      "domains": [
+        "glass",
+        "dialog"
+      ],
+      "supersedes": [],
+      "text": "页内 overlay backdrop blur 须在 draw 阶段读强度并设 `GraphicsLayer.renderEffect`（如 homeSnapshotLayer）；composition 传 Float + 外层 graphicsLayer 与离屏 snapshot 会导致不跟手"
+    },
+    {
+      "id": "mem-074",
+      "scene": "interactive-chrome-deform-reach",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-074-interactive-chrome-deform-reach.md",
+      "covered_by_rules": false,
+      "since": "2026-07-09",
+      "confidence": "high",
+      "domains": [
+        "anr"
+      ],
+      "supersedes": [],
+      "text": "液态形变 reach 用 `min(短边×1.75, 屏幕向×0.34)` 单段 tanh 饱和；禁止内外两段曲线拼接导致跟手割裂"
+    },
+    {
+      "id": "mem-095",
+      "scene": "dialog-backdrop-self-sample",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-095-dialog-backdrop-self-sample.md",
+      "covered_by_rules": false,
+      "since": "2026-07-11",
+      "confidence": "high",
+      "domains": [
+        "glass",
+        "dialog"
+      ],
+      "supersedes": [],
+      "text": "Dialog exportedBackdrop 回落 LocalOverlayBackdrop 会自采闪退；须拆环保留输入栏对齐"
+    },
+    {
+      "id": "mem-096",
+      "scene": "frosted-extend-eats-content-gap",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-096-frosted-extend-eats-content-gap.md",
+      "covered_by_rules": false,
+      "since": "2026-07-11",
+      "confidence": "high",
+      "domains": [
+        "glass"
+      ],
+      "supersedes": [],
+      "text": "frostedDrawExtendTop 加在采样源会把整页内容上移吃掉顶栏 16dp 间距"
+    },
+    {
+      "id": "mem-097",
+      "scene": "backdrop-clamp-top-blur",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-097-backdrop-clamp-top-blur.md",
+      "covered_by_rules": false,
+      "since": "2026-07-11",
+      "confidence": "high",
+      "domains": [
+        "glass"
+      ],
+      "supersedes": [],
+      "text": "Backdrop TileMode.Clamp 无 RenderEffect 时不扩 padding，顶边 blur 核被裁呈「丢 blur」"
+    },
+    {
+      "id": "mem-107",
+      "scene": "podcast-article-shared-lazyliststate",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-107-podcast-article-shared-lazyliststate.md",
+      "covered_by_rules": false,
+      "since": "2026-07-14",
+      "confidence": "high",
+      "domains": [],
+      "supersedes": [
+        "mem-108"
+      ],
+      "text": "播客 Tab 文章横竖屏须共用**同一** `LazyListState`。`ArticleBlockList` remount 后须捕获 mount 前位置并 `scrollToItem`；仅同 `rememberSaveable` key 仍会双实例/视觉回顶"
+    },
+    {
+      "id": "mem-110",
+      "scene": "selection-settle-dataSettled",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-110-selection-settle-dataSettled.md",
+      "covered_by_rules": false,
+      "since": "2026-07-14",
+      "confidence": "high",
+      "domains": [
+        "chip"
+      ],
+      "supersedes": [],
+      "text": "`shouldResetSelection` 的 `dataSettled` 须真实数据就绪（如 `tagToTopic.isNotEmpty()`）；禁止用恒含「全部」的 `topics.isNotEmpty()` 当 settled"
+    },
+    {
+      "id": "mem-113",
+      "scene": "unified-panel-symmetric-motion",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-113-unified-panel-symmetric-motion.md",
+      "covered_by_rules": false,
+      "since": "2026-07-18",
+      "confidence": "high",
+      "domains": [
+        "dialog",
+        "island"
+      ],
+      "supersedes": [],
+      "text": "掉帧优化后父级不每帧重组时，M3 ModalBottomSheet 子树会把 hideMotionSpec 盖回 FastEffects；须可见期周期覆写 + hide 前再覆写对称 motion"
+    },
+    {
+      "id": "mem-114",
+      "scene": "per-layer-hdr-gles",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-114-per-layer-hdr-gles.md",
+      "covered_by_rules": false,
+      "since": "2026-07-18",
+      "confidence": "high",
+      "domains": [
+        "hdr"
+      ],
+      "supersedes": [],
+      "text": "本机 ImageReader 可能不支持 RGBA_FP16/RGBA_1010102；内联 HDR 须 `SurfaceView.setDesiredHdrHeadroom` + GLES/AGSL 输出 peak>1，禁依赖 lockHardwareCanvas 的 8bit Paint"
+    },
+    {
+      "id": "mem-124",
+      "scene": "hdr-glow-follow-no-snapshot",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-124-hdr-glow-follow-no-snapshot.md",
+      "covered_by_rules": false,
+      "since": "2026-08-14",
+      "confidence": "high",
+      "domains": [
+        "hdr",
+        "glow"
+      ],
+      "supersedes": [],
+      "text": "已存在 id 的 HDR 光晕点更新禁止写 Snapshot；须 `onPointsChanged` 直推 SurfaceView，否则跟手卡"
+    },
+    {
+      "id": "mem-131",
+      "scene": "favorite-summary-global-flag",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-131-favorite-summary-global-flag.md",
+      "covered_by_rules": false,
+      "since": "2026-08-17",
+      "confidence": "medium",
+      "domains": [],
+      "supersedes": [],
+      "text": "收藏任务禁止只用全局 `favoriteAutoSummaryGenerating` 单旗标代表多篇；须按 link + 租约"
+    },
+    {
+      "id": "mem-132",
+      "scene": "cpu-mmap-no-touch-pages",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-132-cpu-mmap-no-touch-pages.md",
+      "covered_by_rules": false,
+      "since": "2026-08-17",
+      "confidence": "high",
+      "domains": [
+        "llm"
+      ],
+      "supersedes": [
+        "mem-133"
+      ],
+      "text": "CPU mmap 大权重：generate 前仅可 fadvise；禁止 mincore/整文件触页（会挤掉 MNN 工作集：decode 从 ~14 掉到 ~4 tok/s，二次 generate 干净页被回收致掉档）"
+    },
+    {
+      "id": "mem-139",
+      "scene": "glow-release-frame-cap",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-139-glow-release-frame-cap.md",
+      "covered_by_rules": false,
+      "since": "2026-08-18",
+      "confidence": "high",
+      "domains": [
+        "glow"
+      ],
+      "supersedes": [],
+      "text": "Animatable 禁改裸 Dispatchers.Main（无 MonotonicFrameClock 会闪退）；光晕消散须 withFrameNanos 且单帧最多吃 16ms"
+    },
+    {
+      "id": "mem-232",
+      "scene": "compose-snapshot-senseless-comparison",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-232-compose-snapshot-senseless-comparison.md",
+      "covered_by_rules": false,
+      "since": "2026-09-05",
+      "confidence": "medium",
+      "domains": [
+        "chip"
+      ],
+      "supersedes": [],
+      "text": "Compose 快照态（collectAsState/remember）判空被编译器误报「Condition is always true」时用 `@Suppress(\"SENSELESS_COMPARISON\")`，不要为消警告加冗余条件"
+    },
+    {
+      "id": "mem-233",
+      "scene": "m3-internal-suppress-names",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-233-m3-internal-suppress-names.md",
+      "covered_by_rules": false,
+      "since": "2026-09-05",
+      "confidence": "medium",
+      "domains": [
+        "chip"
+      ],
+      "supersedes": [],
+      "text": "压 M3 internal（INVISIBLE_MEMBER/INVISIBLE_REFERENCE）告警不要再加抑制名（UNSUPPORTED/UNSPECIFIED 等），会引入第二条「UNSPECIFIED」告警；保留原有一对即可"
+    },
+    {
+      "id": "mem-237",
+      "scene": "coil-dynamic-network-gating",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-237-coil-dynamic-network-gating.md",
+      "covered_by_rules": false,
+      "since": "2026-09-06",
+      "confidence": "high",
+      "domains": [
+        "feed"
+      ],
+      "supersedes": [],
+      "text": "Coil3 默认 model 相等委托不比 `networkCachePolicy`/`httpHeaders`：用它们做动态门控（pending 禁网、Referer 重试）时策略翻转不重发请求，已失败请求永久悬空；须 `key(...)` 重建 painter 或让 cacheKey/data 随策略变"
+    },
+    {
+      "id": "mem-238",
+      "scene": "coloros-hans-network-gate",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-238-coloros-hans-network-gate.md",
+      "covered_by_rules": false,
+      "since": "2026-09-06",
+      "confidence": "high",
+      "domains": [],
+      "supersedes": [],
+      "text": "ColorOS HANS 防火墙限制非前台 UID 联网（`activeNetwork` 无 VALIDATED）；冷启动「进程已起、UID 未完成 fg 切换」有 ~1s 窗口（log：`Destroyed live tcp sockets` → `state to fg`）。环境受限类跳过（网络/能力）必须配补偿重"
+    },
+    {
+      "id": "mem-239",
+      "scene": "lifecycle-stable-state-debounce",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-239-lifecycle-stable-state-debounce.md",
+      "covered_by_rules": false,
+      "since": "2026-09-06",
+      "confidence": "high",
+      "domains": [],
+      "supersedes": [],
+      "text": "ProcessLifecycleOwner 700ms 去抖之外，保活浮层摘除等仍引起 27ms 级 ON_STOP/ON_START 闪烁；ON_STOP 副作用（取消前台任务、启动后台运行）须再延迟 ~1s 提交，回前台撤销"
+    },
+    {
+      "id": "mem-240",
+      "scene": "scheduler-lock-no-long-run",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-240-scheduler-lock-no-long-run.md",
+      "covered_by_rules": false,
+      "since": "2026-09-06",
+      "confidence": "high",
+      "domains": [],
+      "supersedes": [],
+      "text": "调度/触发锁不得覆盖整轮长运行（分钟级），否则阻塞期间全部触发；触发层只做节流判定即入运行层队列（合并、串行、结束后最新快照补轮）"
+    },
+    {
+      "id": "mem-250",
+      "scene": "insight-cloud-lease-skip-merge",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-250-insight-cloud-lease-skip-merge.md",
+      "covered_by_rules": false,
+      "since": "2026-09-15",
+      "confidence": "high",
+      "domains": [],
+      "supersedes": [],
+      "text": "首页 skip-merge 必须释放云端租约，不得绑在 bump 上；速览占 lane 空等分流会全卡死"
+    },
+    {
+      "id": "mem-251",
+      "scene": "prevec-yield-jni-only",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-251-prevec-yield-jni-only.md",
+      "covered_by_rules": false,
+      "since": "2026-09-15",
+      "confidence": "high",
+      "domains": [
+        "llm"
+      ],
+      "supersedes": [],
+      "text": "预向量化让路只认端侧摘要 JNI 占用；云端摘要排队不得当 onDevice；占用计数须包住全部 return"
+    },
+    {
+      "id": "mem-252",
+      "scene": "cli-no-empty-anomaly-alias",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-252-cli-no-empty-anomaly-alias.md",
+      "covered_by_rules": false,
+      "since": "2026-09-15",
+      "confidence": "high",
+      "domains": [],
+      "supersedes": [],
+      "text": "旧异常条拆掉后禁止留 `home.anomaly.open` / `expand` 空壳令；组标题只留 `home.heap.title`"
+    },
+    {
+      "id": "mem-254",
+      "scene": "home-heap-order-recency",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-254-home-heap-order-recency.md",
+      "covered_by_rules": false,
+      "since": "2026-09-15",
+      "confidence": "high",
+      "domains": [],
+      "supersedes": [],
+      "text": "主题组按组内最新一篇分 24h/7天/更早，禁止用 NOW 档把旧堆顶到最前；组内仍是读>稍后>可跳过"
+    },
+    {
+      "id": "mem-255",
+      "scene": "inbox-triage-incremental-pending",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-255-inbox-triage-incremental-pending.md",
+      "covered_by_rules": false,
+      "since": "2026-09-15",
+      "confidence": "high",
+      "domains": [],
+      "supersedes": [],
+      "text": "自动分流只送新增/未分流 pending 并 merge；手动重跑才全量 replaceAll。去重键必须是稳定链接集合"
+    },
+    {
+      "id": "mem-260",
+      "scene": "cli-chrome-clip-viewport-only",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-260-cli-chrome-clip-viewport-only.md",
+      "covered_by_rules": false,
+      "since": "2026-09-17",
+      "confidence": "high",
+      "domains": [
+        "dialog",
+        "island"
+      ],
+      "supersedes": [],
+      "text": "CLI 给列表卡让开顶底栏时，只裁落在列表视口内的滚动内容；竖屏文章 overlay 的关闭/菜单钮禁止一并裁"
+    },
+    {
+      "id": "mem-262",
+      "scene": "process-graph-bind-must-guard",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-262-process-graph-bind-must-guard.md",
+      "covered_by_rules": false,
+      "since": "2026-09-17",
+      "confidence": "high",
+      "domains": [],
+      "supersedes": [],
+      "text": "新 ProcessGraph bind 必须有守卫并接到三阶段清单，禁止只靠全量单测碰巧扫到"
+    },
+    {
+      "id": "mem-263",
+      "scene": "visible-for-tests-not-in-prod",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-263-visible-for-tests-not-in-prod.md",
+      "covered_by_rules": false,
+      "since": "2026-09-17",
+      "confidence": "high",
+      "domains": [],
+      "supersedes": [],
+      "text": "生产路径禁止依赖 `@VisibleForTests` 入口；页态用 ephemeral，勿把测试可见 API 留在 Release"
+    },
+    {
+      "id": "mem-264",
+      "scene": "gradle-doLast-no-task-project",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-264-gradle-doLast-no-task-project.md",
+      "covered_by_rules": false,
+      "since": "2026-09-17",
+      "confidence": "high",
+      "domains": [],
+      "supersedes": [],
+      "text": "Gradle `doLast` 禁止碰 `project` / `projectDir`；路径在配置期用 layout API 收好"
+    },
+    {
+      "id": "mem-265",
+      "scene": "gallery-chrome-outside-source",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-265-gallery-chrome-outside-source.md",
+      "covered_by_rules": false,
+      "since": "2026-09-17",
+      "confidence": "high",
+      "domains": [
+        "glass",
+        "anr",
+        "dialog"
+      ],
+      "supersedes": [],
+      "text": "全屏画廊 overlay 源只包图像；采样 chrome 必须是 layerBackdrop 兄弟。源内采自己 → prepareTree 栈溢出 SIGSEGV。禁止在源子树里把 `LocalInsidePageBackdropSource` 设成 false 冒充在源外。禁止为此拆玻璃 / tint-only / "
+    },
+    {
+      "id": "mem-267",
+      "scene": "card-list-soft-shared-names",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-267-card-list-soft-shared-names.md",
+      "covered_by_rules": false,
+      "since": "2026-09-20",
+      "confidence": "high",
+      "domains": [
+        "feed"
+      ],
+      "supersedes": [],
+      "text": "多列表共用的进出/错开/弹簧位移必须叫 `CardListSoft*`；禁止 `HomeFeed*` / `newsFeed*` 冒充共用名"
+    },
+    {
+      "id": "mem-268",
+      "scene": "empty-soft-list-keep-column",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-268-empty-soft-list-keep-column.md",
+      "covered_by_rules": false,
+      "since": "2026-09-20",
+      "confidence": "high",
+      "domains": [],
+      "supersedes": [],
+      "text": "柔和档列表空态须保持 `LazyColumn` 挂着、空态叠上；禁止卸成空 Box 换闪切"
+    },
+    {
+      "id": "mem-269",
+      "scene": "article-waf-two-gates",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-269-article-waf-two-gates.md",
+      "covered_by_rules": false,
+      "since": "2026-09-20",
+      "confidence": "high",
+      "domains": [],
+      "supersedes": [],
+      "text": "WAF 浏览器门控与人机门控禁止揉成一个布尔；空白文档上的过期 token 不算过关；未确认人机禁止 skip OkHttp；落盘失败不得 Failed 拆人机窗"
+    },
+    {
+      "id": "mem-270",
+      "scene": "offscreen-stay-enter-in-place",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-270-offscreen-stay-enter-in-place.md",
+      "covered_by_rules": false,
+      "since": "2026-09-20",
+      "confidence": "high",
+      "domains": [],
+      "supersedes": [],
+      "text": "屏外仍留下的卡必须就地淡入，禁止从旧下标弹簧飞过来冒充柔和"
+    },
+    {
+      "id": "mem-273",
+      "scene": "article-waf-tip-fulltext-close",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-273-article-waf-tip-fulltext-close.md",
+      "covered_by_rules": false,
+      "since": "2026-09-20",
+      "confidence": "high",
+      "domains": [],
+      "supersedes": [],
+      "text": "文章验证 tip 以全文已在收口，禁止跟解锁倒计时挂死，禁止为 tip 另开 API"
+    },
+    {
+      "id": "mem-274",
+      "scene": "cold-start-tab-layer",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-274-cold-start-tab-layer.md",
+      "covered_by_rules": false,
+      "since": "2026-09-23",
+      "confidence": "high",
+      "domains": [],
+      "supersedes": [],
+      "text": "冷启动抠耗时不得把离屏 TAB 整棵卸出树，否则第一次切过去会现挂整页"
+    },
+    {
+      "id": "mem-275",
+      "scene": "home-filter-vs-snapshot",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-275-home-filter-vs-snapshot.md",
+      "covered_by_rules": false,
+      "since": "2026-09-23",
+      "confidence": "high",
+      "domains": [],
+      "supersedes": [],
+      "text": "来源/日期/状态筛选不得改已存组序；本次进程里筛选仍要生效，冷启动恢复默认"
+    },
+    {
+      "id": "mem-277",
+      "scene": "triage-refresh-tip-one-source",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-277-triage-refresh-tip-one-source.md",
+      "covered_by_rules": false,
+      "since": "2026-10-05",
+      "confidence": "high",
+      "domains": [],
+      "supersedes": [],
+      "text": "分流刷新提示的显示、列表动效 key、回顶和组定位下标必须读同一个值；禁止一边看执行中、一边看交接旗标，否则会先缩小停住再消失"
+    },
+    {
+      "id": "mem-278",
+      "scene": "heap-move-persist-first-screen",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-278-heap-move-persist-first-screen.md",
+      "covered_by_rules": false,
+      "since": "2026-10-05",
+      "confidence": "high",
+      "domains": [],
+      "supersedes": [],
+      "text": "更换分组必须同时写入冷启动首屏快照；只写 inbox 会在重启后被已落座快照盖回原组"
+    },
+    {
+      "id": "mem-279",
+      "scene": "keepalive-overlay-idle",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-279-keepalive-overlay-idle.md",
+      "covered_by_rules": false,
+      "since": "2026-10-13",
+      "confidence": "high",
+      "domains": [
+        "dialog"
+      ],
+      "supersedes": [],
+      "text": "1px 保活窗仅「已武装」不得单独显示。没有推理、没有预向量化余量、也不在等资讯缓存时必须收；等缓存或仍有余量必须留。退后台仍武装"
+    },
+    {
+      "id": "mem-280",
+      "scene": "orphan-inference-live-update",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-280-orphan-inference-live-update.md",
+      "covered_by_rules": false,
+      "since": "2026-10-13",
+      "confidence": "high",
+      "domains": [
+        "llm"
+      ],
+      "supersedes": [],
+      "text": "没有可见推理车道时禁止用「推理任务进行中」占位再挂前台服务。只有预向量化时文案必须写预向量化"
+    },
+    {
+      "id": "mem-281",
+      "scene": "glass-edge-blur-bitmap-pad",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-281-glass-edge-blur-bitmap-pad.md",
+      "covered_by_rules": false,
+      "since": "2026-10-13",
+      "confidence": "high",
+      "domains": [
+        "glass"
+      ],
+      "supersedes": [],
+      "text": "Kyant 外扩圈在位图内部是透明的，镜像填不到。只对不透明录制层、在效果位图里垫本栏底色。禁止屏上水平垫条，禁止给半透明材质垫页面底色。流动色要在同一次采样里外扩，不能垫固定色圈"
+    },
+    {
+      "id": "mem-294",
+      "scene": "compose-112-window-coord-cache",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-294-compose-112-window-coord-cache.md",
+      "covered_by_rules": false,
+      "since": "2026-11-22",
+      "confidence": "high",
+      "domains": [
+        "glass",
+        "hdr",
+        "feed",
+        "glow"
+      ],
+      "supersedes": [
+        "mem-282"
+      ],
+      "text": "Compose 1.12 的 `localToWindow`、`positionInWindow`、`localToRoot`、`positionInRoot`、`localToScreen`、`positionOnScreen` 读到根偏移缓存，漏掉布局阶段的负向摆放（横屏列表伸进侧栏的 `place(-侧栏宽)`）"
+    },
+    {
+      "id": "mem-295",
+      "scene": "podcast-collapse-curve",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-295-podcast-collapse-curve.md",
+      "covered_by_rules": false,
+      "since": "2026-11-22",
+      "confidence": "high",
+      "domains": [],
+      "supersedes": [],
+      "text": "播客全页收起禁止倒放展开曲线。该曲线前段走完绝大部分，倒放后后段会陡。收起和展开必须成对看整段，现为同曲线 700 毫秒"
+    },
+    {
+      "id": "mem-296",
+      "scene": "miniplayer-plate-gap",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-296-miniplayer-plate-gap.md",
+      "covered_by_rules": false,
+      "since": "2026-11-22",
+      "confidence": "high",
+      "domains": [
+        "glass",
+        "island"
+      ],
+      "supersedes": [],
+      "text": "迷你播放器只跟底板左缘平移以保住间距，自身不缩放。修播放器不得拆掉底岛玻璃层上已有的按压缩放"
+    },
+    {
+      "id": "mem-297",
+      "scene": "podcast-card-dissolve-leak",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-297-podcast-card-dissolve-leak.md",
+      "covered_by_rules": false,
+      "since": "2026-11-22",
+      "confidence": "high",
+      "domains": [
+        "glass"
+      ],
+      "supersedes": [],
+      "text": "播客全页溶成迷你播放器只挂在迷你播放器路径。从卡片打开再收回不得套上播放器图标和玻璃"
+    },
+    {
+      "id": "mem-298",
+      "scene": "return-rect-shared-path",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-298-return-rect-shared-path.md",
+      "covered_by_rules": false,
+      "since": "2026-11-22",
+      "confidence": "high",
+      "domains": [],
+      "supersedes": [],
+      "text": "收回落点一条路径一条口径。在所有收回上加「位置差不多就别改」，会把另一条收回钉在旧位置"
+    },
+    {
+      "id": "mem-299",
+      "scene": "miniplayer-stop-countdown",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-299-miniplayer-stop-countdown.md",
+      "covered_by_rules": false,
+      "since": "2026-11-22",
+      "confidence": "high",
+      "domains": [],
+      "supersedes": [],
+      "text": "迷你播放器停止倒计时禁止先 `player.stop()`，否则再点 `resume()` 不会重新 prepare。圆环走完才消失并真正停止。停止图标禁止改红"
+    },
+    {
+      "id": "mem-300",
+      "scene": "back-glow-not-dismiss-fast",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-300-back-glow-not-dismiss-fast.md",
+      "covered_by_rules": false,
+      "since": "2026-11-22",
+      "confidence": "high",
+      "domains": [
+        "glow"
+      ],
+      "supersedes": [],
+      "text": "「收起光晕更快」不得把返回按钮从 640ms 压到约 220ms。返回对照日志里的毫秒，并沉在父栏下面"
+    },
+    {
+      "id": "mem-283",
+      "scene": "fullscreen-cover-skip-draw",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-283-fullscreen-cover-skip-draw.md",
+      "covered_by_rules": false,
+      "since": "2026-11-21",
+      "confidence": "high",
+      "domains": [
+        "feed"
+      ],
+      "supersedes": [],
+      "text": "竖屏全屏盖住已选栏目后只停画、不卸树。须等页面长满且不透明，禁止按固定时长判断已盖住，也禁止为修空白删掉停画。录首页快照时不得停画"
+    },
+    {
+      "id": "mem-291",
+      "scene": "landscape-back-hidden-tab",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-291-landscape-back-hidden-tab.md",
+      "covered_by_rules": false,
+      "since": "2026-11-21",
+      "confidence": "high",
+      "domains": [],
+      "supersedes": [],
+      "text": "横屏没在看的栏目不得登记系统返回，否则一次返回会先关掉背后那一栏。当前栏没有子页时也不去关背后"
+    },
+    {
+      "id": "mem-292",
+      "scene": "rotation-return-live-entry",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-292-rotation-return-live-entry.md",
+      "covered_by_rules": false,
+      "since": "2026-11-21",
+      "confidence": "high",
+      "domains": [
+        "rotation"
+      ],
+      "supersedes": [],
+      "text": "转屏后收回用当前布局里的入口，露出一截算还在眼前。禁止用转屏前截图，也禁止只靠点击后很短的新鲜度"
+    },
+    {
+      "id": "mem-284",
+      "scene": "podcast-fullscreen-skip-shell-entry",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-284-podcast-fullscreen-skip-shell-entry.md",
+      "covered_by_rules": false,
+      "since": "2026-10-13",
+      "confidence": "high",
+      "domains": [],
+      "supersedes": [],
+      "text": "全屏上一首或下一首：播放器没装着当前这一集时，只改壳层展开中的播客，不改播放器，也不记在某一个横屏或竖屏宿主"
+    },
+    {
+      "id": "mem-285",
+      "scene": "press-anim-layer-phase",
+      "section": "实现陷阱",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/pitfalls/mem-285-press-anim-layer-phase.md",
+      "covered_by_rules": false,
+      "since": "2026-12-03",
+      "confidence": "high",
+      "domains": [
+        "anr",
+        "chip"
+      ],
+      "supersedes": [],
+      "text": "按压缩放、形变、阴影、宿主透明度和栏目命中开关必须在图层、绘制或派生状态里读取。禁止在组合阶段读动画值，否则每帧重组整棵控件。不得因此改小弹簧或缩放地板"
+    },
+    {
+      "id": "mem-343",
+      "scene": "baseline-refresh-idle-no-cards",
+      "section": "测试与验证",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/verification/mem-343-baseline-refresh-idle-no-cards.md",
+      "covered_by_rules": false,
+      "since": "2026-12-27",
+      "confidence": "high",
+      "domains": [],
+      "supersedes": [],
+      "text": "基线走查等首页刷新结束时，不能拿资讯卡是否出现来判断。横屏下拉时卡会从观察里消失，只看取消刷新和「正在刷新」"
+    },
+    {
+      "id": "mem-327",
+      "scene": "baseline-long-article-viewport",
+      "section": "测试与验证",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/verification/mem-327-baseline-long-article-viewport.md",
+      "covered_by_rules": false,
+      "since": "2026-12-24",
+      "confidence": "high",
+      "domains": [],
+      "supersedes": [],
+      "text": "采集脚本的长文字数门槛按当时屏幕高度相对长边缩小；矮视口接受露出大半且中心在屏内的卡片。不得改产品正文来凑，也不得沿用竖屏固定字数"
+    },
+    {
+      "id": "mem-325",
+      "scene": "pdf-r8-reflected-members",
+      "section": "测试与验证",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/verification/mem-325-pdf-r8-reflected-members.md",
+      "covered_by_rules": false,
+      "since": "2026-12-01",
+      "confidence": "high",
+      "domains": [],
+      "supersedes": [],
+      "text": "androidx.pdf 反射 `getPdfView$pdf_compose` 与 `PdfView.scroller` 须 ProGuard keep 并守卫锁住；否则仅正式包丢横竖屏恢复与回顶停惯性"
+    },
+    {
+      "id": "mem-326",
+      "scene": "coldstart-thermal-sample-freshness",
+      "section": "测试与验证",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/verification/mem-326-coldstart-thermal-sample-freshness.md",
+      "covered_by_rules": false,
+      "since": "2026-12-01",
+      "confidence": "high",
+      "domains": [],
+      "supersedes": [
+        "mem-322"
+      ],
+      "text": "冷启动对比变慢须先排除设备热限频（含 cpufreq scaling_max）。ColorOS 上 `thermal headroom` 常恒为 0、不可单独当「不闲」；`dumpsys cpuinfo` 可能是过期窗口。须用实时 top/温度，并先排热与尖刺再归因代码或基线；未分清热限频不得猛改产品代码"
+    },
+    {
+      "id": "mem-314",
+      "scene": "baseline-walk-ai-mode",
+      "section": "测试与验证",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/verification/mem-314-baseline-walk-ai-mode.md",
+      "covered_by_rules": false,
+      "since": "2026-11-25",
+      "confidence": "high",
+      "domains": [],
+      "supersedes": [],
+      "text": "采集 baseline 走查找「查看更多」前必须先把资讯列表切到 AI 分流。普通列表没有这个入口"
+    },
+    {
+      "id": "mem-315",
+      "scene": "cold-start-wait-outside-app",
+      "section": "测试与验证",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/verification/mem-315-cold-start-wait-outside-app.md",
+      "covered_by_rules": false,
+      "since": "2026-11-25",
+      "confidence": "high",
+      "domains": [],
+      "supersedes": [],
+      "text": "冷启动比的是首页就绪。WaitTime 比 TotalTime 多出来的是系统在拉起前的等待，应用改不了"
+    },
+    {
+      "id": "mem-305",
+      "scene": "baseline-startup-carry",
+      "section": "测试与验证",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/verification/mem-305-baseline-startup-carry.md",
+      "covered_by_rules": false,
+      "since": "2026-11-24",
+      "confidence": "high",
+      "domains": [
+        "feed"
+      ],
+      "supersedes": [],
+      "text": "刷新 baseline 时，方法还在正式包里就必须保留上一份启动规则。封面预热、来源 logo、着色器缓存从启动段消失则不得写回、不得安装。走查没跑全之前，不要用冷启动数字下变慢的结论"
+    },
+    {
+      "id": "mem-311",
+      "scene": "walk-both-orientations",
+      "section": "测试与验证",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/verification/mem-311-walk-both-orientations.md",
+      "covered_by_rules": false,
+      "since": "2026-11-24",
+      "confidence": "high",
+      "domains": [],
+      "supersedes": [],
+      "text": "进页套餐和正式包冷启动都要竖屏、横屏各一遍。直板机调试包横屏必须真的以横屏界面起来，不能只拧系统方向"
+    },
+    {
+      "id": "mem-312",
+      "scene": "walk-real-targets",
+      "section": "测试与验证",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/verification/mem-312-walk-real-targets.md",
+      "covered_by_rules": false,
+      "since": "2026-12-24",
+      "confidence": "high",
+      "domains": [],
+      "supersedes": [],
+      "text": "走查点播客卡播放键，点完禁止再甩。查看更多进文章多的专题，禁止点筛选。设置只滑父栏。矮横屏一次上划拉到空档另一头。长文先找到再甩。选点看观察里可点区域，禁止 0.12 碎步滑动。失败只许改脚本"
+    },
+    {
+      "id": "mem-153",
+      "scene": "debug-androidtest-no-connected",
+      "section": "测试与验证",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/verification/mem-153-debug-androidtest-no-connected.md",
+      "covered_by_rules": false,
+      "since": "2026-08-22",
+      "confidence": "high",
+      "domains": [],
+      "supersedes": [],
+      "text": "无 `compileReleaseAndroidTestKotlin` 时 `compileDebugAndroidTestKotlin` 即项目等价；禁 connectedAndroidTest"
+    },
+    {
+      "id": "mem-187",
+      "scene": "stop6-partial-qa-contract",
+      "section": "测试与验证",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/verification/mem-187-stop6-partial-qa-contract.md",
+      "covered_by_rules": false,
+      "since": "2026-08-26",
+      "confidence": "high",
+      "domains": [
+        "delivery"
+      ],
+      "supersedes": [],
+      "text": "`accept-partial-qa` 须在 `manual-qa.md` 标未测项+STOP_6 写明缺口；禁未测行勾 PASS"
+    },
+    {
+      "id": "mem-192",
+      "scene": "coloros-logcat-livephoto-wash",
+      "section": "测试与验证",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/verification/mem-192-coloros-logcat-livephoto-wash.md",
+      "covered_by_rules": false,
+      "since": "2026-10-13",
+      "confidence": "high",
+      "domains": [
+        "hdr"
+      ],
+      "supersedes": [
+        "mem-256"
+      ],
+      "text": "Debug 问题先读包内 `files/debug_session_logs` 整份会话仓，禁止只靠 logcat。用户点测哪包就分析哪包；禁止测 Release 却拉 debug。卡顿先抓 perfetto，分主线程、渲染线程和 GPU。复测前实时采集须 `-b all`，禁 `--uid`/`--pid`/`-T`"
+    },
+    {
+      "id": "mem-302",
+      "scene": "debug-session-install-time",
+      "section": "测试与验证",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/verification/mem-302-debug-session-install-time.md",
+      "covered_by_rules": false,
+      "since": "2026-11-22",
+      "confidence": "high",
+      "domains": [],
+      "supersedes": [],
+      "text": "调试会话门禁若只听安装事件，会漏记同日重装，把旧 session 当成新的。安装时间以 `dumpsys package lastUpdateTime` 为准"
+    },
+    {
+      "id": "mem-261",
+      "scene": "tablet-landscape-cli-open-pin",
+      "section": "测试与验证",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/verification/mem-261-tablet-landscape-cli-open-pin.md",
+      "covered_by_rules": false,
+      "since": "2026-09-17",
+      "confidence": "high",
+      "domains": [],
+      "supersedes": [],
+      "text": "平板横屏开文套餐须先锁竖屏或只点可点卡；hits 有 `article.card` 不等于 tappable，禁止把 CLI 假红当产品没卡"
+    },
+    {
+      "id": "mem-009",
+      "scene": "manual-qa-feed-cover",
+      "section": "测试与验证",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/verification/mem-009-manual-qa-feed-cover.md",
+      "covered_by_rules": false,
+      "since": "2026-06-27",
+      "confidence": "high",
+      "domains": [
+        "feed",
+        "delivery"
+      ],
+      "supersedes": [],
+      "text": "封面 QA：清 Coil 缓存（保留数据）后已缓存封面仍显示；永久 logo 须 feed 刷新恢复"
+    },
+    {
+      "id": "mem-014",
+      "scene": "manual-qa-home-filter-video",
+      "section": "测试与验证",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/verification/mem-014-manual-qa-home-filter-video.md",
+      "covered_by_rules": false,
+      "since": "2026-06-28",
+      "confidence": "high",
+      "domains": [
+        "feed",
+        "delivery"
+      ],
+      "supersedes": [],
+      "text": "来源筛选回归：爱范儿→打开视频→外跳返回→切「全部来源」须恢复全量；腾讯视频 v.qq.com 封面须显示；视频外链须经 `VideoPlatformLauncher`"
+    },
+    {
+      "id": "mem-016",
+      "scene": "manual-qa-ai-insight-partial",
+      "section": "测试与验证",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/verification/mem-016-manual-qa-ai-insight-partial.md",
+      "covered_by_rules": false,
+      "since": "2026-06-28",
+      "confidence": "high",
+      "domains": [
+        "delivery"
+      ],
+      "supersedes": [],
+      "text": "AI 速览中途停止且已有成功条目须出现单条「部分运行成功」历史卡；取消收尾须在 NonCancellable 写 DataStore"
+    },
+    {
+      "id": "mem-025",
+      "scene": "manual-qa-ai-insight-handoff",
+      "section": "测试与验证",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/verification/mem-025-manual-qa-ai-insight-handoff.md",
+      "covered_by_rules": false,
+      "since": "2026-06-30",
+      "confidence": "high",
+      "domains": [
+        "delivery"
+      ],
+      "supersedes": [],
+      "text": "handoff 验收须 log：`claimed=true` + `生成中 n/N` 单调增；禁 dismiss/retain 当有 newPending"
+    },
+    {
+      "id": "mem-028",
+      "scene": "manual-qa-capability-toggle",
+      "section": "测试与验证",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/verification/mem-028-manual-qa-capability-toggle.md",
+      "covered_by_rules": false,
+      "since": "2026-06-30",
+      "confidence": "high",
+      "domains": [
+        "delivery"
+      ],
+      "supersedes": [],
+      "text": "Release toggle：disable 无 `evictTasksForDisabledCapability`；re-enable 见 `startBatchWorker claimed=true`（若有 pending）"
+    },
+    {
+      "id": "mem-038",
+      "scene": "test-data-business-reality",
+      "section": "测试与验证",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/verification/mem-038-test-data-business-reality.md",
+      "covered_by_rules": false,
+      "since": "2026-07-01",
+      "confidence": "high",
+      "domains": [],
+      "supersedes": [],
+      "text": "测试数据须符合业务现实：排序测试给 `firstSeenAt` 比 `pubDate` 晚 58 天，业务里不可能（发布当天收录、7 天未收藏清理），致 R10 异常修正误触发；改测试数据对齐「发布当天被 LightSpot 收录」的现实后才正确验证排序逻辑"
+    },
+    {
+      "id": "mem-043",
+      "scene": "adb-debug-package-id",
+      "section": "测试与验证",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/verification/mem-043-adb-debug-package-id.md",
+      "covered_by_rules": false,
+      "since": "2026-08-29",
+      "confidence": "high",
+      "domains": [],
+      "supersedes": [
+        "mem-048",
+        "mem-052"
+      ],
+      "text": "installDebug 验证包名 `com.xmankevin.lightspot.debug`（非 release）。声称安装成功或已修好须同时给出 adb install 输出 + 该包 lastUpdateTime/versionName + 用户复现步骤结果。禁止只查错包名或空口"
+    },
+    {
+      "id": "mem-056",
+      "scene": "tdd-sync-with-dev",
+      "section": "测试与验证",
+      "phases": [
+        2,
+        3,
+        5
+      ],
+      "path": "openspec/knowledge/memory/verification/mem-056-tdd-sync-with-dev.md",
+      "covered_by_rules": false,
+      "since": "2026-07-06",
+      "confidence": "high",
+      "domains": [
+        "delivery"
+      ],
+      "supersedes": [],
+      "text": "单测失败时禁止为绿测改用户已验收 OK 的生产代码；开发改行为须同 task 同步改单测"
+    },
+    {
+      "id": "mem-057",
+      "scene": "read-test-pitfalls-mandatory",
+      "section": "测试与验证",
+      "phases": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "path": "openspec/knowledge/memory/verification/mem-057-read-test-pitfalls-mandatory.md",
+      "covered_by_rules": false,
+      "since": "2026-07-06",
+      "confidence": "high",
+      "domains": [],
+      "supersedes": [],
+      "text": "Phase 1–6 必读 §测试与验证 + §实现陷阱 + mem-056；测试数据/断言须对齐业务现实（mem-038）"
+    },
+    {
+      "id": "mem-075",
+      "scene": "liquid-glass-deform-test",
+      "section": "测试与验证",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/verification/mem-075-liquid-glass-deform-test.md",
+      "covered_by_rules": false,
+      "since": "2026-07-09",
+      "confidence": "high",
+      "domains": [
+        "glass",
+        "anr"
+      ],
+      "supersedes": [],
+      "text": "形变单测 `LiquidGlassDeformTest` 覆盖 reach/饱和；改 `UnifiedInteractiveChromePhysics` 常量须同步单测"
+    },
+    {
+      "id": "mem-098",
+      "scene": "liquid-glass-anr-dialog-tag-asserts",
+      "section": "测试与验证",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/verification/mem-098-liquid-glass-anr-dialog-tag-asserts.md",
+      "covered_by_rules": false,
+      "since": "2026-07-11",
+      "confidence": "high",
+      "domains": [
+        "glass",
+        "anr",
+        "chip",
+        "dialog"
+      ],
+      "supersedes": [],
+      "text": "ANR/弹窗宽度/Tag 形变/方案 C 后端须有 *RegressionTest 死断言，禁止空口「已加固」"
+    },
+    {
+      "id": "mem-103",
+      "scene": "regression-test-source-path",
+      "section": "测试与验证",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/verification/mem-103-regression-test-source-path.md",
+      "covered_by_rules": false,
+      "since": "2026-07-12",
+      "confidence": "high",
+      "domains": [],
+      "supersedes": [],
+      "text": "Gradle 单测 CWD 常为 `app/`；`locate(\"MainActivity.kt\")` 等须含 `../app/src/...` 回退路径，否则源码锁假红"
+    },
+    {
+      "id": "mem-104",
+      "scene": "glass-session-regression-suite",
+      "section": "测试与验证",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/verification/mem-104-glass-session-regression-suite.md",
+      "covered_by_rules": false,
+      "since": "2026-07-12",
+      "confidence": "high",
+      "domains": [
+        "dialog"
+      ],
+      "supersedes": [],
+      "text": "`GlassSampleSession*` / `OverlayCaptureStack*` / `GlassZBand*` / `LiquidGlassApi31*` / `UiProtectionWindow*` 单测须随 Session 矩阵或保护窗变更同步更新"
+    },
+    {
+      "id": "mem-115",
+      "scene": "hdr-verification-debug",
+      "section": "测试与验证",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/verification/mem-115-hdr-verification-debug.md",
+      "covered_by_rules": false,
+      "since": "2026-08-29",
+      "confidence": "high",
+      "domains": [
+        "glass",
+        "hdr"
+      ],
+      "supersedes": [
+        "mem-175",
+        "mem-201"
+      ],
+      "text": "HDR/Live 验收须 debug 页 `HdrVerificationActivity` **内嵌**厂商样本（禁资讯流偶发当 PASS）；必须看验证页**静图**角标是否糊到静图（只测实况会漏 SkipNested）"
+    },
+    {
+      "id": "mem-241",
+      "scene": "version-compare-same-code-form",
+      "section": "测试与验证",
+      "phases": [
+        5
+      ],
+      "path": "openspec/knowledge/memory/verification/mem-241-version-compare-same-code-form.md",
+      "covered_by_rules": false,
+      "since": "2026-10-05",
+      "confidence": "high",
+      "domains": [],
+      "supersedes": [],
+      "text": "版本对照（如冷启动）必须同一天、同一台机器、同 versionCode、同构建形态交替测；拿另一天的数字或在已是新版本的机器上再测，都会造出变慢假象。降级安装会触发迁移拒绝"
+    }
+  ]
+}

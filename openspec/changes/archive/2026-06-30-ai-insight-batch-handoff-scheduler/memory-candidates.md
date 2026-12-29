@@ -1,0 +1,5 @@
+- [边界与禁区] AI 速览 merge：skip 桶仅 prune existingPending；listPendingInsightGenerationItems(newPending) 不得被 skip 过滤 | scene: ai-insight-batch-merge | source: Phase5/6 | confidence: high
+- [边界与禁区] worker 须在 launch 前同步置 batchJob + 原子 claim workQueue；禁止 launch 体内才赋值 | scene: ai-insight-worker-claim | source: Phase5 | confidence: high
+- [用户强调] 修复 AI 速览须先拉 logcat 再改；禁止 pending/phase 补丁式双入口 | scene: ai-insight-debug-discipline | source: session | confidence: high
+- [实现陷阱] merge preserve 禁止保留 skip/processed 幽灵；queueEmpty 禁止 retain 死循环 | scene: ai-insight-batch-merge | source: Phase5 | confidence: high
+- [测试与验证] handoff 验收须见 claimed=true + 生成中 n/N 单调增；禁 dismissInsight 当有 newPending | scene: manual-qa-ai-insight-handoff | source: Phase6 | confidence: high

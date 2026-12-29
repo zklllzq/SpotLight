@@ -1,0 +1,249 @@
+{
+  "phase": "7",
+  "last_hard_stop": "DONE",
+  "change_name": "v14719-unplanned-dep-bumps",
+  "change_root": "/Users/kevincheung/Desktop/Cursor/LightSpot/openspec/changes/v14719-unplanned-dep-bumps",
+  "project_root": "/Users/kevincheung/Desktop/Cursor/LightSpot",
+  "branch": "feature/v14719-unplanned-dep-bumps",
+  "updated_at": "2026-08-22T23:11:00+08:00",
+  "surface": "no-ui",
+  "visual_preview": {
+    "enabled": false,
+    "reason": "surface-no-ui"
+  },
+  "version_bump": {
+    "authorized": true,
+    "from": "1.4.7.18",
+    "to": "1.4.7.19",
+    "version_code_from": 14718,
+    "version_code_to": 14719,
+    "explicit_in_invoke": true
+  },
+  "doc_refresh": {
+    "readme": "README.md",
+    "upgrade": "UPGRADE.md"
+  },
+  "decisions": [
+    {
+      "id": "init-project-root",
+      "value": "root-lightspot"
+    },
+    {
+      "id": "init-change-name",
+      "value": "name-all-ag"
+    },
+    {
+      "id": "init-explore-path",
+      "value": "explore-then-analyst"
+    },
+    {
+      "id": "init-gate",
+      "value": "start-phase1"
+    },
+    {
+      "id": "stop1-d-maven-pins",
+      "value": "use-list-pins"
+    },
+    {
+      "id": "stop1-d-seq",
+      "value": "seq-a-to-g-stop-on-red"
+    },
+    {
+      "id": "stop1-d-okhttp5",
+      "value": "pin-5-4-0"
+    },
+    {
+      "id": "stop1-d-okhttp-catalog",
+      "value": "pin-okhttp-core-too"
+    },
+    {
+      "id": "stop1-d-coroutines-test",
+      "value": "bump-with-a4"
+    },
+    {
+      "id": "stop1-d-pin-guard",
+      "value": "add-v14719-and-fix-v14718-version"
+    },
+    {
+      "id": "stop1-d-baseline-plugin",
+      "value": "bump-plugin-with-g"
+    },
+    {
+      "id": "stop1-surface",
+      "value": "no-ui"
+    },
+    {
+      "id": "stop1-gate",
+      "value": "next-critic",
+      "at": "2026-08-22T13:24:00+08:00"
+    },
+    {
+      "id": "stop2-d-1",
+      "value": "must-fix-before-propose"
+    },
+    {
+      "id": "stop2-d-2",
+      "value": "must-fix-before-propose"
+    },
+    {
+      "id": "stop2-d-3",
+      "value": "must-fix-before-propose"
+    },
+    {
+      "id": "stop2-d-4",
+      "value": "must-fix-before-propose"
+    },
+    {
+      "id": "stop2-d-5",
+      "value": "must-fix-before-propose"
+    },
+    {
+      "id": "stop2-d-6",
+      "value": "must-fix-before-propose"
+    },
+    {
+      "id": "stop2-d-7",
+      "value": "must-fix-before-propose"
+    },
+    {
+      "id": "stop2-d-8",
+      "value": "must-fix-before-propose"
+    },
+    {
+      "id": "stop2-gate",
+      "value": "next-propose",
+      "at": "2026-08-22T13:35:00+08:00"
+    },
+    {
+      "id": "stop3-gate",
+      "value": "next-audit",
+      "at": "2026-08-22T13:40:00+08:00"
+    },
+    {
+      "id": "stop4-audit-stages",
+      "value": "stages-0a-0b-1-3",
+      "at": "2026-08-22T13:42:00+08:00"
+    },
+    {
+      "id": "stop4-0a-second-opinion",
+      "value": "second-opinion-yes",
+      "at": "2026-08-22T13:44:00+08:00"
+    },
+    {
+      "id": "stop4-0a-approach",
+      "value": "approach-seq-ag",
+      "at": "2026-08-22T13:46:00+08:00"
+    },
+    {
+      "id": "stop4-eng-s1-activity-force",
+      "value": "eng-recheck-force",
+      "at": "2026-08-22T14:07:00+08:00"
+    },
+    {
+      "id": "stop4-gate",
+      "value": "prep-apply",
+      "at": "2026-08-22T14:20:00+08:00"
+    },
+    {
+      "id": "dev-gate",
+      "value": "start-apply",
+      "at": "2026-08-22T14:21:00+08:00"
+    },
+    {
+      "id": "stop5-d-status",
+      "value": "需要真机验证后才过关",
+      "at": "2026-08-22T18:24:00+08:00"
+    },
+    {
+      "id": "stop5-gate",
+      "value": "next-deliver-qa",
+      "at": "2026-08-22T18:24:00+08:00"
+    },
+    {
+      "id": "preqa-gate",
+      "value": "skip-pre-qa",
+      "at": "2026-08-22T18:25:00+08:00"
+    },
+    {
+      "id": "stop6-d-ui-same",
+      "value": "accept-expected",
+      "at": "2026-08-22T21:15:00+08:00"
+    },
+    {
+      "id": "stop6-d-ars-reload",
+      "value": "fix-now",
+      "at": "2026-08-22T21:15:00+08:00"
+    },
+    {
+      "id": "stop6-d-landscape",
+      "value": "will-test-now",
+      "at": "2026-08-22T22:18:00+08:00"
+    },
+    {
+      "id": "stop6-gate",
+      "value": "fix-defects",
+      "at": "2026-08-22T22:18:00+08:00"
+    },
+    {
+      "id": "stop6-d-foldable",
+      "value": "skip-no-device",
+      "at": "2026-08-22T23:11:00+08:00"
+    },
+    {
+      "id": "stop6-gate",
+      "value": "user-verified-ok",
+      "at": "2026-08-22T23:11:00+08:00"
+    },
+    {
+      "id": "phase7-gate",
+      "value": "start-phase7",
+      "at": "2026-08-22T23:12:00+08:00"
+    }
+  ],
+  "gates": {
+    "INIT": "passed",
+    "STOP_1": "passed",
+    "STOP_2": "passed",
+    "STOP_3": "passed",
+    "STOP_4": "passed",
+    "STOP_5": "passed",
+    "STOP_6": "passed",
+    "PHASE_7": "passed",
+    "git_committed": true
+  },
+  "graphify_bootstrap": "exists",
+  "project_memory": {
+    "exists": true,
+    "path": "openspec/project-memory.md",
+    "phase7_merge": {
+      "added": 7,
+      "merged": 0,
+      "removed": 0,
+      "ids": [
+        "mem-149",
+        "mem-150",
+        "mem-151",
+        "mem-152",
+        "mem-153",
+        "mem-154",
+        "mem-155"
+      ]
+    }
+  },
+  "okf_knowledge": {
+    "path": "openspec/knowledge",
+    "okf_version": "0.1",
+    "phase7_sync": "2026-08-22T23:12:00+08:00",
+    "memory_concepts": 144
+  },
+  "explore": {
+    "path": "explore-then-analyst",
+    "investigator": "used",
+    "notes": "openspec/changes/v14719-unplanned-dep-bumps/explore-notes.md",
+    "caveman_compress": "failed-claude-hang"
+  },
+  "critic": {
+    "report": "openspec/changes/v14719-unplanned-dep-bumps/critic-report.md"
+  },
+  "status": "done"
+}

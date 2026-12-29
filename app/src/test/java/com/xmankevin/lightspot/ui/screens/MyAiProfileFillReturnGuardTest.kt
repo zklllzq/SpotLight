@@ -12,10 +12,13 @@ class MyAiProfileFillReturnGuardTest {
     @Test
     fun fillArticle_returnsToBlindSpotCard_notReadingFeedLink() {
         val insight = SourceGuard.read("ui/screens/MyAiProfileInsightItems.kt")
-        val signal = SourceGuard.read("ui/unified/UnifiedInsightSignalCard.kt")
+        val grid = SourceGuard.read("ui/unified/UnifiedInsightSignalCard.kt")
         assertTrue(insight.hasCode("anchorKey"))
         assertTrue(insight.hasText("insight.blind."))
-        assertTrue(signal.hasCode("anchorKey"))
+        assertTrue(grid.hasCode("anchorKey"))
+        assertTrue(insight.hasText("settings.profile.insight.fill"))
+        assertTrue(insight.hasCode("showTrailingArrow"))
+        assertFalse(insight.hasCode("UnifiedCapsuleButton"))
         val reading = SourceGuard.read("ui/screens/MyAiProfileScreen.kt")
         assertTrue(reading.hasCode("FeedCard("))
         assertFalse(insight.hasCode("anchorKey = fillLink"))

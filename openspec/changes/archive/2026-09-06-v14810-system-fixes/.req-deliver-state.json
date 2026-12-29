@@ -1,0 +1,279 @@
+{
+  "phase": "7",
+  "change": "v14810-system-fixes",
+  "last_hard_stop": "done",
+  "skip_specs": false,
+  "openspec_validate": {
+    "phase3": "passed",
+    "phase7": "passed",
+    "archived": "passed"
+  },
+  "surface": "android-native",
+  "graphify_bootstrap": "exists",
+  "project_root": "/Users/kevincheung/Desktop/Cursor/LightSpot",
+  "git_branch": {
+    "name": "req/v14810-system-fixes",
+    "created_by_skill": true
+  },
+  "version_bump": {
+    "target": "1.4.8.10",
+    "explicit_in_call": true
+  },
+  "gates": {
+    "init": "passed",
+    "stop-1": "passed",
+    "stop-2": "passed",
+    "stop-3": "passed",
+    "stop-4": "passed",
+    "dev-switch": "passed",
+    "stop-5": "passed",
+    "stop-6": "passed",
+    "PHASE_7": "passed",
+    "git_committed": true,
+    "rag_indexed": true
+  },
+  "decisions": [
+    {
+      "id": "init-project-root",
+      "value": "lightspot",
+      "label": "这个项目：LightSpot"
+    },
+    {
+      "id": "init-change-name",
+      "value": "v14810-system-fixes",
+      "label": "就叫：1.4.8.10 系统性修复与优化"
+    },
+    {
+      "id": "init-git-branch",
+      "value": "create-branch",
+      "label": "帮我拉一条新分支"
+    },
+    {
+      "id": "init-explore-path",
+      "value": "explore-then-analyst",
+      "label": "先看代码，再把需求讲清楚"
+    },
+    {
+      "id": "init-gate",
+      "value": "start-phase1",
+      "label": "可以，开始摸需求"
+    },
+    {
+      "id": "stop1-d-arch-scope",
+      "value": "all-in-this-change",
+      "label": "这次全包，架构大改也一起做"
+    },
+    {
+      "id": "stop1-d-ni-default",
+      "value": "default-content",
+      "label": "用这条资讯的正文内容走默认整理"
+    },
+    {
+      "id": "stop1-d-menu-keepopen",
+      "value": "tap-outside",
+      "label": "点菜单外部或按返回键收起"
+    },
+    {
+      "id": "stop1-d-panel-corner",
+      "value": "keep-square",
+      "label": "窄面板底角保持现在的直角"
+    },
+    {
+      "id": "stop1-d-fluidcloud-guide",
+      "value": "try-oem-deep-link",
+      "label": "先尝试直达 ColorOS 流体云开关页，不行再退到说明文案+跳系统通知设置"
+    },
+    {
+      "id": "stop1-surface",
+      "value": "mobile-native",
+      "label": "手机 App"
+    },
+    {
+      "id": "stop1-gate",
+      "value": "next-critic",
+      "label": "去挑需求漏洞（用户先选 revise-explore，随后明确「没事了，下阶段吧」）"
+    },
+    {
+      "id": "stop2-d-liveupdate-rootcause",
+      "value": "must-fix-before-propose",
+      "label": "写方案前必须先验证实时活动开关根因"
+    },
+    {
+      "id": "stop2-d-arch-acceptance",
+      "value": "must-fix-before-propose",
+      "label": "写方案前必须先定架构验收标准"
+    },
+    {
+      "id": "stop2-d-feature-hide-scope",
+      "value": "must-fix-before-propose",
+      "label": "写方案前必须先定四功能隐藏范围与老数据策略"
+    },
+    {
+      "id": "stop2-d-corner-fallback",
+      "value": "must-fix-before-propose",
+      "label": "写方案前必须先定圆角跨屏重读与老系统回落"
+    },
+    {
+      "id": "stop2-d-cache-contract",
+      "value": "must-fix-before-propose",
+      "label": "写方案前必须先定统一缓存契约"
+    },
+    {
+      "id": "stop2-d-ni-history-edge",
+      "value": "must-fix-before-propose",
+      "label": "写方案前必须先定不感兴趣历史清理边界"
+    },
+    {
+      "id": "stop2-gate",
+      "value": "next-propose",
+      "label": "可以，去写方案"
+    },
+    {
+      "id": "stop3-surface",
+      "value": "android-native",
+      "label": "安卓手机"
+    },
+    {
+      "id": "stop3-visual-review",
+      "value": "visual-review-no",
+      "label": "不要出图，只看文字方案"
+    },
+    {
+      "id": "stop3-gate",
+      "value": "next-audit",
+      "label": "可以，去审方案"
+    },
+    {
+      "id": "stop4-d-warm-media",
+      "value": "confirm",
+      "label": "预取媒体但热/资源紧张跳过；且不得影响滑动掉帧、跳转延迟、端侧推理任务"
+    },
+    {
+      "id": "stop4-d-corner-fallback",
+      "value": "revise-plan",
+      "label": "面板和弹窗用一致的兜底值 24dp"
+    },
+    {
+      "id": "stop4-d-group-order",
+      "value": "confirm",
+      "label": "HDR 在上、横屏在下"
+    },
+    {
+      "id": "stop4-d-palette",
+      "value": "confirm",
+      "label": "12 色 + 按阶段名稳定对应"
+    },
+    {
+      "id": "stop4-gate",
+      "value": "prep-apply",
+      "label": "可以，准备开始写代码"
+    },
+    {
+      "id": "dev-gate",
+      "value": "start-apply",
+      "label": "开始写代码"
+    },
+    {
+      "id": "stop5-d-build-risk-panel-suppress",
+      "value": "accept-risk",
+      "label": "接受风险，先带着过（m3 internal 抑制对，mem-233 确认）"
+    },
+    {
+      "id": "stop5-gate",
+      "value": "next-deliver-qa",
+      "label": "可以，去验收"
+    },
+    {
+      "id": "preqa-gate",
+      "value": "skip-pre-qa",
+      "label": "不用扫，直接验收"
+    },
+    {
+      "id": "stop6-gate",
+      "value": "user-verified-ok",
+      "label": "我已经在真机上看过了，没问题"
+    }
+  ],
+  "effective_decisions": [
+    "init-project-root",
+    "init-change-name",
+    "init-git-branch",
+    "init-explore-path",
+    "init-gate",
+    "stop1-d-arch-scope",
+    "stop1-d-ni-default",
+    "stop1-d-menu-keepopen",
+    "stop1-d-panel-corner",
+    "stop1-d-fluidcloud-guide",
+    "stop1-surface",
+    "stop1-gate",
+    "stop2-d-liveupdate-rootcause",
+    "stop2-d-arch-acceptance",
+    "stop2-d-feature-hide-scope",
+    "stop2-d-corner-fallback",
+    "stop2-d-cache-contract",
+    "stop2-d-ni-history-edge",
+    "stop2-gate",
+    "stop3-surface",
+    "stop3-visual-review",
+    "stop3-gate",
+    "stop4-d-warm-media",
+    "stop4-d-corner-fallback",
+    "stop4-d-group-order",
+    "stop4-d-palette",
+    "stop4-gate",
+    "dev-gate",
+    "stop5-d-build-risk-panel-suppress",
+    "stop5-gate",
+    "preqa-gate",
+    "stop6-gate"
+  ],
+  "scope_revision": null,
+  "build_clean": {
+    "debug": {
+      "errors": 0,
+      "warnings": 1
+    },
+    "release": {
+      "errors": 0,
+      "warnings": 1
+    },
+    "deferred_risks": [
+      "stop5-d-build-risk-panel-suppress"
+    ]
+  },
+  "project_memory": {
+    "exists": true,
+    "path": "openspec/project-memory.md",
+    "entries_count": 204,
+    "last_change": "v14810-system-fixes",
+    "phase7_merge": "done",
+    "index": "rebuilt-210"
+  },
+  "okf_knowledge": {
+    "rag_indexed": true,
+    "chunks": 335,
+    "synced": true
+  },
+  "visual_preview": {
+    "enabled": false,
+    "required": false,
+    "opt_out_reason": "user-stop3-visual-review-no",
+    "approved": true
+  },
+  "spec_reconcile": {
+    "change": "v14810-system-fixes",
+    "capabilities": [
+      "feed-cover-coordination",
+      "article-content-rendering",
+      "unified-text-field-handle"
+    ],
+    "delta_updated": 3,
+    "drift_items_applied": 3,
+    "drift_items_skipped": 0
+  },
+  "archived_summary": {
+    "this_change": "valid",
+    "historical_failures": 8
+  }
+}

@@ -1,0 +1,368 @@
+{
+  "phase": "7",
+  "last_hard_stop": "STOP_5",
+  "visual_preview": {
+    "enabled": false,
+    "required": false,
+    "opt_out_reason": "用户选不出图，只看文字方案",
+    "approved": true
+  },
+  "audit_requirement": "必须完整真实符合 /Users/kevincheung/Desktop/LightSpot-后续开发架构设计约束.md，且不引入新问题",
+  "propose_blocked_by": [],
+  "explore_notes": "openspec/changes/v14908-debug-only-podcast-edge-blur/explore-notes.md",
+  "critic_report": "openspec/changes/v14908-debug-only-podcast-edge-blur/critic-report.md",
+  "summary": "openspec/changes/v14908-debug-only-podcast-edge-blur/summaries/STOP_4.md",
+  "audit": {
+    "verdict": "需补决策",
+    "baseline_guards": "passed",
+    "report": "design.md#统一审计报告"
+  },
+  "skip_specs": false,
+  "openspec_validate": {
+    "phase3": "passed",
+    "phase7": "passed",
+    "archived": "passed"
+  },
+  "archived_summary": {
+    "this_change": {
+      "id": "2026-10-13-v14908-debug-only-podcast-edge-blur",
+      "valid": true,
+      "specs_updated": true,
+      "added": 9
+    },
+    "historical_failures": 8
+  },
+  "spec_reconcile": {
+    "change": "v14908-debug-only-podcast-edge-blur",
+    "capabilities": [
+      "experimental-feature-visibility",
+      "liquid-glass-rendering",
+      "live-update-notification",
+      "podcast-fullscreen-presentation",
+      "pre-vectorization-runtime",
+      "interactive-chrome-glow"
+    ],
+    "delta_updated": 2,
+    "drift_items_applied": 3,
+    "drift_items_skipped": 0,
+    "note": "补了播客全屏盖住时底下栏目停画、光晕按坐标链对齐、按压动画不每帧重组内容"
+  },
+  "doc_refresh": {
+    "readme": "README.md",
+    "upgrade": "UPGRADE.md"
+  },
+  "change_name": "v14908-debug-only-podcast-edge-blur",
+  "change_root": "/Users/kevincheung/Desktop/Cursor/LightSpot/openspec/changes/v14908-debug-only-podcast-edge-blur",
+  "project_root": "/Users/kevincheung/Desktop/Cursor/LightSpot",
+  "git_branch": {
+    "name": "req/v14908-debug-only-podcast-edge-blur",
+    "created_by_skill": true
+  },
+  "surface": "android-native",
+  "platforms": [
+    "android"
+  ],
+  "version_bump": {
+    "requested": "1.4.9.08",
+    "versionName": "1.4.9.08",
+    "versionCode": 14908,
+    "authorized_name": true,
+    "authorized_code": true
+  },
+  "build_clean": {
+    "debug": {
+      "command": "./gradlew :app:assembleDebug --warning-mode all --offline",
+      "errors": 0,
+      "warnings": 0,
+      "result": "BUILD SUCCESSFUL"
+    },
+    "release": {
+      "command": "./gradlew :app:configureCMakeRelWithDebInfo --rerun-tasks --warning-mode all",
+      "errors": 0,
+      "warnings": 1,
+      "result": "BUILD SUCCESSFUL",
+      "warning_detail": "CXX5304 已不再出现。gradle.properties 那一行本身被标成试验功能，每次构建打出 1 条 experimental 警告"
+    },
+    "deferred_risks": [
+      "android.sync.suppressAgpWarnings 试验功能警告，用户选择留着并继续归档"
+    ],
+    "pending_decision": null
+  },
+  "gates": {
+    "INIT": "passed",
+    "STOP_1": "passed",
+    "STOP_2": "passed",
+    "STOP_3": "passed",
+    "STOP_4": "passed",
+    "DEV_SWITCH": "passed",
+    "STOP_5": "passed",
+    "PHASE_7": "passed",
+    "rag_indexed": true,
+    "git_committed": true
+  },
+  "decisions": [
+    {
+      "id": "init-project-root",
+      "value": "lightspot"
+    },
+    {
+      "id": "init-change-name",
+      "value": "v14908-debug-only-podcast-edge-blur"
+    },
+    {
+      "id": "init-git-branch",
+      "value": "create-branch"
+    },
+    {
+      "id": "init-explore-path",
+      "value": "explore-then-analyst"
+    },
+    {
+      "id": "init-gate",
+      "value": "start-phase1"
+    },
+    {
+      "id": "stop1-d-hide-ui",
+      "value": "accept-assumption"
+    },
+    {
+      "id": "stop1-d-edge-blur",
+      "value": "need-user-input"
+    },
+    {
+      "id": "stop1-d-palette",
+      "value": "need-user-input",
+      "status": "superseded",
+      "supersededBy": "stop2-d-2"
+    },
+    {
+      "id": "stop1-d-no-cover",
+      "value": "need-user-input",
+      "status": "superseded",
+      "supersededBy": "stop2-d-3"
+    },
+    {
+      "id": "stop1-d-version-code",
+      "value": "14908"
+    },
+    {
+      "id": "stop1-d-overlay",
+      "value": "accept-assumption"
+    },
+    {
+      "id": "stop1-surface",
+      "value": "mobile-native"
+    },
+    {
+      "id": "stop1-capture",
+      "value": "capture-no"
+    },
+    {
+      "id": "stop1-gate",
+      "value": "next-critic"
+    },
+    {
+      "id": "stop2-d-1",
+      "value": "must-fix-before-propose",
+      "detail": "in-pane",
+      "note": "用户写：A，且不能新增采样层，系统性解决问题"
+    },
+    {
+      "id": "stop2-d-2",
+      "value": "同一集固定"
+    },
+    {
+      "id": "stop2-d-3",
+      "value": "参考每日播客和话题播客"
+    },
+    {
+      "id": "stop2-d-4",
+      "value": "hide-whole-row"
+    },
+    {
+      "id": "stop2-d-5",
+      "value": "keep-while-waiting"
+    },
+    {
+      "id": "stop2-d-6",
+      "value": "prevec-labeled-only"
+    },
+    {
+      "id": "stop2-d-7",
+      "value": "defer-to-prd"
+    },
+    {
+      "id": "stop2-gate",
+      "value": "next-propose"
+    },
+    {
+      "id": "stop3-surface",
+      "value": "android-native"
+    },
+    {
+      "id": "stop3-visual-review",
+      "value": "visual-review-no"
+    },
+    {
+      "id": "stop4-stage-problem",
+      "value": "skip"
+    },
+    {
+      "id": "stop4-stage-health",
+      "value": "run"
+    },
+    {
+      "id": "stop4-stage-scope",
+      "value": "run"
+    },
+    {
+      "id": "stop4-stage-design-system",
+      "value": "skip"
+    },
+    {
+      "id": "stop4-stage-ui-review",
+      "value": "run"
+    },
+    {
+      "id": "stop4-stage-eng",
+      "value": "run"
+    },
+    {
+      "id": "stop4-stage-root-cause",
+      "value": "run"
+    },
+    {
+      "id": "stop4-d-podcast-layer",
+      "value": "confirm"
+    },
+    {
+      "id": "stop4-d-prevec-never",
+      "value": "confirm"
+    },
+    {
+      "id": "stop4-d-edge-cost",
+      "value": "revise-plan",
+      "status": "superseded",
+      "supersededBy": "stop4-d-edge-pad",
+      "note": "不接受采样图多画几次"
+    },
+    {
+      "id": "stop4-d-fade",
+      "value": "渐隐条需要和背景融为一体，参考统一面板组件内上下渐隐条的做法"
+    },
+    {
+      "id": "stop4-gate",
+      "value": "prep-apply"
+    },
+    {
+      "id": "stop4-d-edge-pad",
+      "value": "confirm",
+      "note": "一次录制内加本栏底色垫条，不多画画面，不画进另一栏"
+    },
+    {
+      "id": "dev-gate",
+      "value": "start-apply"
+    },
+    {
+      "id": "stop3-gate",
+      "value": "next-audit",
+      "note": "去审方案，且必须完整真实符合「LightSpot-后续开发架构设计约束」要求，且不引入新问题"
+    },
+    {
+      "id": "stop5-d-build-risk-cxx5304",
+      "value": "fix-anyway",
+      "note": "gradle.properties 加 android.sync.suppressAgpWarnings=EXTERNAL_NATIVE_BUILD_CONFIGURATION，不改本机 SDK 目录"
+    },
+    {
+      "id": "stop5-gate",
+      "value": "user-verified-ok"
+    },
+    {
+      "id": "stop7-d-suppress-experimental",
+      "value": "keep-and-continue",
+      "note": "CXX5304 已消失；试验功能警告留着，继续归档"
+    },
+    {
+      "id": "stop7-sync",
+      "value": "sync-now"
+    }
+  ],
+  "effective_decisions": {
+    "init-project-root": "lightspot",
+    "init-change-name": "v14908-debug-only-podcast-edge-blur",
+    "init-git-branch": "create-branch",
+    "init-explore-path": "explore-then-analyst",
+    "init-gate": "start-phase1",
+    "stop1-d-hide-ui": "accept-assumption",
+    "stop1-d-edge-blur": "need-user-input",
+    "stop1-d-palette": "superseded-by-stop2-d-2",
+    "stop1-d-no-cover": "superseded-by-stop2-d-3",
+    "stop1-d-version-code": "14908",
+    "stop1-d-overlay": "accept-assumption",
+    "stop1-surface": "mobile-native",
+    "stop1-capture": "capture-no",
+    "stop1-gate": "next-critic",
+    "stop2-d-1": "in-pane-no-new-sample-layer",
+    "stop2-d-2": "同一集固定",
+    "stop2-d-3": "参考每日播客和话题播客",
+    "stop2-d-4": "hide-whole-row",
+    "stop2-d-5": "keep-while-waiting",
+    "stop2-d-6": "prevec-labeled-only",
+    "stop2-d-7": "defer-to-prd",
+    "stop2-gate": "next-propose",
+    "stop3-surface": "android-native",
+    "stop3-visual-review": "visual-review-no",
+    "stop3-gate": "next-audit",
+    "stop5-d-build-risk-cxx5304": "fix-anyway",
+    "stop5-gate": "user-verified-ok",
+    "stop7-d-suppress-experimental": "keep-and-continue",
+    "stop7-sync": "sync-now"
+  },
+  "project_memory": {
+    "exists": true,
+    "path": "openspec/project-memory.md",
+    "index": "openspec/project-memory-index.json",
+    "entries_count": 252,
+    "last_change": "v14908-debug-only-podcast-edge-blur",
+    "phase7_merge": {
+      "added": 7,
+      "merged": 1,
+      "removed": 0,
+      "digest": "openspec/changes/archive/2026-10-13-v14908-debug-only-podcast-edge-blur/session-memory-digest.md"
+    }
+  },
+  "okf_knowledge": {
+    "indexed_at": "2026-10-13T05:27:12Z",
+    "chunks": 419,
+    "stale": false,
+    "index_exists": true,
+    "memory_concepts": 252,
+    "capabilities": 64
+  },
+  "graphify_bootstrap": "exists",
+  "explore_path": "explore-then-analyst",
+  "scope_revision": {
+    "reason": "过关前追加两条缺陷：后台没有推理任务仍有悬浮窗；概率出现没有挂靠任务的「推理任务进行中」流体云/通知",
+    "added_at": "2026-10-12T00:12:00+08:00",
+    "invalidated_gates": [],
+    "note": "追加缺陷后重写了探索摘要，用户已过 STOP_1",
+    "kept_decision_ids": [
+      "init-project-root",
+      "init-change-name",
+      "init-git-branch",
+      "init-explore-path",
+      "init-gate"
+    ],
+    "reask_decision_ids": [],
+    "explored": true
+  },
+  "requirements": [
+    "AI 能力管理：AI 主题跟进、AI 问题与研究、AI 回顾与认知洞察在 release 隐藏，只保留 debug",
+    "关注主题设置：主题时间线/事件跟进、观点分歧卡/多源对照阅读在 release 隐藏，只保留 debug",
+    "播客全页面：文章播客用文章封面做动态颜色流转背景，上方高斯模糊用已有采样录制层；每日/话题播客用内置多色组合随机一套",
+    "统一组件：靠近屏幕边缘与横屏父子级分割线边缘时高斯模糊减弱，须系统性根因修复，且不得画过分割线",
+    "须符合 /Users/kevincheung/Desktop/LightSpot-后续开发架构设计约束.md",
+    "无推理任务且应用在后台时，不得再把悬浮窗留在前台",
+    "不得出现没有挂靠任何推理任务的「推理任务进行中」流体云/通知"
+  ]
+}

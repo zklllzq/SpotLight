@@ -1,0 +1,49 @@
+{
+  "change_name": "image-cache-repository-wiring",
+  "project_root": "/Users/kevincheung/Desktop/Cursor/LightSpot",
+  "surface": "mobile-native",
+  "phase": 7,
+  "last_hard_stop": "PHASE_7",
+  "parent_change": "unified-component-separation",
+  "gates": {
+    "INIT": "passed",
+    "PHASE5_IMPL": "passed",
+    "PHASE_7": "passed",
+    "git_committed": true
+  },
+  "decisions": [
+    {
+      "stop": "INIT",
+      "option_id": "follow-up-r2",
+      "label": "闭合 pre-QA R2：UI 写路径经 ImageCacheRepository"
+    },
+    {
+      "stop": "PHASE_7",
+      "option_id": "user-verified-ok",
+      "label": "用户确认继续 Phase 7"
+    }
+  ],
+  "version_bump": {
+    "authorized": false,
+    "target_version_name": null,
+    "target_version_code": null,
+    "current_version_name": "1.4.6.16",
+    "current_version_code": 14616,
+    "suggested_patch": "1.4.6.17 / 14617",
+    "rules_source": "/Users/kevincheung/Desktop/Cursor/LightSpot/UPGRADE.md",
+    "files": [
+      "/Users/kevincheung/Desktop/Cursor/LightSpot/app/build.gradle.kts"
+    ]
+  },
+  "doc_refresh": {
+    "required": true,
+    "readme_paths": [
+      "/Users/kevincheung/Desktop/Cursor/LightSpot/README.md"
+    ],
+    "upgrade_paths": [
+      "/Users/kevincheung/Desktop/Cursor/LightSpot/UPGRADE.md"
+    ],
+    "strategy": "merge-into-current-version"
+  },
+  "updated_at": "2026-06-23T22:30:00+08:00"
+}

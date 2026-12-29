@@ -1,0 +1,255 @@
+{
+  "phase": "7",
+  "last_hard_stop": "DONE",
+  "change_name": "v15001-design-refresh",
+  "change_root": "/Users/kevincheung/Desktop/Cursor/LightSpot/openspec/changes/archive/2026-11-17-v15001-design-refresh",
+  "project_root": "/Users/kevincheung/Desktop/Cursor/LightSpot",
+  "git_branch": {
+    "name": "req/v15001-design-refresh",
+    "created_by_skill": true
+  },
+  "updated_at": "2026-11-17T23:26:00+08:00",
+  "status": "done",
+  "surface": "android-native",
+  "version_bump": {
+    "versionName": "1.5.0.01",
+    "versionCode": 15001,
+    "authorized": true,
+    "current_versionName": "1.4.9.14",
+    "current_versionCode": 14914,
+    "applied": true,
+    "mem_176_removed": true,
+    "mem_176_note": "用户要求删除四项不齐不得升版本号。活记忆已删。目标版本仍是 1.5.0.01，尚未写入工程。"
+  },
+  "graphify_bootstrap": "exists",
+  "investigator": "skipped",
+  "gates": {
+    "INIT": "passed",
+    "STOP_1": "passed",
+    "STOP_2": "passed",
+    "STOP_3": "passed",
+    "STOP_4": "passed",
+    "DEV_SWITCH": "passed",
+    "STOP_5": "passed",
+    "PHASE_7": "passed",
+    "git_committed": true,
+    "rag_indexed": true
+  },
+  "decisions": [
+    {
+      "id": "init-project-root",
+      "value": "project-root",
+      "status": "active"
+    },
+    {
+      "id": "init-change-name",
+      "value": "v15001-design-refresh",
+      "status": "active"
+    },
+    {
+      "id": "init-git-branch",
+      "value": "create-branch",
+      "status": "active"
+    },
+    {
+      "id": "init-explore-path",
+      "value": "explore-then-analyst",
+      "status": "active"
+    },
+    {
+      "id": "init-gate",
+      "value": "start-phase1",
+      "status": "active"
+    },
+    {
+      "id": "stop1-d-scope",
+      "value": "accept-assumption",
+      "status": "active"
+    },
+    {
+      "id": "stop1-d-guards",
+      "value": "accept-assumption",
+      "status": "active"
+    },
+    {
+      "id": "stop1-surface",
+      "value": "mobile-native",
+      "status": "active"
+    },
+    {
+      "id": "stop1-gate",
+      "value": "next-critic",
+      "status": "active"
+    },
+    {
+      "id": "stop1-d-version",
+      "value": "delete-rule",
+      "user_text": "把旧规矩删掉",
+      "status": "active",
+      "effect": "mem-176 removed from living memory; version target 1.5.0.01 stands; gradle not edited"
+    },
+    {
+      "id": "stop2-d-1",
+      "value": "must-fix-before-propose",
+      "status": "active"
+    },
+    {
+      "id": "stop2-d-2",
+      "value": "must-fix-before-propose",
+      "status": "active"
+    },
+    {
+      "id": "stop2-d-3",
+      "value": "must-fix-before-propose",
+      "status": "active"
+    },
+    {
+      "id": "stop2-d-4",
+      "value": "must-fix-before-propose",
+      "status": "active"
+    },
+    {
+      "id": "stop2-d-5",
+      "value": "must-fix-before-propose",
+      "status": "active"
+    },
+    {
+      "id": "stop2-d-6",
+      "value": "defer-to-prd",
+      "status": "active"
+    },
+    {
+      "id": "stop2-d-7",
+      "value": "must-fix-before-propose",
+      "status": "active"
+    },
+    {
+      "id": "stop2-d-8",
+      "value": "defer-to-prd",
+      "status": "active"
+    },
+    {
+      "id": "stop2-gate",
+      "value": "next-propose",
+      "status": "active"
+    },
+    {
+      "id": "stop3-surface",
+      "value": "android-native",
+      "status": "active"
+    },
+    {
+      "id": "stop3-visual-review",
+      "value": "visual-review-no",
+      "status": "active"
+    },
+    {
+      "id": "stop3-gate",
+      "value": "next-audit",
+      "status": "active"
+    },
+    {
+      "id": "stop4-d-sections",
+      "value": "default-review",
+      "status": "active"
+    },
+    {
+      "id": "stop4-d-complexity",
+      "value": "confirm",
+      "status": "active"
+    },
+    {
+      "id": "stop4-d-baseline",
+      "value": "confirm",
+      "status": "active"
+    },
+    {
+      "id": "stop4-gate",
+      "value": "prep-apply",
+      "status": "active"
+    },
+    {
+      "id": "dev-gate",
+      "value": "start-apply",
+      "status": "active"
+    }
+  ],
+  "effective_decisions": {
+    "init-project-root": "project-root",
+    "init-change-name": "v15001-design-refresh",
+    "init-git-branch": "create-branch",
+    "init-explore-path": "explore-then-analyst",
+    "init-gate": "start-phase1",
+    "stop1-d-scope": "accept-assumption",
+    "stop1-d-guards": "accept-assumption",
+    "stop1-surface": "mobile-native",
+    "stop1-gate": "next-critic",
+    "stop1-d-version": "delete-rule",
+    "stop2-d-1": "must-fix-before-propose",
+    "stop2-d-2": "must-fix-before-propose",
+    "stop2-d-3": "must-fix-before-propose",
+    "stop2-d-4": "must-fix-before-propose",
+    "stop2-d-5": "must-fix-before-propose",
+    "stop2-d-6": "defer-to-prd",
+    "stop2-d-7": "must-fix-before-propose",
+    "stop2-d-8": "defer-to-prd",
+    "stop2-gate": "next-propose",
+    "stop3-surface": "android-native",
+    "stop3-visual-review": "visual-review-no",
+    "stop3-gate": "next-audit",
+    "stop4-d-sections": "default-review",
+    "stop4-d-complexity": "confirm",
+    "stop4-d-baseline": "confirm",
+    "stop4-gate": "prep-apply",
+    "dev-gate": "start-apply",
+    "stop5-gate": "user-verified-ok",
+    "stop7-sync": "sync-now"
+  },
+  "build_clean": {
+    "debug": "errors 0, warnings not separately enumerated; assembleRelease and unit tests succeeded",
+    "release": "BUILD SUCCESSFUL, dexopt reason=install-dm"
+  },
+  "spec_reconcile": {
+    "panel": "bottom-rise-380",
+    "tag_glow": "withdrawn",
+    "search_exit": "measured-top-bar-height"
+  },
+  "archived_summary": {
+    "this_change": "valid",
+    "historical_failures": 8,
+    "archive": "2026-11-17-v15001-design-refresh",
+    "specsUpdated": true,
+    "added": 11
+  },
+  "project_memory": {
+    "exists": true,
+    "path": "openspec/project-memory.md",
+    "index": "openspec/project-memory-index.json",
+    "entries_count": 253,
+    "last_change": "existing-feature-optimizations"
+  },
+  "skip_specs": false,
+  "openspec_validate": {
+    "phase3": "passed",
+    "phase7": "passed",
+    "archived": {
+      "this_change": "valid",
+      "historical_failures": 8
+    }
+  },
+  "doc_refresh": {
+    "readme": "README.md",
+    "upgrade": "UPGRADE.md"
+  },
+  "visual_preview": {
+    "enabled": false,
+    "required": false,
+    "opt_out_reason": "user-stop3-visual-review-no",
+    "approved": true,
+    "platforms": [
+      "android"
+    ]
+  },
+  "audit_verdict": "implementable",
+  "guard_baseline": "current-worktree-including-uncommitted-architecture-docs"
+}

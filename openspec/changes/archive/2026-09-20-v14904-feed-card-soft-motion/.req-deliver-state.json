@@ -1,0 +1,286 @@
+{
+  "phase": "7",
+  "change": "v14904-feed-card-soft-motion",
+  "last_hard_stop": "DONE",
+  "skip_specs": false,
+  "project_root": "/Users/kevincheung/Desktop/Cursor/LightSpot",
+  "git_branch": {
+    "name": "req/v14904-feed-card-soft-motion",
+    "created_by_skill": true
+  },
+  "version_bump": {
+    "from": "1.4.9.03",
+    "fromCode": 14903,
+    "target": "1.4.9.04",
+    "versionCode": 14904,
+    "explicit_in_call": false,
+    "prior_session_named": true,
+    "authorized": true,
+    "no_storage_changes": false,
+    "four_pillar_gate": "accepted-not-applicable"
+  },
+  "graphify_bootstrap": "exists",
+  "investigator": "used",
+  "explore_path": "explore-then-analyst",
+  "surface": "android-native",
+  "visual_preview": {
+    "enabled": false,
+    "required": false,
+    "opt_out_reason": "user-stop3-visual-review-no",
+    "approved": true
+  },
+  "gates": {
+    "init": "passed",
+    "stop-1": "passed",
+    "stop-2": "passed",
+    "stop-3": "passed",
+    "stop-4": "passed",
+    "dev-switch": "passed",
+    "stop-5": "passed",
+    "stop5-gate": "user-verified-ok",
+    "PHASE_7": "passed",
+    "rag_indexed": true,
+    "git_committed": true
+  },
+  "build_clean": {
+    "debug": { "errors": 0, "warnings": 0 },
+    "release": { "errors": 0, "warnings": 0 },
+    "deferred_risks": []
+  },
+  "openspec_validate": {
+    "phase3": "passed",
+    "phase7": "passed",
+    "archived": {
+      "this_change": {
+        "id": "2026-09-20-v14904-feed-card-soft-motion",
+        "valid": true
+      },
+      "historical_failures": 8,
+      "totals": {
+        "items": 51,
+        "passed": 43,
+        "failed": 8
+      }
+    }
+  },
+  "decisions": [
+    {
+      "id": "init-project-root",
+      "value": "lightspot",
+      "status": "effective"
+    },
+    {
+      "id": "init-change-name",
+      "value": "v14904-feed-card-soft-motion",
+      "status": "effective"
+    },
+    {
+      "id": "init-git-branch",
+      "value": "create-branch",
+      "status": "effective"
+    },
+    {
+      "id": "init-explore-path",
+      "value": "explore-then-analyst",
+      "status": "effective"
+    },
+    {
+      "id": "init-gate",
+      "value": "start-phase1",
+      "status": "effective"
+    },
+    {
+      "id": "stop1-d-unrelated-wip",
+      "value": "premise-rejected-already-committed",
+      "status": "effective"
+    },
+    {
+      "id": "stop1-d-four-pillar",
+      "value": "accept-assumption",
+      "status": "effective"
+    },
+    {
+      "id": "stop1-surface",
+      "value": "mobile-native",
+      "status": "superseded",
+      "supersededBy": "stop3-surface"
+    },
+    {
+      "id": "stop1-gate",
+      "value": "next-critic",
+      "status": "effective"
+    },
+    {
+      "id": "stop2-d-1",
+      "value": "must-fix-before-propose",
+      "status": "effective"
+    },
+    {
+      "id": "stop2-d-2",
+      "value": "cold-start-first-appearance-no-enter",
+      "status": "effective"
+    },
+    {
+      "id": "stop2-d-3",
+      "value": "must-fix-before-propose",
+      "status": "effective"
+    },
+    {
+      "id": "stop2-d-4",
+      "value": "must-fix-before-propose",
+      "status": "effective"
+    },
+    {
+      "id": "stop2-d-5",
+      "value": "must-fix-before-propose",
+      "status": "effective"
+    },
+    {
+      "id": "stop2-gate",
+      "value": "next-propose",
+      "status": "effective"
+    },
+    {
+      "id": "stop3-spec-scope",
+      "value": "behavior-change",
+      "status": "effective"
+    },
+    {
+      "id": "stop3-surface",
+      "value": "android-native",
+      "status": "effective"
+    },
+    {
+      "id": "stop3-visual-review",
+      "value": "visual-review-no",
+      "status": "effective"
+    },
+    {
+      "id": "stop3-gate",
+      "value": "next-audit",
+      "status": "effective"
+    },
+    {
+      "id": "stop4-audit-stages",
+      "value": "audit-default",
+      "status": "effective"
+    },
+    {
+      "id": "stop4-gate",
+      "value": "prep-apply",
+      "status": "effective"
+    },
+    {
+      "id": "dev-gate",
+      "value": "start-apply",
+      "status": "effective"
+    },
+    {
+      "id": "stop5-d-manual-qa",
+      "value": "user-already-tested",
+      "status": "effective",
+      "note": "用户打字：我真机都看过了"
+    },
+    {
+      "id": "stop5-gate",
+      "value": "user-verified-ok",
+      "status": "effective"
+    },
+    {
+      "id": "stop7-sync-strategy",
+      "value": "sync-now",
+      "status": "effective"
+    }
+  ],
+  "effective_decisions": {
+    "init-project-root": "lightspot",
+    "init-change-name": "v14904-feed-card-soft-motion",
+    "init-git-branch": "create-branch",
+    "init-explore-path": "explore-then-analyst",
+    "init-gate": "start-phase1",
+    "stop1-d-unrelated-wip": "premise-rejected-already-committed",
+    "stop1-d-four-pillar": "accept-assumption",
+    "stop1-gate": "next-critic",
+    "stop2-d-1": "must-fix-before-propose",
+    "stop2-d-2": "cold-start-first-appearance-no-enter",
+    "stop2-d-3": "must-fix-before-propose",
+    "stop2-d-4": "must-fix-before-propose",
+    "stop2-d-5": "must-fix-before-propose",
+    "stop2-gate": "next-propose",
+    "stop3-spec-scope": "behavior-change",
+    "stop3-surface": "android-native",
+    "stop3-visual-review": "visual-review-no",
+    "stop3-gate": "next-audit",
+    "stop4-audit-stages": "audit-default",
+    "stop4-gate": "prep-apply",
+    "dev-gate": "start-apply",
+    "stop5-d-manual-qa": "user-already-tested",
+    "stop5-gate": "user-verified-ok",
+    "stop7-sync-strategy": "sync-now"
+  },
+  "must_fix_before_propose": [
+    "search-typing-latest-keys-interrupt",
+    "cold-start-first-appearance-no-enter",
+    "stagger-first-eight-rest-together-counts-as-done",
+    "topic-more-same-enter-leave-back-to-top-stutter-out-of-scope",
+    "jank-must-not-degrade-glass-bounce-or-chip-margins"
+  ],
+  "locked_product_rules": {
+    "search_typing": "latest key set interrupts; do not queue previous enter/leave generation",
+    "cold_start": "first list appearance after cold start has no enter animation",
+    "stagger_overflow": "first 8 new keys stagger; remaining new keys arrive together; that is done",
+    "topic_more": "same enter/leave band as home feed cards; back-to-top stutter not in this version",
+    "jank_failure": "failure if glass/live blur, press bounce, or chip frozen margins are reduced to fake smoothness"
+  },
+  "project_memory": {
+    "exists": true,
+    "path": "openspec/project-memory.md",
+    "index": "openspec/project-memory-index.json",
+    "entries_count": 240,
+    "last_change": "v14904-feed-card-soft-motion",
+    "phase7_merge": {
+      "change": "v14904-feed-card-soft-motion",
+      "added": 7,
+      "merged": 2,
+      "removed": 0,
+      "superseded_ids": [],
+      "sections": [
+        "流程偏好",
+        "用户强调",
+        "历史反复",
+        "实现陷阱",
+        "测试与验证"
+      ]
+    }
+  },
+  "spec_reconcile": {
+    "change": "v14904-feed-card-soft-motion",
+    "capabilities": [
+      "home-feed-list-motion",
+      "ai-search-semantic",
+      "home-ai-feed-topic-clusters",
+      "version-aware-data-migration",
+      "article-content-rendering",
+      "display-copy-system"
+    ],
+    "delta_updated": 6,
+    "drift_items_applied": 7,
+    "drift_items_skipped": 0
+  },
+  "okf_knowledge": {
+    "exists": true,
+    "path": "openspec/knowledge",
+    "okf_version": "0.1",
+    "last_sync_change": "v14904-feed-card-soft-motion",
+    "concepts": {
+      "memory": 240,
+      "capabilities": 61,
+      "changes": 4,
+      "playbooks": 1
+    },
+    "rag_indexed": true,
+    "chunks": 392,
+    "indexed_at": "2026-09-20T07:13:19Z",
+    "stale": false
+  }
+}

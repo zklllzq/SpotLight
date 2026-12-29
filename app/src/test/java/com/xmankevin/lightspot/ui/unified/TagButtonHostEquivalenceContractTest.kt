@@ -18,7 +18,7 @@ import com.xmankevin.lightspot.ui.unified.chrome.unifiedTagShouldPublishClipEsca
 /**
  * Task 5.3-5.4 — Tag/Button 内联积木与 Host 编排语义等价性锁。
  *
- * mem-086 警告：Tag 按压裁切/无回弹/横滑被改坏上百轮回归。
+ * mem-079 警告：Tag 按压裁切/无回弹/横滑被改坏上百轮回归。
  * 本 change 已扩展 Host 支持 clipEscape/hitSize/visualSize（5.1-5.2），
  * 但 Tag/Button 物理改调 Host 推后续 change（避免本 change 触按压回归）。
  *

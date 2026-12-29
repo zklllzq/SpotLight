@@ -1,0 +1,739 @@
+{
+  "change": "v15104-study-habit-usage",
+  "phase": "7",
+  "last_hard_stop": "STOP_5",
+  "build_clean": {
+    "debug": {
+      "errors": 0,
+      "warnings": 0
+    },
+    "release": {
+      "errors": 0,
+      "warnings": 0
+    },
+    "deferred_risks": []
+  },
+  "project_root": "/Users/kevincheung/Desktop/Cursor/LightSpot",
+  "change_root": "openspec/changes/archive/2026-12-24-v15104-study-habit-usage",
+  "git_branch": {
+    "name": "req/v15104-study-habit-usage",
+    "created_by_skill": true
+  },
+  "version_bump": {
+    "authorized": true,
+    "versionName": "1.5.1.04",
+    "versionCode": 15104,
+    "current_before_bump": {
+      "versionName": "1.5.1.03",
+      "versionCode": 15103
+    }
+  },
+  "surface": "android-native",
+  "graphify_bootstrap": "exists",
+  "project_memory": {
+    "exists": true,
+    "path": "openspec/project-memory.md",
+    "entries_count": 304,
+    "last_change": "v15104-study-habit-usage",
+    "index": "openspec/project-memory-index.json",
+    "phase7_merge": {
+      "change": "v15104-study-habit-usage",
+      "added": 7,
+      "merged": 1,
+      "removed": 0,
+      "superseded_ids": [],
+      "sections": [
+        "用户强调",
+        "架构锚点",
+        "实现陷阱",
+        "测试与验证"
+      ],
+      "digest": "openspec/changes/archive/2026-12-24-v15104-study-habit-usage/session-memory-digest.md"
+    }
+  },
+  "okf_knowledge": {
+    "path": "/Users/kevincheung/Desktop/Cursor/LightSpot/openspec/knowledge",
+    "okf_version": "0.1",
+    "last_sync_change": "v15104-study-habit-usage",
+    "rag_indexed": true,
+    "stale": false,
+    "concepts": {
+      "memory": 304,
+      "capabilities": 91,
+      "changes": 4,
+      "playbooks": 1
+    }
+  },
+  "gates": {
+    "init-gate": "passed",
+    "stop1-gate": "passed",
+    "stop2-gate": "passed",
+    "stop3-gate": "passed",
+    "stop4-gate": "passed",
+    "dev-switch": "passed",
+    "stop5-gate": "passed",
+    "sync-specs": "passed",
+    "PHASE_7": "passed",
+    "git_committed": true,
+    "rag_indexed": true
+  },
+  "scope_revision": {
+    "reason": "用户改了计时口径、洞察数据、空态、命令删除、导入导出带时长、先补守卫等需求，并选择改需求再挑刺",
+    "added_at": "2026-12-22T16:50:00Z",
+    "invalidated_gates": [
+      "STOP_2"
+    ],
+    "kept_decision_ids": [
+      "init-project-root",
+      "init-change-name",
+      "init-git-branch",
+      "init-explore-path",
+      "init-gate",
+      "stop1-surface"
+    ],
+    "reask_decision_ids": [
+      "stop2-d-3"
+    ],
+    "explored": false
+  },
+  "stop2_pending_must_fix": [],
+  "stop2_round": 2,
+  "skip_specs": false,
+  "decisions": [
+    {
+      "id": "init-project-root",
+      "value": "LightSpot",
+      "label": "这个项目：LightSpot",
+      "status": "active"
+    },
+    {
+      "id": "init-change-name",
+      "value": "v15104-study-habit-usage",
+      "label": "就叫：书房顶栏、使用时长与我的习惯",
+      "status": "active"
+    },
+    {
+      "id": "init-git-branch",
+      "value": "create-branch",
+      "label": "帮我拉一条新分支（建议）",
+      "status": "active"
+    },
+    {
+      "id": "init-explore-path",
+      "value": "explore-then-analyst",
+      "label": "先看代码，再把需求讲清楚（建议）",
+      "status": "active"
+    },
+    {
+      "id": "init-gate",
+      "value": "start-phase1",
+      "label": "可以，开始摸需求（建议）",
+      "status": "active"
+    },
+    {
+      "id": "stop1-d-release-insight",
+      "value": "release-visible",
+      "label": "要看到",
+      "status": "active"
+    },
+    {
+      "id": "stop1-d-subtitle",
+      "value": "accept-assumption",
+      "label": "按现在的理解先走",
+      "status": "active"
+    },
+    {
+      "id": "stop1-d-units",
+      "value": "no-month-hour-day",
+      "label": "不需要月了，其他按照你的理解走。同时计时不得影响到应用的任何行为和界面表现，计时的采样频次也得考虑",
+      "status": "active"
+    },
+    {
+      "id": "stop1-d-legacy-start-clarify",
+      "value": "from-this-upgrade",
+      "label": "从这次升级装上之后开始累计",
+      "status": "active"
+    },
+    {
+      "id": "stop1-d-foreground-clarify",
+      "value": "process-alive",
+      "label": "只要应用还在运行就算",
+      "status": "superseded",
+      "supersededBy": "stop2-d-1"
+    },
+    {
+      "id": "stop1-d-entry-card",
+      "value": "accept-assumption",
+      "label": "按现在的理解先走",
+      "status": "superseded",
+      "supersededBy": "stop2-d-6-fix"
+    },
+    {
+      "id": "stop1-d-shelf-rest",
+      "value": "accept-assumption",
+      "label": "按现在的理解先走",
+      "status": "active"
+    },
+    {
+      "id": "stop1-d-capability-clarify",
+      "value": "remove-whole-row",
+      "label": "整行拿掉，读后回顾、认知地图、兴趣漂移都跟画像走",
+      "status": "active"
+    },
+    {
+      "id": "stop1-d-old-page-clarify",
+      "value": "remove-and-redirect",
+      "label": "删掉独立页，旧入口和旧命令转到我的习惯",
+      "status": "superseded",
+      "supersededBy": "stop2-d-9-fix"
+    },
+    {
+      "id": "stop1-d-regen",
+      "value": "regen-with-d-layer",
+      "label": "对的，并且本身 AI 画像的数据分 ABC层，新增的阅读洞察数据作为D层，要结合 ABC层和其他应用数据进行生成",
+      "status": "active"
+    },
+    {
+      "id": "stop1-surface",
+      "value": "mobile-native",
+      "label": "手机 App",
+      "status": "active"
+    },
+    {
+      "id": "stop1-gate",
+      "value": "next-critic",
+      "label": "去挑需求漏洞（建议）",
+      "status": "active"
+    },
+    {
+      "id": "stop2-d-1",
+      "value": "foreground-or-bg-podcast-or-inference",
+      "label": "应用在前台、后台播客播放/端侧推理/云侧推理才算时长",
+      "status": "active"
+    },
+    {
+      "id": "stop2-d-2",
+      "value": "digits-animate",
+      "label": "数字跳，数字跳需要有动画过渡，可参考页内好看的数据变化动效",
+      "status": "active"
+    },
+    {
+      "id": "stop2-d-3",
+      "value": "must-fix-before-propose",
+      "label": "写方案前必须先改",
+      "status": "superseded",
+      "supersededBy": "stop2-d-3-fix"
+    },
+    {
+      "id": "stop2-d-3-fix",
+      "value": "keep-last-saved-only",
+      "label": "被杀掉后只用上次已经存上的时长，杀掉前没写下的不算",
+      "status": "active"
+    },
+    {
+      "id": "stop2-d-4",
+      "value": "must-fix-before-propose",
+      "label": "写方案前必须先改",
+      "status": "superseded",
+      "supersededBy": "stop2-d-4-fix"
+    },
+    {
+      "id": "stop2-d-4-fix",
+      "value": "plus-podcast",
+      "label": "上面这些，再加上播客收听",
+      "status": "active"
+    },
+    {
+      "id": "stop2-d-5",
+      "value": "must-fix-before-propose",
+      "label": "写方案前必须先改",
+      "status": "superseded",
+      "supersededBy": "stop2-d-5-fix"
+    },
+    {
+      "id": "stop2-d-5-fix",
+      "value": "build-period-metrics",
+      "label": "这次补齐这些周期和数字，按设计稿做",
+      "status": "active"
+    },
+    {
+      "id": "stop2-d-6",
+      "value": "must-fix-before-propose",
+      "label": "写方案前必须先改",
+      "status": "superseded",
+      "supersededBy": "stop2-d-6-fix"
+    },
+    {
+      "id": "stop2-d-6-fix",
+      "value": "hide-card-until-ready",
+      "label": "没生成前不出摘要卡，仍用一行入口",
+      "status": "active"
+    },
+    {
+      "id": "stop2-d-7",
+      "value": "must-fix-before-propose",
+      "label": "写方案前必须先改",
+      "status": "superseded",
+      "supersededBy": "stop2-d-7-fix"
+    },
+    {
+      "id": "stop2-d-7-fix",
+      "value": "stop-with-profile",
+      "label": "一起停，习惯页写明画像已关所以洞察不跑",
+      "status": "active"
+    },
+    {
+      "id": "stop2-d-8",
+      "value": "must-fix-before-propose",
+      "label": "写方案前必须先改",
+      "status": "superseded",
+      "supersededBy": "stop2-d-8-fix"
+    },
+    {
+      "id": "stop2-d-8-fix",
+      "value": "keep-debug-only",
+      "label": "另外三个仍只在调试包出现",
+      "status": "active"
+    },
+    {
+      "id": "stop2-d-9",
+      "value": "must-fix-before-propose",
+      "label": "写方案前必须先改",
+      "status": "superseded",
+      "supersededBy": "stop2-d-9-fix"
+    },
+    {
+      "id": "stop2-d-9-fix",
+      "value": "delete-old-command",
+      "label": "删掉旧命令，只留我的习惯命令",
+      "status": "active"
+    },
+    {
+      "id": "stop2-d-10",
+      "value": "must-fix-before-propose",
+      "label": "写方案前必须先改",
+      "status": "superseded",
+      "supersededBy": "stop2-d-10-fix"
+    },
+    {
+      "id": "stop2-d-10-fix",
+      "value": "export-includes-duration",
+      "label": "导入导出也带上时长，其余：覆盖保留，卸载重置清零，清理不清",
+      "status": "active"
+    },
+    {
+      "id": "stop2-d-11",
+      "value": "must-fix-before-propose",
+      "label": "写方案前必须先改",
+      "status": "superseded",
+      "supersededBy": "stop2-d-11-fix"
+    },
+    {
+      "id": "stop2-d-11-fix",
+      "value": "show-under-one-min",
+      "label": "显示不到 1 分钟",
+      "status": "active"
+    },
+    {
+      "id": "stop2-d-12",
+      "value": "must-fix-before-propose",
+      "label": "写方案前必须先改",
+      "status": "superseded",
+      "supersededBy": "stop2-d-12-fix"
+    },
+    {
+      "id": "stop2-d-12-fix",
+      "value": "build-guards-first",
+      "label": "先把缺的守卫补齐，再写方案",
+      "status": "active"
+    },
+    {
+      "id": "stop2-d-13",
+      "value": "must-fix-before-propose",
+      "label": "写方案前必须先改",
+      "status": "superseded",
+      "supersededBy": "stop2-d-13-fix"
+    },
+    {
+      "id": "stop2-d-13-fix",
+      "value": "merge-into-profile-task",
+      "label": "不再单独出现，并进一条画像任务",
+      "status": "active"
+    },
+    {
+      "id": "stop2-d-14",
+      "value": "must-fix-before-propose",
+      "label": "写方案前必须先改",
+      "status": "superseded",
+      "supersededBy": "stop2-d-14-fix"
+    },
+    {
+      "id": "stop2-d-14-fix",
+      "value": "lock-into-req-now",
+      "label": "现在就写进需求，方案必须照做",
+      "status": "active"
+    },
+    {
+      "id": "stop2-gate",
+      "value": "revise-req",
+      "label": "改一下需求再挑刺",
+      "status": "superseded",
+      "supersededBy": "stop2-gate-round2"
+    },
+    {
+      "id": "stop2-d-15",
+      "value": "must-fix-before-propose",
+      "label": "写方案前必须先改",
+      "status": "superseded",
+      "supersededBy": "stop2-d-15-fix"
+    },
+    {
+      "id": "stop2-d-15-fix",
+      "value": "save-on-leave-and-1min",
+      "label": "离开计时状态时立刻存，计时期间每分钟再存一次",
+      "status": "active"
+    },
+    {
+      "id": "stop2-d-16",
+      "value": "must-fix-before-propose",
+      "label": "写方案前必须先改",
+      "status": "superseded",
+      "supersededBy": "stop2-d-16-fix"
+    },
+    {
+      "id": "stop2-d-16-fix",
+      "value": "playing-only",
+      "label": "只有正在出声播放才算，暂停和播完不算",
+      "status": "active"
+    },
+    {
+      "id": "stop2-d-17",
+      "value": "must-fix-before-propose",
+      "label": "写方案前必须先改",
+      "status": "superseded",
+      "supersededBy": "stop2-d-17-fix"
+    },
+    {
+      "id": "stop2-d-17-fix",
+      "value": "running-and-prevec",
+      "label": "正在跑和预向量化算，排队不算",
+      "status": "active"
+    },
+    {
+      "id": "stop2-d-18",
+      "value": "must-fix-before-propose",
+      "label": "写方案前必须先改",
+      "status": "superseded",
+      "supersededBy": "stop2-d-18-fix"
+    },
+    {
+      "id": "stop2-d-18-fix",
+      "value": "count-once",
+      "label": "只加一份，不重复加",
+      "status": "active"
+    },
+    {
+      "id": "stop2-d-19",
+      "value": "must-fix-before-propose",
+      "label": "写方案前必须先改",
+      "status": "superseded",
+      "supersededBy": "stop2-d-19-fix"
+    },
+    {
+      "id": "stop2-d-19-fix",
+      "value": "list-item-replace",
+      "label": "用列表项替换过渡",
+      "status": "active"
+    },
+    {
+      "id": "stop2-d-20",
+      "value": "must-fix-before-propose",
+      "label": "写方案前必须先改",
+      "status": "superseded",
+      "supersededBy": "stop2-d-20-fix"
+    },
+    {
+      "id": "stop2-d-20-fix",
+      "value": "unread-blindspot-or-hide",
+      "label": "打开盲点相关且还没读过的一篇；没有就不显示补一篇；周期没生成就写还没有这个周期的洞察",
+      "status": "active"
+    },
+    {
+      "id": "stop2-d-21",
+      "value": "must-fix-before-propose",
+      "label": "写方案前必须先改",
+      "status": "superseded",
+      "supersededBy": "stop2-d-21-fix"
+    },
+    {
+      "id": "stop2-d-21-fix",
+      "value": "facts-count-and-engagement",
+      "label": "读过=该周期有效阅读记录条数；深度=这些记录里的阅读深度平均",
+      "status": "active"
+    },
+    {
+      "id": "stop2-d-22",
+      "value": "must-fix-before-propose",
+      "label": "写方案前必须先改",
+      "status": "superseded",
+      "supersededBy": "stop2-d-22-fix"
+    },
+    {
+      "id": "stop2-d-22-fix",
+      "value": "approve-baseline-remove",
+      "label": "同意从命令清单拿掉阅读洞察相关命令，并改基线",
+      "status": "active"
+    },
+    {
+      "id": "stop2-d-23",
+      "value": "must-fix-before-propose",
+      "label": "写方案前必须先改",
+      "status": "superseded",
+      "supersededBy": "stop2-d-23-fix"
+    },
+    {
+      "id": "stop2-d-23-fix",
+      "value": "guards-in-this-change",
+      "label": "四个还没建的守卫纳入本版，建成并为绿才写方案",
+      "status": "superseded",
+      "supersededBy": "stop2-d-23-fix2"
+    },
+    {
+      "id": "stop2-d-23-fix2",
+      "value": "propose-then-build-guards",
+      "label": "先写方案，方案里把补守卫写成第一步，守卫绿了再改书房",
+      "status": "active"
+    },
+    {
+      "id": "stop2-d-24",
+      "value": "must-fix-before-propose",
+      "label": "写方案前必须先改",
+      "status": "superseded",
+      "supersededBy": "stop2-d-24-fix"
+    },
+    {
+      "id": "stop2-d-24-fix",
+      "value": "research-industry-motion",
+      "label": "重新从行业内找合适的数据变化动效",
+      "status": "superseded",
+      "supersededBy": "stop2-d-24-choice"
+    },
+    {
+      "id": "stop2-d-24-choice",
+      "value": "digit-roll-units-fade",
+      "label": "数字用里程表滚动，「小时/分钟」这类单位变了再淡入淡出（建议）",
+      "status": "active"
+    },
+    {
+      "id": "stop2-d-25",
+      "value": "must-fix-before-propose",
+      "label": "写方案前必须先改",
+      "status": "superseded",
+      "supersededBy": "stop2-d-25-fix"
+    },
+    {
+      "id": "stop2-d-25-fix",
+      "value": "add-file-duration-or-keep-local",
+      "label": "导入文件有时长就和本机的叠加，没有就保留本机",
+      "status": "active"
+    },
+    {
+      "id": "stop2-gate-round2",
+      "value": "next-propose",
+      "label": "可以，去写方案（建议）",
+      "status": "superseded",
+      "supersededBy": "stop2-gate-round3"
+    },
+    {
+      "id": "stop2-gate-round3",
+      "value": "next-propose",
+      "label": "可以，去写方案（建议）",
+      "status": "superseded",
+      "supersededBy": "stop2-gate-round4"
+    },
+    {
+      "id": "stop2-gate-round4",
+      "value": "next-propose",
+      "label": "可以，去写方案（建议）",
+      "status": "active"
+    },
+    {
+      "id": "stop3-surface",
+      "value": "android-native",
+      "label": "安卓手机",
+      "status": "active"
+    },
+    {
+      "id": "stop3-visual-review",
+      "value": "visual-review-no",
+      "label": "不要出图，只看文字方案（建议）",
+      "status": "active"
+    },
+    {
+      "id": "stop3-gate",
+      "value": "next-audit",
+      "label": "可以，去审方案（建议）",
+      "status": "active"
+    },
+    {
+      "id": "stop4-d-stages",
+      "value": "full-default",
+      "label": "按默认全套审：先看代码健康，再看范围和价值、界面文字规格、工程落地（建议）",
+      "status": "active"
+    },
+    {
+      "id": "stop4-d-settings-vm",
+      "value": "new-settings-vm",
+      "label": "给书房新建本页数据层，时长和摘要卡都从这里订（建议）",
+      "status": "active"
+    },
+    {
+      "id": "stop4-d-old-route",
+      "value": "gone-no-redirect",
+      "label": "彻底删掉，打过来就当没有这项",
+      "status": "active"
+    },
+    {
+      "id": "stop4-d-display-tick",
+      "value": "visible-every-minute",
+      "label": "人在书房时每分钟跳一次；切回书房时立刻显示当前时长（建议）",
+      "status": "active"
+    },
+    {
+      "id": "stop4-d-hard-gates",
+      "value": "lock-four-hard-gates",
+      "label": "方案必须守住架构约束、产品做完、主线程优化不劣化、玻璃与高动态层不新增不破坏",
+      "status": "active"
+    },
+    {
+      "id": "stop4-gate",
+      "value": "prep-apply",
+      "label": "可以，准备开始写代码（建议）",
+      "status": "active"
+    },
+    {
+      "id": "stop5-d-device-check",
+      "value": "seen-ok",
+      "label": "已经看过，这版没问题",
+      "status": "active"
+    },
+    {
+      "id": "stop5-gate",
+      "value": "user-verified-ok",
+      "label": "我已经在真机上看过了，没问题（建议）",
+      "status": "active"
+    },
+    {
+      "id": "archive-sync",
+      "value": "sync-now",
+      "label": "写进正式文档再归档（建议）",
+      "status": "active"
+    }
+  ],
+  "effective_decisions": {
+    "init-project-root": "LightSpot",
+    "init-change-name": "v15104-study-habit-usage",
+    "init-git-branch": "create-branch",
+    "init-explore-path": "explore-then-analyst",
+    "init-gate": "start-phase1",
+    "stop1-d-release-insight": "release-visible",
+    "stop1-d-subtitle": "accept-assumption",
+    "stop1-d-units": "no-month-hour-day",
+    "stop1-d-legacy-start-clarify": "from-this-upgrade",
+    "stop1-d-shelf-rest": "accept-assumption",
+    "stop1-d-capability-clarify": "remove-whole-row",
+    "stop1-d-regen": "regen-with-d-layer",
+    "stop1-surface": "mobile-native",
+    "stop3-surface": "android-native",
+    "stop3-visual-review": "visual-review-no",
+    "stop3-gate": "next-audit",
+    "stop4-d-stages": "full-default",
+    "stop4-d-settings-vm": "new-settings-vm",
+    "stop4-d-old-route": "gone-no-redirect",
+    "stop4-d-display-tick": "visible-every-minute",
+    "stop1-gate": "next-critic",
+    "stop2-d-1": "foreground-or-bg-podcast-or-inference",
+    "stop2-d-2": "digits-animate",
+    "stop2-d-3-fix": "keep-last-saved-only",
+    "stop2-d-4-fix": "plus-podcast",
+    "stop2-d-5-fix": "build-period-metrics",
+    "stop2-d-6-fix": "hide-card-until-ready",
+    "stop2-d-7-fix": "stop-with-profile",
+    "stop2-d-8-fix": "keep-debug-only",
+    "stop2-d-9-fix": "delete-old-command",
+    "stop2-d-10-fix": "export-includes-duration",
+    "stop2-d-11-fix": "show-under-one-min",
+    "stop2-d-12-fix": "build-guards-first",
+    "stop2-d-13-fix": "merge-into-profile-task",
+    "stop2-d-14-fix": "lock-into-req-now",
+    "stop2-d-15-fix": "save-on-leave-and-1min",
+    "stop2-d-16-fix": "playing-only",
+    "stop2-d-17-fix": "running-and-prevec",
+    "stop2-d-18-fix": "count-once",
+    "stop2-d-19-fix": "list-item-replace",
+    "stop2-d-20-fix": "unread-blindspot-or-hide",
+    "stop2-d-21-fix": "facts-count-and-engagement",
+    "stop2-d-22-fix": "approve-baseline-remove",
+    "stop2-d-23-fix2": "propose-then-build-guards",
+    "stop2-d-24-choice": "digit-roll-units-fade",
+    "stop2-d-25-fix": "add-file-duration-or-keep-local",
+    "stop2-gate": "next-propose",
+    "stop4-d-hard-gates": "lock-four-hard-gates",
+    "stop4-gate": "prep-apply",
+    "stop5-d-device-check": "seen-ok",
+    "stop5-gate": "user-verified-ok",
+    "archive-sync": "sync-now"
+  },
+  "visual_preview": {
+    "enabled": false,
+    "required": false,
+    "opt_out_reason": "用户选择不要出图，只看文字方案",
+    "platforms": [
+      "android"
+    ],
+    "approved": true,
+    "baseline_status": "skipped",
+    "capture_mode": null,
+    "pending_screens": [],
+    "current_screen_id": null
+  },
+  "openspec_validate": {
+    "phase3": "passed",
+    "phase4": "passed",
+    "phase7": "passed",
+    "archived": "passed"
+  },
+  "spec_reconcile": {
+    "change": "v15104-study-habit-usage",
+    "capabilities": [
+      "app-usage-duration",
+      "reading-insight-profile-layer",
+      "experimental-feature-visibility",
+      "ai-profile-settings",
+      "ui-component-layering",
+      "unified-topbar-frosted-glass",
+      "app-cli-command-catalog",
+      "app-cli-product-sync",
+      "config-import-export",
+      "ai-capability-availability",
+      "change-boundary-gates",
+      "settings-viewmodel-boundary",
+      "home-ai-feed-topic-clusters",
+      "on-device-mnn-inference"
+    ],
+    "delta_updated": 6,
+    "drift_items_applied": 9,
+    "drift_items_skipped": 0
+  },
+  "archived_summary": {
+    "this_change": "valid",
+    "historical_failures": 8,
+    "archive_path": "openspec/changes/archive/2026-12-24-v15104-study-habit-usage",
+    "specs_added": 23,
+    "specs_modified": 5
+  },
+  "doc_refresh": {
+    "readme": "README.md",
+    "upgrade": "UPGRADE.md"
+  }
+}
