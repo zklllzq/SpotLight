@@ -85,14 +85,14 @@ suspend fun syncProfileFollowLayerFromRank(
 ) {
     val old = InsightStoreGraph.require().aiUserProfileDataStore.getProfile() ?: return
     val hint = buildFollowLayerDiffHint(old, topTopics, topTags, topicCount, tagCount)
-    InsightStoreGraph.require().aiUserProfileDataStore.setProfile(
-        old.copy(
+    InsightStoreGraph.require().aiUserProfileDataStore.updateProfile { current ->
+        (current ?: old).copy(
             topFollowTopics = topTopics,
             topFollowTags = topTags,
             followTopicCount = topicCount,
             followTagMappingCount = tagCount,
             followLayerSyncedAtMillis = snapshot.updatedAtMillis,
             followLayerDiffHint = hint,
-        ),
-    )
+        )
+    }
 }

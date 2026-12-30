@@ -4,9 +4,9 @@
 
 | 类型 | 文件 |
 |---|---|
-| 文章 | `jian-yue-gaoxiao-chanpin-zhanshi.mp3` |
-| 每日 | `qingsong-mingkuai-yangguang.mp3` |
-| 话题 | `xiandai-donggan-jiezou-zhangli.mp3` |
+| 文章 | `jian-yue-gaoxiao-chanpin-zhanshi.mp3` 或 `简约高效-产品展示_爱给网_aigei_com.mp3` |
+| 每日 | `qingsong-mingkuai-yangguang.mp3` 或 `轻松明快商业配乐阳光氛围-A_爱给网_aigei_com.mp3` |
+| 话题 | `xiandai-donggan-jiezou-zhangli.mp3` 或 `现代动感商业配乐节奏张力-A_爱给网_aigei_com.mp3` |
 
 放入本目录后执行：
 

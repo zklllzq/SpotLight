@@ -282,15 +282,11 @@ data class ExportedReadingFact(
     @SerialName("total_dwell_ms") val totalDwellMs: Long = 0L,
     @SerialName("word_count") val wordCount: Int = 0,
     @SerialName("engagement_ratio") val engagementRatio: Float = 0f,
-    @SerialName("triage_label") val triageLabel: String? = null,
+    @SerialName("heap_id") val heapId: String = "",
+    @SerialName("heap_title") val heapTitle: String = "",
+    @SerialName("merged_from_heap_id") val mergedFromHeapId: String = "",
 ) {
     fun toRecord(): com.xmankevin.lightspot.data.insight.profile.AiProfileReadingFactRecord {
-        val label = when (triageLabel?.uppercase()) {
-            "NOW" -> com.xmankevin.lightspot.data.insight.profile.InboxTriageLabelAtRead.NOW
-            "LATER" -> com.xmankevin.lightspot.data.insight.profile.InboxTriageLabelAtRead.LATER
-            "SKIP" -> com.xmankevin.lightspot.data.insight.profile.InboxTriageLabelAtRead.SKIP
-            else -> com.xmankevin.lightspot.data.insight.profile.InboxTriageLabelAtRead.UNKNOWN
-        }
         return com.xmankevin.lightspot.data.insight.profile.AiProfileReadingFactRecord(
             link = link,
             title = title,
@@ -300,18 +296,14 @@ data class ExportedReadingFact(
             totalDwellMs = totalDwellMs,
             wordCount = wordCount,
             engagementRatio = engagementRatio,
-            triageLabel = label,
+            heapId = heapId,
+            heapTitle = heapTitle,
+            mergedFromHeapId = mergedFromHeapId,
         )
     }
 
     companion object {
         fun from(record: com.xmankevin.lightspot.data.insight.profile.AiProfileReadingFactRecord): ExportedReadingFact {
-            val label = when (record.triageLabel) {
-                com.xmankevin.lightspot.data.insight.profile.InboxTriageLabelAtRead.NOW -> "NOW"
-                com.xmankevin.lightspot.data.insight.profile.InboxTriageLabelAtRead.LATER -> "LATER"
-                com.xmankevin.lightspot.data.insight.profile.InboxTriageLabelAtRead.SKIP -> "SKIP"
-                com.xmankevin.lightspot.data.insight.profile.InboxTriageLabelAtRead.UNKNOWN -> null
-            }
             return ExportedReadingFact(
                 link = record.link,
                 title = record.title,
@@ -321,7 +313,9 @@ data class ExportedReadingFact(
                 totalDwellMs = record.totalDwellMs,
                 wordCount = record.wordCount,
                 engagementRatio = record.engagementRatio,
-                triageLabel = label,
+                heapId = record.heapId,
+                heapTitle = record.heapTitle,
+                mergedFromHeapId = record.mergedFromHeapId,
             )
         }
     }

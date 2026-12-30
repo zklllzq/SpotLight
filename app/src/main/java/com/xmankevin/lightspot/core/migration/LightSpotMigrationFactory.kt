@@ -240,6 +240,7 @@ object LightSpotMigrationFactory {
             )
             .plus(LightSpotV15016Migration.steps(ctx))
             .plus(LightSpotV15105Migration.steps(ctx))
+            .plus(LightSpotV15106Migration.steps(ctx))
             .associateBy { it.id }
     }
 

@@ -111,7 +111,25 @@ class ArticleBodyPngLayoutTest {
         assertEquals(3, crop.width)
         assertEquals(3, crop.height)
         assertTrue(crop.isInset)
-        assertTrue(crop.hasTransparency)
+        assertFalse(crop.hasTransparency)
+    }
+
+    @Test
+    fun thinTransparentFringe_keepsImageChrome() {
+        assertFalse(ArticleImageBlockLayout.hidesImageElevationForTransparentSamples(828, 286_488))
+        assertFalse(ArticleImageBlockLayout.hidesImageElevationForTransparentSamples(1_313, 401_024))
+        assertFalse(ArticleImageBlockLayout.hidesImageElevation(828, 345, 828, 346))
+        assertFalse(ArticleImageBlockLayout.hidesImageElevation(831, 481, 832, 482))
+    }
+
+    @Test
+    fun trulyTransparentPng_stillHidesImageChrome() {
+        assertTrue(ArticleImageBlockLayout.hidesImageElevationForTransparentSamples(30, 1000))
+        assertTrue(ArticleImageBlockLayout.hidesImageElevation(200, 80, 800, 450))
+        val view = SourceGuard.readFamily("ui/article/NativeArticleImageBlock.kt")
+        assertTrue(view.hasCode("hidePngShadow = ArticleOpaqueCropCache.get(block.url)?.hasTransparency == true"))
+        assertFalse(view.hasCode("ArticleOpaqueCropCache.bitmap(block.url) != null"))
+        assertTrue(view.hasCode("Modifier.clip(imageShape)"))
     }
 
     @Test

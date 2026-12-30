@@ -1,3 +1,0 @@
-- [边界与禁区] 统一面板跟手遮罩/把手修复禁止改 chip 边距铁律 padding/行高 | scene: chip-layout-margins | source: Phase5 | confidence: high
-- [用户强调] 统一面板正文滚动不得驱动 sheet 收起；把手部分下拉后上滑须回弹展开 | scene: unified-panel-gesture | source: Phase6 | confidence: high
-- [测试与验证] AI 速览中途停止且已有成功条目须出现单条「部分运行成功」历史卡 | scene: manual-qa-ai-insight-partial | source: Phase6 | confidence: high

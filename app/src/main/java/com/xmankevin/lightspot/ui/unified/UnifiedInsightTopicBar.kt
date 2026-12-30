@@ -26,7 +26,7 @@ fun UnifiedInsightTopicBar(
     colorIndex: Int,
     modifier: Modifier = Modifier,
 ) {
-    val color = UnifiedAuroraLegendPalette[colorIndex % UnifiedAuroraLegendPalette.size]
+    val color = unifiedAuroraLegendColor(colorIndex)
     val fraction by animateFloatAsState(
         targetValue = percent.coerceIn(0, 100) / 100f,
         animationSpec = tween(

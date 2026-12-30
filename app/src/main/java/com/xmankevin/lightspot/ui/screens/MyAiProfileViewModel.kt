@@ -4,20 +4,26 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.xmankevin.lightspot.AppContainer
+import com.xmankevin.lightspot.core.graph.readingInsightMatchStores
 import com.xmankevin.lightspot.data.insight.profile.AiProfileReadingFactRecord
 import com.xmankevin.lightspot.data.insight.profile.AiUserProfile
+import com.xmankevin.lightspot.data.insight.profile.InboxTriageLabelAtRead
+import com.xmankevin.lightspot.data.insight.profile.ReadingInsightCentroidStore
+import com.xmankevin.lightspot.data.insight.profile.ReadingInsightMatchStores
 import com.xmankevin.lightspot.data.insight.profile.buildReadingInsightRelationGraph
 import com.xmankevin.lightspot.data.insight.profile.deriveReadingInsight
 import com.xmankevin.lightspot.data.insight.profile.hasPersistedProfile
+import com.xmankevin.lightspot.data.insight.profile.loadReadingInsightFillLinks
+import com.xmankevin.lightspot.data.insight.profile.loadReadingInsightMatchInputs
 import com.xmankevin.lightspot.data.insight.profile.mergeReadingInsightDisclosure
+import com.xmankevin.lightspot.data.insight.profile.readingInsightFactsInComputeWindow
+import com.xmankevin.lightspot.data.insight.profile.resolveReadingInsightPeriod
 import com.xmankevin.lightspot.data.insight.profile.ReadingInsightDisclosure
 import com.xmankevin.lightspot.data.insight.profile.ReadingInsightPeriod
 import com.xmankevin.lightspot.data.insight.profile.ReadingInsightRelationGraph
 import com.xmankevin.lightspot.data.insight.profile.ReadingInsightTopicShare
 import com.xmankevin.lightspot.data.insight.profile.ReadingInsightDriftRow
 import com.xmankevin.lightspot.data.llm.engine.OnDeviceEmbedding
-import com.xmankevin.lightspot.data.prefs.FavoriteAutoSummaryDataStore
-import com.xmankevin.lightspot.data.prefs.TopicClassificationDataStore
 import com.xmankevin.lightspot.data.insight.store.ReadingInsightSnapshot
 import com.xmankevin.lightspot.data.prefs.OnDeviceLlmDataStore
 import com.xmankevin.lightspot.data.prefs.NotInterestedDataStore
@@ -34,7 +40,6 @@ import com.xmankevin.lightspot.data.prefs.AiProfileDebounceTier
 import com.xmankevin.lightspot.data.prefs.AiProfileSettingsDataStore
 import com.xmankevin.lightspot.data.prefs.AiProfileSettingsSnapshot
 import com.xmankevin.lightspot.data.prefs.AiUserProfileDataStore
-import com.xmankevin.lightspot.data.prefs.FavoritesDataStore
 import com.xmankevin.lightspot.data.prefs.ReadLinksDataStore
 import com.xmankevin.lightspot.data.prefs.displayLabel
 import com.xmankevin.lightspot.data.prefs.isAiProfileDailyCapExhausted
@@ -85,6 +90,7 @@ data class MyAiProfileUiState(
     val availableInsightPeriods: List<ReadingInsightPeriod> = emptyList(),
     val insightPeriodMenuExpanded: Boolean = false,
     val insightRelationGraph: ReadingInsightRelationGraph? = null,
+    val triageLabelsByLink: Map<String, InboxTriageLabelAtRead> = emptyMap(),
 )
 
 sealed interface MyAiProfileUiEvent {
@@ -95,7 +101,6 @@ sealed interface MyAiProfileUiEvent {
 data class MyAiProfileViewModelDependencies(
     val feedRepository: FeedRepository,
     val readLinks: ReadLinksDataStore,
-    val favorites: FavoritesDataStore,
     val aiUserProfile: AiUserProfileDataStore,
     val aiProfileSettings: AiProfileSettingsDataStore,
     val inferenceTasks: InferenceTaskCoordinator,
@@ -103,11 +108,9 @@ data class MyAiProfileViewModelDependencies(
     val onDeviceLlm: OnDeviceLlmDataStore,
     val notInterested: NotInterestedDataStore,
     val niVectors: VectorStore,
-    val mainVectors: VectorStore,
     val preVecScheduler: PreVecScheduler,
-    val topicClassification: TopicClassificationDataStore,
-    val favoriteSummaries: FavoriteAutoSummaryDataStore,
     val embedding: OnDeviceEmbedding,
+    val matchStores: ReadingInsightMatchStores,
 )
 
 /**
@@ -140,7 +143,7 @@ class MyAiProfileViewModel(
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
 
     /** 收藏 link 集合（Screen 只订本切片，不直读 DataStore）。 */
-    val favoriteLinks: StateFlow<Set<String>> = deps.favorites.favoriteLinks
+    val favoriteLinks: StateFlow<Set<String>> = deps.matchStores.favorites.favoriteLinks
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
 
     init {
@@ -152,11 +155,13 @@ class MyAiProfileViewModel(
                 .collect { profile ->
                     val facts = profile?.readingFacts.orEmpty()
                         .sortedByDescending { it.lastReadAtMillis }
+                    val labels = liveTriageLabelsFor(facts)
                     _uiState.update {
                         it.copy(
                             profile = profile,
                             hasProfile = profile.hasPersistedProfile(),
                             readingFacts = facts,
+                            triageLabelsByLink = labels,
                         )
                     }
                     refreshInsightDerived()
@@ -188,6 +193,10 @@ class MyAiProfileViewModel(
         viewModelScope.launch {
             combine(cachedFeedItems, readLinks) { _, _ -> Unit }
                 .collect { refreshInsightDerived() }
+        }
+        viewModelScope.launch {
+            // 对照平均在后台更新完，和书房一起换成同一份。
+            ReadingInsightCentroidStore.centroids.drop(1).collect { refreshInsightDerived() }
         }
         viewModelScope.launch {
             refreshInsightDisabledReason()
@@ -240,16 +249,28 @@ class MyAiProfileViewModel(
             val state = _uiState.value
             val cached = cachedFeedItems.value
             val read = readLinks.value
+            val favorites = favoriteLinks.value
             val requested = requestedInsightPeriod
-            val derived = withContext(computeDispatcher) {
-                deriveReadingInsight(
-                    requestedPeriod = requested,
+            val (derived, fillLinks) = withContext(computeDispatcher) {
+                val nowMs = System.currentTimeMillis()
+                val period = resolveReadingInsightPeriod(state.readingFacts, requested, nowMs)
+                val derived = deriveReadingInsight(
+                    period = period,
                     facts = state.readingFacts,
                     profile = state.profile,
                     snapshots = state.insightSnapshots,
+                    nowMs = nowMs,
+                    matchInputs = loadReadingInsightMatchInputs(
+                        stores = deps.matchStores,
+                        facts = readingInsightFactsInComputeWindow(state.readingFacts, period, nowMs),
+                    ),
+                )
+                derived to loadReadingInsightFillLinks(
+                    stores = deps.matchStores,
+                    blindSpots = derived.blindSpots,
                     cachedItems = cached,
                     readLinks = read,
-                    nowMs = System.currentTimeMillis(),
+                    favoriteLinks = favorites,
                 )
             }
             requestedInsightPeriod = derived.period
@@ -260,7 +281,7 @@ class MyAiProfileViewModel(
                     insightReadCount = derived.metrics.readCount,
                     insightAverageDepth = derived.metrics.averageDepth,
                     insightEmptyLabel = derived.metrics.emptyLabel,
-                    insightFillLinks = derived.fillLinks,
+                    insightFillLinks = fillLinks,
                     insightConclusion = derived.conclusion,
                     insightTopicShares = derived.topicShares,
                     insightDriftRows = derived.driftRows,
@@ -317,20 +338,9 @@ class MyAiProfileViewModel(
         niThemes: List<String>,
         tagPhraseVectors: Map<String, FloatArray> = emptyMap(),
     ): ReadingInsightRelationGraph {
-        val tagToTopic = deps.topicClassification.getTagToTopic()
-        val favoriteLinks = deps.favorites.getFavoriteLinks()
-        val summaries = deps.favoriteSummaries.getAll()
-        val favoriteTagsByLink = summaries.mapNotNull { (link, entry) ->
-            if (link !in favoriteLinks) return@mapNotNull null
-            if (!entry.hasSuccessfulEnhancePayload()) return@mapNotNull null
-            val tags = entry.tags.map { it.trim() }.filter { it.isNotEmpty() }
-            if (tags.isEmpty()) null else link to tags
-        }.toMap()
-        val articleVectorsByLink = if (deps.mainVectors.isAvailable() && favoriteTagsByLink.isNotEmpty()) {
-            deps.mainVectors.getVectorsByIds(favoriteTagsByLink.keys)
-        } else {
-            emptyMap()
-        }
+        val tagToTopic = deps.matchStores.topicClassification.getTagToTopic()
+        val favoriteTagsByLink = deps.matchStores.favoriteTagsByLink()
+        val articleVectorsByLink = deps.matchStores.storedVectors(favoriteTagsByLink.keys)
         return buildReadingInsightRelationGraph(
             followTopics = followTopics,
             followTags = followTags,
@@ -374,16 +384,25 @@ class MyAiProfileViewModel(
             refreshNiVectorCount()
             val latest = deps.aiUserProfile.getProfile() ?: return@launch
             val facts = latest.readingFacts.sortedByDescending { it.lastReadAtMillis }
+            val labels = liveTriageLabelsFor(facts)
             _uiState.update {
                 it.copy(
                     profile = latest,
                     hasProfile = latest.hasPersistedProfile(),
                     readingFacts = facts,
+                    triageLabelsByLink = labels,
                 )
             }
             refreshInsightDerived()
             refreshRelationGraph()
         }
+    }
+
+    private suspend fun liveTriageLabelsFor(
+        facts: List<AiProfileReadingFactRecord>,
+    ): Map<String, InboxTriageLabelAtRead> = withContext(computeDispatcher) {
+        val links = facts.mapTo(HashSet()) { it.link }
+        if (links.isEmpty()) emptyMap() else deps.matchStores.liveTriageLabels().filterKeys { it in links }
     }
 
     private suspend fun refreshNiVectorCount() {
@@ -399,11 +418,7 @@ class MyAiProfileViewModel(
             emptySet()
         }
         val missing = links - niHits
-        val mainHits = if (missing.isNotEmpty() && deps.mainVectors.isAvailable()) {
-            deps.mainVectors.getVectorsByIds(missing).filter { it.value.isNotEmpty() }.keys
-        } else {
-            emptySet()
-        }
+        val mainHits = deps.matchStores.storedVectors(missing).filter { it.value.isNotEmpty() }.keys
         val stillMissing = missing - mainHits
         if (stillMissing.isNotEmpty()) {
             val items = deps.feedRepository.recoverNotInterestedFeedItemsForPreVectorization(stillMissing)
@@ -469,7 +484,6 @@ class MyAiProfileViewModel(
                         MyAiProfileViewModelDependencies(
                             feedRepository = AppContainer.feedRepository,
                             readLinks = AppContainer.readLinksDataStore,
-                            favorites = AppContainer.favoritesDataStore,
                             aiUserProfile = AppContainer.aiUserProfileDataStore,
                             aiProfileSettings = AppContainer.aiProfileSettingsDataStore,
                             inferenceTasks = AppContainer.inferenceTaskCoordinator,
@@ -477,11 +491,9 @@ class MyAiProfileViewModel(
                             onDeviceLlm = AppContainer.onDeviceLlmDataStore,
                             notInterested = AppContainer.notInterestedDataStore,
                             niVectors = AppContainer.notInterestedVectorStore,
-                            mainVectors = AppContainer.vectorStore,
                             preVecScheduler = AppContainer.preVecScheduler,
-                            topicClassification = AppContainer.topicClassificationDataStore,
-                            favoriteSummaries = AppContainer.favoriteAutoSummaryDataStore,
                             embedding = AppContainer.onDeviceEmbedding,
+                            matchStores = readingInsightMatchStores(AppContainer),
                         ),
                     ) as T
             }

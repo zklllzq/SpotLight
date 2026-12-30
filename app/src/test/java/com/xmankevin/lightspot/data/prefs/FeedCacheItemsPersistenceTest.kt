@@ -7,35 +7,49 @@ import org.junit.Test
 
 class FeedCacheItemsPersistenceTest {
 
-    private fun item(link: String, day: Int, htmlLen: Int = 0): FeedItem {
+    private fun item(
+        link: String,
+        day: Int,
+        htmlLen: Int = 0,
+        description: String = "d",
+        imageCount: Int = 0,
+    ): FeedItem {
         val html = if (htmlLen <= 0) null else "x".repeat(htmlLen)
         return FeedItem(
             title = "t",
             link = link,
-            description = "d",
+            description = description,
             pubDate = "Thu, ${day.toString().padStart(2, '0')} Jan 2026 12:00:00 +0000",
             source = "s",
             descriptionHtml = html,
+            imageUrls = (1..imageCount).map { "https://img/$link/$it" },
         )
     }
 
     @Test
-    fun `超过条数上限时保留 retention 并截断超长 HTML`() {
+    fun `超过旧条数上限时仍全部保留且不截断超长字段`() {
         val many = (1..2500).map { i -> item("u$i", day = i % 28 + 1) }
-        // 超过 MAX_FEED_DESCRIPTION_HTML_CHARS 时才截断，须大于上限
-        val hugeHtml = item("keep", day = 15, htmlLen = 200_000)
-        val out = FeedCacheItemsPersistence.prepareForPreferences(many + hugeHtml, setOf("keep"))
-        assertEquals(FeedCacheItemsPersistence.MAX_FEED_ITEMS_IN_PREFERENCES, out.size)
+        val hugeHtml = item(
+            link = "keep",
+            day = 15,
+            htmlLen = 200_000,
+            description = "d".repeat(5_000),
+            imageCount = 20,
+        )
+        val out = FeedCacheItemsPersistence.prepareForSave(many + hugeHtml)
+        assertEquals(2501, out.size)
         assertTrue(out.any { it.link == "keep" })
         val kept = out.first { it.link == "keep" }
-        assertEquals(FeedCacheItemsPersistence.MAX_FEED_DESCRIPTION_HTML_CHARS, kept.descriptionHtml?.length)
+        assertEquals(200_000, kept.descriptionHtml?.length)
+        assertEquals(5_000, kept.description.length)
+        assertEquals(20, kept.imageUrls.size)
     }
 
     @Test
-    fun `条数未超上限时原序按日期倒序`() {
+    fun `写入后按日期倒序`() {
         val a = item("a", day = 1)
         val b = item("b", day = 2)
-        val out = FeedCacheItemsPersistence.prepareForPreferences(listOf(a, b), emptySet())
+        val out = FeedCacheItemsPersistence.prepareForSave(listOf(a, b))
         assertEquals(listOf("b", "a"), out.map { it.link })
     }
 

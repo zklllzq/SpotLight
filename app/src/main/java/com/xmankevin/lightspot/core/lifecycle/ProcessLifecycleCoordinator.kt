@@ -6,6 +6,8 @@ import com.xmankevin.lightspot.core.migration.MigrationRunResult
 import com.xmankevin.lightspot.core.migration.VersionAwareMigrationEngine
 import com.xmankevin.lightspot.core.startup.ColdStartFeedHost
 import com.xmankevin.lightspot.core.startup.OnDeviceBackgroundQuietGate
+import com.xmankevin.lightspot.core.startup.StartupGate
+import com.xmankevin.lightspot.data.insight.profile.ReadingInsightCentroidCoordinator
 import com.xmankevin.lightspot.data.llm.InferenceBackendLabels
 import com.xmankevin.lightspot.data.llm.InferenceTaskCoordinator
 import com.xmankevin.lightspot.data.llm.LlmTaskRouter
@@ -156,6 +158,14 @@ class ProcessLifecycleCoordinator(
             Log.i(TAG, "hexagon probe quiet elapsed")
             runCatchingCancellable { hexagon.refresh() }
                 .onFailure { Log.e(TAG, "hexagon probe failed", it) }
+        }
+    }
+
+    /** 关注名对照平均常驻后台更新。等启动就绪（数据升级已跑完、首页已接手）再开始，不和冷启动抢读。 */
+    fun startReadingInsightCentroids(gate: StartupGate, centroids: ReadingInsightCentroidCoordinator) {
+        launchIo {
+            gate.awaitReady()
+            centroids.run()
         }
     }
 

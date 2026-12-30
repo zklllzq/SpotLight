@@ -49,9 +49,9 @@ object NotInterestedRssSourceCleanup {
             if (profile != null) {
                 val purged = purgeProfileThemes(profile.notInterestedThemes, rssNames, manualInputs)
                 if (purged != profile.notInterestedThemes) {
-                    stores.aiUserProfileDataStore.setProfile(
-                        profile.copy(notInterestedThemes = purged),
-                    )
+                    stores.aiUserProfileDataStore.updateProfile { current ->
+                        (current ?: profile).copy(notInterestedThemes = purged)
+                    }
                 }
             }
             // 标记待整理并立即唤醒：后台 consolidation 用新 builder（不含 RSS 源名）重建向量文本

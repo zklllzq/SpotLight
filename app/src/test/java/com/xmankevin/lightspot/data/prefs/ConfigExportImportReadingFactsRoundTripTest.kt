@@ -23,7 +23,8 @@ class ConfigExportImportReadingFactsRoundTripTest {
                     totalDwellMs = 12_000L,
                     wordCount = 800,
                     engagementRatio = 0.72f,
-                    triageLabel = InboxTriageLabelAtRead.NOW,
+                    heapId = "heap-chip",
+                    heapTitle = "芯片",
                 ),
             ),
             readingFactsUpdatedAtMillis = 1_700_000_100_000L,
@@ -37,7 +38,7 @@ class ConfigExportImportReadingFactsRoundTripTest {
         val round = parsed!!.aiUserProfile!!.toProfile()
         assertEquals(1, round.readingFacts.size)
         assertEquals("https://example.com/a", round.readingFacts.first().link)
-        assertEquals(InboxTriageLabelAtRead.NOW, round.readingFacts.first().triageLabel)
+        assertEquals("芯片", round.readingFacts.first().heapTitle)
         assertEquals(1_700_000_100_000L, round.readingFactsUpdatedAtMillis)
     }
 }

@@ -148,7 +148,7 @@ class CoilCacheCleanerHttpUrlsKeepTest {
         )
         val bodyGif = "https://cdn.example.com/fav-body-${System.nanoTime()}.gif"
         val blocks = listOf(ArticleBlock.ImageBlock(url = bodyGif))
-        feedCacheDataStore.saveItems(listOf(item), retentionLinks = setOf(link))
+        feedCacheDataStore.saveItems(listOf(item))
         feedRepository.saveArticleBlockCache(
             link,
             ArticleBlockCacheEntry(blockJson = ArticleBlockJson.toJson(blocks)),
@@ -182,7 +182,7 @@ class CoilCacheCleanerHttpUrlsKeepTest {
         )
         val bodyGif = "https://cdn.example.com/fav-body-collect-${System.nanoTime()}.gif"
         val blocks = listOf(ArticleBlock.ImageBlock(url = bodyGif))
-        feedCacheDataStore.saveItems(listOf(item), retentionLinks = setOf(link))
+        feedCacheDataStore.saveItems(listOf(item))
         feedRepository.saveArticleBlockCache(
             link,
             ArticleBlockCacheEntry(blockJson = ArticleBlockJson.toJson(blocks)),

@@ -22,6 +22,8 @@
 #   ./scripts/refresh-baseline-prof.sh                 # 调试包已走过进页套餐
 #   ./scripts/refresh-baseline-prof.sh --walk          # 先用 lsctl 在调试包上走进页套餐
 #   ./scripts/refresh-baseline-prof.sh --release-only  # 只刷新启动段
+#   ./scripts/refresh-baseline-prof.sh --walk --resume-landscape
+#       正式包冷启动和竖屏进页已经采过时，从横屏进页接着做，不重装采集包、不清配置
 #   ./scripts/refresh-baseline-prof.sh --walk --carry-from <旧 baseline-prof.txt>
 #   ANDROID_SERIAL=<serial> ./scripts/refresh-baseline-prof.sh
 #
@@ -174,7 +176,9 @@ if not files:
     print("missing")
     raise SystemExit
 data = json.loads(files[-1].read_text(encoding="utf-8"))
-screen = (((data.get("observe") or {}).get("ui") or {}).get("screen") or [])
+ui = ((data.get("observe") or {}).get("ui") or {})
+screen = ui.get("screen") or []
+hit_layer = str(ui.get("hitLayer") or "")
 tab_top = None
 node = None
 visible = []
@@ -190,7 +194,10 @@ for item in screen:
             float(item.get("top") or 0),
             float(item.get("bottom") or 0),
         ))
-if tab_nodes:
+# 横屏左侧栏的 TAB 上下排开，不能当成竖屏底栏。底栏判定只用于竖屏。
+tab_tops = [top for top, _ in tab_nodes]
+rail_tabs = hit_layer == "rail" or (bool(tab_tops) and max(tab_tops) - min(tab_tops) > 80)
+if tab_nodes and not rail_tabs:
     screen_bottom = max(bottom for _, bottom in tab_nodes)
     for top, bottom in tab_nodes:
         if top > screen_bottom * 0.75 and bottom > screen_bottom * 0.85:
@@ -234,7 +241,9 @@ files = sorted((root / "cli-sessions").glob("session-*/commands/*/response.json"
 if not files:
     raise SystemExit(1)
 data = json.loads(files[-1].read_text(encoding="utf-8"))
-screen = (((data.get("observe") or {}).get("ui") or {}).get("screen") or [])
+ui = ((data.get("observe") or {}).get("ui") or {})
+screen = ui.get("screen") or []
+hit_layer = str(ui.get("hitLayer") or "")
 tab_top = None
 node = None
 tab_nodes = []
@@ -247,7 +256,9 @@ for item in screen:
             float(item.get("top") or 0),
             float(item.get("bottom") or 0),
         ))
-if tab_nodes:
+tab_tops = [top for top, _ in tab_nodes]
+rail_tabs = hit_layer == "rail" or (bool(tab_tops) and max(tab_tops) - min(tab_tops) > 80)
+if tab_nodes and not rail_tabs:
     screen_bottom = max(bottom for _, bottom in tab_nodes)
     for top, bottom in tab_nodes:
         if top > screen_bottom * 0.75 and bottom > screen_bottom * 0.85:
@@ -561,15 +572,17 @@ lock_orientation() {
 
 WALK=0
 DEBUG_NAV=1
+RESUME_LANDSCAPE=0
 CARRY_FROM=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --walk) WALK=1; shift ;;
     --release-only) DEBUG_NAV=0; shift ;;
+    --resume-landscape) RESUME_LANDSCAPE=1; WALK=1; shift ;;
     --carry-from)
       [[ -f "${2:-}" ]] || { echo "--carry-from 需要已有的 baseline 文件" >&2; exit 2; }
       CARRY_FROM="$(cd "$(dirname "$2")" && pwd)/$(basename "$2")"; shift 2 ;;
-    -h|--help) sed -n '2,32p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,34p' "$0"; exit 0 ;;
     *) echo "未知参数: $1" >&2; exit 2 ;;
   esac
 done
@@ -600,19 +613,23 @@ fi
 
 hand_written > "$PROFILE"
 keep_screen_awake
-"$ROOT/scripts/install-release.sh" --build
-adb shell pm art clear-app-profiles "$PKG" >/dev/null
 remember_rotation
-for facing in portrait landscape; do
-  lock_orientation "$facing"
-  echo "正式包冷启动：$( [[ "$facing" == portrait ]] && echo 竖屏 || echo 横屏 ) ${COLLECT_RUNS} 次" >&2
-  if [[ "$facing" == landscape ]]; then
-    COLDSTART_FORCE_CANDYBAR_LANDSCAPE=1 \
+if [[ "$RESUME_LANDSCAPE" == 1 ]]; then
+  echo "从横屏进页接着做：不重装采集包、不清正式包配置" >&2
+else
+  "$ROOT/scripts/install-release.sh" --build
+  adb shell pm art clear-app-profiles "$PKG" >/dev/null
+  for facing in portrait landscape; do
+    lock_orientation "$facing"
+    echo "正式包冷启动：$( [[ "$facing" == portrait ]] && echo 竖屏 || echo 横屏 ) ${COLLECT_RUNS} 次" >&2
+    if [[ "$facing" == landscape ]]; then
+      COLDSTART_FORCE_CANDYBAR_LANDSCAPE=1 \
+        "$ROOT/scripts/coldstart-release.sh" --runs "$COLLECT_RUNS" --no-compare --out-dir "$TMP/coldstart-$facing"
+    else
       "$ROOT/scripts/coldstart-release.sh" --runs "$COLLECT_RUNS" --no-compare --out-dir "$TMP/coldstart-$facing"
-  else
-    "$ROOT/scripts/coldstart-release.sh" --runs "$COLLECT_RUNS" --no-compare --out-dir "$TMP/coldstart-$facing"
-  fi
-done
+    fi
+  done
+fi
 dump_profile "$PKG" "$TMP/release.prof.txt"
 python3 "$ROOT/scripts/baseline_prof_from_device.py" release "$MAPPING" "$TMP/release.prof.txt" "$TMP/startup.txt"
 python3 "$ROOT/scripts/baseline_prof_from_device.py" carry "$MAPPING" "$TMP/original.txt" "$TMP/carry.txt"
@@ -624,7 +641,11 @@ fi
 : > "$TMP/nav.txt"
 if [[ "$DEBUG_NAV" == 1 ]]; then
   if [[ "$WALK" == 1 ]]; then
-    for facing in portrait landscape; do
+    walk_facings=(portrait landscape)
+    if [[ "$RESUME_LANDSCAPE" == 1 ]]; then
+      walk_facings=(landscape)
+    fi
+    for facing in "${walk_facings[@]}"; do
       if [[ "$facing" == landscape ]]; then
         export LSCTL_FORCE_CANDYBAR_LANDSCAPE=1
       else

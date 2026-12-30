@@ -4,7 +4,6 @@ import com.xmankevin.lightspot.ui.unified.fade.pageBottomEdgeClearance
 import com.xmankevin.lightspot.ui.unified.icon.UnifiedIcon
 import com.xmankevin.lightspot.ui.unified.DisplayText
 import com.xmankevin.lightspot.ui.unified.animatedSettingsEntryContainerColor
-import com.xmankevin.lightspot.util.display.DisplayTextKind
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
@@ -45,8 +44,8 @@ import com.xmankevin.lightspot.debugpack.debugSettingsListItem
 import com.xmankevin.lightspot.ui.adaptive.LocalPaneActive
 import com.xmankevin.lightspot.ui.unified.ListItemPlacementAnimationSpec
 import com.xmankevin.lightspot.ui.unified.TopBarMode
-import com.xmankevin.lightspot.ui.unified.UnifiedAuroraLegendPalette
 import com.xmankevin.lightspot.ui.unified.UnifiedAuroraLegendItem
+import com.xmankevin.lightspot.ui.unified.unifiedAuroraLegendColor
 import com.xmankevin.lightspot.ui.unified.UnifiedHabitSummaryCard
 import com.xmankevin.lightspot.ui.unified.UnifiedOdometerDurationText
 import com.xmankevin.lightspot.ui.unified.UnifiedTopBar
@@ -163,9 +162,7 @@ fun SettingsScreen(
                                     legend = habitSummary.legend.map { item ->
                                         UnifiedAuroraLegendItem(
                                             label = item.label,
-                                            color = UnifiedAuroraLegendPalette[
-                                                item.colorIndex % UnifiedAuroraLegendPalette.size
-                                            ],
+                                            color = unifiedAuroraLegendColor(item.colorIndex),
                                         )
                                     },
                                     onClick = onMyAiProfileClick,

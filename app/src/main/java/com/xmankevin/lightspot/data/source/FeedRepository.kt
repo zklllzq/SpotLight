@@ -39,12 +39,8 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
 import android.util.Log
-import androidx.core.text.HtmlCompat
 import okhttp3.OkHttpClient
 import java.io.File
-import java.nio.charset.Charset
-import java.text.SimpleDateFormat
-import java.util.Locale
 import java.util.concurrent.TimeUnit
 
 import com.xmankevin.lightspot.data.article.ArticleDetailSnapshotRepository
@@ -150,7 +146,6 @@ class FeedRepository(
                 )
                 feedCache.saveItems(
                     merged.items,
-                    favorites,
                     sidecarPersistLinks = sidecarPersistItems.map { it.link }.toSet(),
                 )
             }
@@ -174,7 +169,7 @@ class FeedRepository(
                 parsePubDate = ::parsePubDate,
             )
             if (filtered.size != cached.size) {
-                feedCache.saveItems(filtered, favoriteLinks)
+                feedCache.saveItems(filtered)
             }
             removed
         }
@@ -195,7 +190,7 @@ class FeedRepository(
         val removed = withFeedListMutation {
             val cached = feedCache.getCachedItems()
             RssSubscriptionScopePolicy.unfavoritedOutsideSubscriptions(cached, favorites, sources).also { gone ->
-                if (gone.isNotEmpty()) feedCache.saveItems(cached.filter { it.link !in gone }, favorites, allowEmptyOverwrite = true)
+                if (gone.isNotEmpty()) feedCache.saveItems(cached.filter { it.link !in gone }, allowEmptyOverwrite = true)
             }
         }
         if (removed.isNotEmpty()) purgeRemovedFeedItemCaches(removed, rt.appContext)
@@ -223,7 +218,7 @@ class FeedRepository(
             }.toSet()
             if (removing.isEmpty()) return@withFeedListMutation emptySet()
             val filtered = cached.filter { it.link !in removing }
-            feedCache.saveItems(filtered, favorites)
+            feedCache.saveItems(filtered)
             removing
         }
         if (toRemove.isEmpty()) return@withContext emptySet()
@@ -250,7 +245,7 @@ class FeedRepository(
             }.map { it.link }.toSet()
             if (removing.isEmpty()) return@withFeedListMutation emptySet<String>() to emptySet<String>()
             val filtered = cached.filter { it.link !in removing }
-            feedCache.saveItems(filtered, favorites)
+            feedCache.saveItems(filtered)
             val placeholders = removing.filter { link ->
                 cached.any { it.link == link && NotInterestedFeedItemRecovery.isPlaceholderFeedItem(it) }
             }.toSet()
@@ -415,8 +410,7 @@ class FeedRepository(
             val cached = feedCache.getCachedItems()
             val filtered = cached.filter { it.link !in links }
             if (filtered.size != cached.size) {
-                val favorites = favoritesDataStore.getFavoriteLinks()
-                feedCache.saveItems(filtered, favorites)
+                feedCache.saveItems(filtered)
             }
         }
         purgeArticleSideCaches(links)
@@ -541,16 +535,11 @@ class FeedRepository(
                 "mergeFeedItemsToCache: dropped ${items.size - sanitized.size} NI stub items (not for main feed cache)",
             )
         }
-        val favorites = favoritesDataStore.getFavoriteLinks()
-        val retention = favorites + sanitized.map { it.link }.toSet()
         withFeedListMutation {
             val current = feedCache.getCachedItems()
             val byLink = current.associateBy { it.link }.toMutableMap()
             sanitized.forEach { byLink[it.link] = it }
-            feedCache.saveItems(
-                byLink.values.sortedByDescending { parsePubDate(it.pubDate) },
-                retention,
-            )
+            feedCache.saveItems(byLink.values.sortedByDescending { parsePubDate(it.pubDate) })
         }
     }
 

@@ -20,6 +20,8 @@ internal fun qualifyReadingInsightPhrase(
     val chars = dense.codePointCount(0, dense.length)
     if (chars !in 2..ReadingInsightPhraseMaxChars) return null
     if (FRAGMENT_HEAD.containsMatchIn(dense) || FRAGMENT_TAIL.containsMatchIn(dense)) return null
+    if (DATE_LIKE.containsMatchIn(dense)) return null
+    if (LATIN_STOPWORD.matches(dense)) return null
     if (sourceTitles.any { title -> isHardCutPrefix(text, title) }) return null
     return text
 }
@@ -53,8 +55,14 @@ private fun isHardCutPrefix(phrase: String, title: String): Boolean {
 
 private const val LegacyHardCutChars = 8
 /** 连字符夹在字母数字中间（GPT-5、Wi-Fi）时是名字的一部分，不断开。 */
-private val ClauseSplit = Regex("(?:[：:，,。；;！!？?｜|—\\s]|(?<![A-Za-z0-9])-|-(?![A-Za-z0-9]))+")
+private val ClauseSplit = Regex("(?:[：:，,。；;！!？?｜|—]|(?<![A-Za-z0-9])-|-(?![A-Za-z0-9]))+")
 private val ELLIPSIS = listOf("⋯", "…", "...")
 private val FRAGMENT_HEAD = Regex("^(?:[的了被并而但]|[对向就把因].{1,8}的)")
 private val FRAGMENT_TAIL = Regex("[的或被把欠]$")
-private val PhraseEdges = charArrayOf('「', '」', '"', '“', '”', '\'', ' ', '，', ',', '：', ':')
+/** 日期碎片。数字紧跟在字母后面的是版本号（GPT-5.5、iOS 26.2），是名字的一部分，不算日期。 */
+private val DATE_LIKE = Regex("""(?<![A-Za-z\d.])(?<![A-Za-z]-)\d{1,4}[./\-年]\d{1,2}""")
+private val LATIN_STOPWORD = Regex("(?i)(?:why|the|and|for|with|from|this|that|what|when|how)")
+private val PhraseEdges = charArrayOf(
+    '「', '」', '"', '“', '”', '\'', ' ', '，', ',', '：', ':',
+    '（', '）', '(', ')', '【', '】', '[', ']',
+)

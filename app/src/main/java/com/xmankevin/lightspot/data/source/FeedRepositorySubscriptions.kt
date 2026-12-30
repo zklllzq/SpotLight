@@ -49,8 +49,7 @@ suspend fun FeedRepository.renameSubscribedSourceOnCachedItems(
             next
         }
         if (!changed) return@withFeedListMutation
-        val favorites = favoritesDataStore.getFavoriteLinks()
-        feedCache.saveItems(renamed, favorites)
+        feedCache.saveItems(renamed)
         Log.i(FeedRepository.TAG, "renameSubscribedSourceOnCachedItems: ${previous.name} -> ${updated.name}")
     }
 }

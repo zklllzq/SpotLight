@@ -1,6 +1,8 @@
 package com.xmankevin.lightspot.data.prefs.sql
 
 import android.content.Context
+import android.database.Cursor
+import android.database.sqlite.SQLiteBlobTooBigException
 import android.os.Build
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
@@ -16,6 +18,7 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -142,12 +145,48 @@ internal class ListSqlTransactionStore(private val db: SQLiteDatabase) {
                 arrayOf(ns, after.ord.toString(), after.key),
             )
         }
-        return cursor.use { c ->
-            val out = ArrayList<SqlRow>(ROWS_BATCH_SIZE)
-            while (c.moveToNext()) {
-                out.add(SqlRow(c.getString(0), c.getLong(1), c.getLong(2), if (c.isNull(3)) null else c.getString(3)))
+        return try {
+            cursor.use { readRows(it, ROWS_BATCH_SIZE) }
+        } catch (_: SQLiteBlobTooBigException) {
+            // 这一批里有单行放不进游标窗口：先只取键列，再逐行取值。
+            val batch = if (after == null) {
+                db.rawQuery("SELECT k, ord, ts FROM entry WHERE ns = ? ORDER BY ord, k LIMIT $ROWS_BATCH_SIZE", arrayOf(ns))
+            } else {
+                db.rawQuery(
+                    "SELECT k, ord, ts FROM entry WHERE ns = ? AND (ord, k) > (CAST(? AS INTEGER), ?) " +
+                        "ORDER BY ord, k LIMIT $ROWS_BATCH_SIZE",
+                    arrayOf(ns, after.ord.toString(), after.key),
+                )
+            }.use { c ->
+                val out = ArrayList<SqlRow>(ROWS_BATCH_SIZE)
+                while (c.moveToNext()) out.add(SqlRow(c.getString(0), c.getLong(1), c.getLong(2), null))
+                out
             }
-            out
+            batch.map { it.copy(value = readValueInPieces(ns, it.key)) }
+        }
+    }
+
+    private fun readRows(c: Cursor, capacity: Int): List<SqlRow> {
+        val out = ArrayList<SqlRow>(capacity)
+        while (c.moveToNext()) {
+            out.add(SqlRow(c.getString(0), c.getLong(1), c.getLong(2), if (c.isNull(3)) null else c.getString(3)))
+        }
+        return out
+    }
+
+    /**
+     * 单行超过游标窗口（2MB）时整行取会抛 [SQLiteBlobTooBigException]。写入不截断正文，
+     * 带内嵌图片的长文就可能到这个量级，所以按字节分段取回再拼。
+     */
+    private fun readValueInPieces(ns: String, key: String): String? {
+        val bytes = ByteArrayOutputStream()
+        while (true) {
+            val piece = db.rawQuery(
+                "SELECT substr(CAST(v AS BLOB), CAST(? AS INTEGER), $VALUE_PIECE_BYTES) FROM entry WHERE ns = ? AND k = ?",
+                arrayOf((bytes.size() + 1).toString(), ns, key),
+            ).use { c -> if (!c.moveToFirst() || c.isNull(0)) null else c.getBlob(0) } ?: return null
+            bytes.write(piece)
+            if (piece.size < VALUE_PIECE_BYTES) return bytes.toString(Charsets.UTF_8.name())
         }
     }
 
@@ -165,13 +204,13 @@ internal class ListSqlTransactionStore(private val db: SQLiteDatabase) {
         val out = ArrayList<SqlRow>(keys.size)
         for (batch in keys.distinct().chunked(VALUE_BATCH_MAX_KEYS)) {
             val placeholders = batch.joinToString(",") { "?" }
-            db.rawQuery(
-                "SELECT k, ord, ts, v FROM entry WHERE ns = ? AND k IN ($placeholders)",
-                arrayOf(ns) + batch.toTypedArray(),
-            ).use { c ->
-                while (c.moveToNext()) {
-                    out.add(SqlRow(c.getString(0), c.getLong(1), c.getLong(2), if (c.isNull(3)) null else c.getString(3)))
-                }
+            out += try {
+                db.rawQuery(
+                    "SELECT k, ord, ts, v FROM entry WHERE ns = ? AND k IN ($placeholders)",
+                    arrayOf(ns) + batch.toTypedArray(),
+                ).use { readRows(it, batch.size) }
+            } catch (_: SQLiteBlobTooBigException) {
+                batch.mapNotNull { row(ns, it) }
             }
         }
         out.sortWith(compareBy<SqlRow> { it.ord }.thenBy { it.key })
@@ -232,6 +271,10 @@ internal class ListSqlTransactionStore(private val db: SQLiteDatabase) {
             batchBytes = 0L
         }
         for ((key, bytes) in sizes) {
+            if (bytes > VALUE_BATCH_BYTES) {
+                readValueInPieces(ns, key)?.let { block(mapOf(key to it)) }
+                continue
+            }
             if (batch.isNotEmpty() && (batchBytes + bytes > maxBytesPerQuery || batch.size >= VALUE_BATCH_MAX_KEYS)) flush()
             batch.add(key)
             batchBytes += bytes
@@ -245,11 +288,15 @@ internal class ListSqlTransactionStore(private val db: SQLiteDatabase) {
         return out
     }
 
-    fun row(ns: String, key: String): SqlRow? =
-        db.rawQuery("SELECT k, ord, ts, v FROM entry WHERE ns = ? AND k = ?", arrayOf(ns, key)).use { c ->
+    fun row(ns: String, key: String): SqlRow? = try {
+        db.rawQuery("SELECT k, ord, ts, v FROM entry WHERE ns = ? AND k = ?", arrayOf(ns, key))
+            .use { readRows(it, 1) }.firstOrNull()
+    } catch (_: SQLiteBlobTooBigException) {
+        db.rawQuery("SELECT k, ord, ts FROM entry WHERE ns = ? AND k = ?", arrayOf(ns, key)).use { c ->
             if (!c.moveToFirst()) null
-            else SqlRow(c.getString(0), c.getLong(1), c.getLong(2), if (c.isNull(3)) null else c.getString(3))
+            else SqlRow(c.getString(0), c.getLong(1), c.getLong(2), readValueInPieces(ns, key))
         }
+    }
 
     fun contains(ns: String, key: String): Boolean =
         db.rawQuery("SELECT 1 FROM entry WHERE ns = ? AND k = ? LIMIT 1", arrayOf(ns, key)).use { it.moveToFirst() }
@@ -320,7 +367,10 @@ internal class ListSqlTransactionStore(private val db: SQLiteDatabase) {
         /** SQLite 单条语句绑定参数上限 999，留出命名空间那一个。 */
         const val VALUE_BATCH_MAX_KEYS = 500
 
-        /** 资讯正文单行约 4KB、最大十几 KB；128 行一批在游标窗口内留足余量。 */
+        /** 分段取大字段时每段的字节数。 */
+        const val VALUE_PIECE_BYTES = 512 * 1024
+
+        /** 资讯正文单行约 4KB；128 行一批在游标窗口内留足余量，个别放不下的行分段取。 */
         const val ROWS_BATCH_SIZE = 128
     }
 }

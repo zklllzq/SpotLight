@@ -1,9 +1,13 @@
 package com.xmankevin.lightspot.data.llm.aiprofile
 
 import com.xmankevin.lightspot.data.insight.profile.AiUserProfile
+import com.xmankevin.lightspot.data.insight.profile.ReadingInsightMatchStores
 import com.xmankevin.lightspot.data.insight.profile.ReadingInsightPeriod
+import com.xmankevin.lightspot.data.insight.profile.loadReadingInsightMatchInputs
 import com.xmankevin.lightspot.data.insight.profile.qualifyReadingInsightPhrases
 import com.xmankevin.lightspot.data.insight.profile.readingInsightBlindSpots
+import com.xmankevin.lightspot.data.insight.profile.readingInsightFactsInMaxComputeWindow
+import com.xmankevin.lightspot.data.insight.profile.readingInsightFollowNeedles
 import com.xmankevin.lightspot.data.insight.profile.snapshotLabel
 import com.xmankevin.lightspot.data.insight.store.ReadingInsightSnapshot
 import com.xmankevin.lightspot.data.prefs.AiUserProfileDataStore
@@ -17,10 +21,13 @@ import java.util.UUID
 internal suspend fun generateReadingInsightLayer(
     store: AiUserProfileDataStore,
     profile: AiUserProfile,
+    stores: ReadingInsightMatchStores,
 ): Unit = PerfTrace.asyncSection("AiProfileRunner.generateReadingInsightLayer") {
     val nowMs = System.currentTimeMillis()
-    val sourceTitles = profile.readingFacts.map { it.title }
-    val topics = qualifyReadingInsightPhrases(profile.topFollowTopics.take(6), sourceTitles)
+    val windowFacts = readingInsightFactsInMaxComputeWindow(profile.readingFacts, nowMs)
+    val matchInputs = loadReadingInsightMatchInputs(stores, windowFacts)
+    val sourceTitles = windowFacts.map { it.title }
+    val topics = qualifyReadingInsightPhrases(readingInsightFollowNeedles(profile), sourceTitles)
     store.upsertInsightSnapshots(
         ReadingInsightPeriod.entries.map { period ->
             ReadingInsightSnapshot(
@@ -30,10 +37,11 @@ internal suspend fun generateReadingInsightLayer(
                 focusTopics = topics,
                 driftTopics = emptyList(),
                 blindSpots = readingInsightBlindSpots(
-                    facts = profile.readingFacts,
-                    followTopics = profile.topFollowTopics,
+                    facts = windowFacts,
+                    followTopics = readingInsightFollowNeedles(profile),
                     period = period,
                     nowMs = nowMs,
+                    matchInputs = matchInputs,
                 ),
             )
         },

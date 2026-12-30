@@ -53,13 +53,21 @@ class AiUserProfileDataStore(private val context: Context) : JsonPreferenceStore
 
     /** 写画像主体。洞察快照由 [upsertInsightSnapshots] 另写，这里按周期留较新的，不拿调用方手里的旧快照盖掉。 */
     suspend fun setProfile(profile: AiUserProfile) {
+        updateProfile { profile }
+    }
+
+    /** 在同一个事务里读改写画像主体。[transform] 拿到的是写入当时的画像，不会冲掉别处刚写下的阅读事实和组名。 */
+    suspend fun updateProfile(transform: (AiUserProfile?) -> AiUserProfile): AiUserProfile {
+        var written = AiUserProfile()
         update { current ->
-            profile.copy(
+            val next = transform(current)
+            next.copy(
                 readingInsightSnapshots = newestInsightSnapshots(
-                    profile.readingInsightSnapshots + current?.readingInsightSnapshots.orEmpty(),
+                    next.readingInsightSnapshots + current?.readingInsightSnapshots.orEmpty(),
                 ),
-            )
+            ).also { written = it }
         }
+        return written
     }
 
     val insightSnapshotsFlow: Flow<List<ReadingInsightSnapshot>> =

@@ -21,7 +21,10 @@ data class AiProfileReadingFactRecord(
     val totalDwellMs: Long,
     val wordCount: Int,
     val engagementRatio: Float,
-    val triageLabel: InboxTriageLabelAtRead = InboxTriageLabelAtRead.UNKNOWN,
+    val heapId: String = "",
+    val heapTitle: String = "",
+    /** 所在组被并进 [heapId] 之前的原组编号；没有合并时为空。 */
+    val mergedFromHeapId: String = "",
 )
 
 /** 速览「近期阅读」窗口（3 天），与 ReadLinks 数值对齐、命名独立。 */

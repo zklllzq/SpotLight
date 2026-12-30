@@ -101,6 +101,24 @@ class FeedItemsSqlStoreHtmlTest {
     }
 
     @Test
+    fun articleLargerThanCursorWindow_readsBackWhole() = runBlocking {
+        val hugeHtml = "<p>长文</p>" + "图文😀".repeat(400_000)
+        val huge = item("huge", html = hugeHtml)
+        val hugeInline = item("inline", description = "", html = hugeHtml)
+        val small = item("small")
+        newStore().replaceAll(listOf(huge, hugeInline, small))
+
+        val fresh = newStore()
+        assertEquals(hugeHtml, fresh.descriptionHtml(huge.link))
+        assertEquals(hugeHtml, fresh.descriptionHtmlFor(listOf(huge.link, small.link))[huge.link])
+        assertEquals(small.descriptionHtml, fresh.descriptionHtmlFor(listOf(huge.link, small.link))[small.link])
+        assertEquals(listOf("huge", "inline", "small"), fresh.readAll().map { it.link.substringAfterLast('/') })
+        assertEquals(hugeHtml, fresh.readAll()[1].descriptionHtml)
+        assertEquals(hugeHtml, newStore().readPrefix(2)[1].descriptionHtml)
+        assertEquals(2, db.query { it.rowsFor("feed_items", listOf(hugeInline.link, small.link)) }.size)
+    }
+
+    @Test
     fun searchText_stripsTagsLikeKeywordIndex() {
         assertEquals(" 标题 内容 ", FeedDescriptionHtmlPolicy.searchText("<h1>标题</h1>\n\n<p>内容</p>"))
     }

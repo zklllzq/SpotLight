@@ -372,6 +372,7 @@ internal fun HomeViewModel.installHomeInitTriageRun() {
                         persistedInboxHeapsThisRun = true
                         markInboxTriageCandidatePersisted(triageKeySnapshot)
                         persistDisplayedHomeSnapshot(feedItemsForWork())
+                        deps.insight.aiProfileReadingFactsWriter.rewriteHeapsFromCurrentTriage()
                     }
                     withContext(Dispatchers.IO) {
                         deps.process.inboxTriageDataStore.upsertTriageLabels(mergedBuckets)

@@ -264,6 +264,7 @@ internal fun HomeViewModel.persistUserRulesAndRefresh(
             )
         }
         persistDisplayedHomeSnapshot(feedItemsForWork())
+        deps.insight.aiProfileReadingFactsWriter.rewriteHeapsFromCurrentTriage()
     }
 }
 
@@ -367,6 +368,7 @@ private fun HomeViewModel.persistUserHeapEdit(
                 memberItems = heapMemberFeedItems(),
             )
             persistDisplayedHomeSnapshot(feedItemsForWork())
+            deps.insight.aiProfileReadingFactsWriter.rewriteHeapsFromCurrentTriage()
         }
     }
 }

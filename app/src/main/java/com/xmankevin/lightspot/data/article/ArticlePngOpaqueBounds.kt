@@ -25,18 +25,23 @@ internal fun opaqueCropOf(bitmap: Bitmap): ArticleOpaqueCropResult? {
         } else {
             null
         }
-        val bounds = if (pixels != null) boundsOf(pixels, width, height) else boundsByRow(soft)
         val tight = pixels?.let {
             ArticleImageBlockLayout.opaqueContentBox(it, width, height)
                 ?: ArticleImageBlockLayout.contentBoxIgnoringCornerColor(it, width, height)
         }
         val padded = tight != null && (tight[2] < width || tight[3] < height)
-        val transparent = padded || ArticleImageBlockLayout.hidesImageElevationForTransparentSamples(
-            bounds.transparentSamples,
-            bounds.samples,
+        val (transparentSamples, samples) = if (pixels != null) {
+            pixels.count { isTransparent(it) } to pixels.size
+        } else {
+            transparentSamplesByRow(soft)
+        }
+        // 只有透明像素达到 2% 才去掉圆角和投影。1px 透明边仍裁掉，但按普通内容图处理。
+        val hideChrome = ArticleImageBlockLayout.hidesImageElevationForTransparentSamples(
+            transparentSamples,
+            samples,
         )
         when {
-            !transparent -> null
+            !padded && !hideChrome -> null
             padded -> ArticleOpaqueCropResult(
                 crop = ArticleOpaqueCrop(
                     left = tight[0],
@@ -45,7 +50,7 @@ internal fun opaqueCropOf(bitmap: Bitmap): ArticleOpaqueCropResult? {
                     height = tight[3],
                     canvasWidth = width,
                     canvasHeight = height,
-                    hasTransparency = true,
+                    hasTransparency = hideChrome,
                 ),
                 piece = runCatching { Bitmap.createBitmap(soft, tight[0], tight[1], tight[2], tight[3]) }.getOrNull(),
             )
@@ -69,46 +74,20 @@ internal fun opaqueCropOf(bitmap: Bitmap): ArticleOpaqueCropResult? {
     }
 }
 
-private class PixelBounds {
-    var samples: Int = 0
-    var transparentSamples: Int = 0
+private fun isTransparent(pixel: Int): Boolean = ((pixel ushr 24) and 0xFF) < 16
 
-    fun hit(alpha: Int) {
-        samples++
-        if (alpha < 16) transparentSamples++
-    }
-}
-
-private fun boundsOf(pixels: IntArray, width: Int, height: Int): PixelBounds {
-    val bounds = PixelBounds()
-    val step = if (width.toLong() * height > 250_000L) 4 else 1
-    var y = 0
-    while (y < height) {
-        var x = 0
-        var i = y * width
-        while (x < width) {
-            bounds.hit((pixels[i] ushr 24) and 0xFF)
-            x += step
-            i += step
-        }
-        y += step
-    }
-    return bounds
-}
-
-private fun boundsByRow(bitmap: Bitmap): PixelBounds {
-    val bounds = PixelBounds()
+/** 大图不整份读进内存，按行抽样。返回透明样本数和总样本数。 */
+private fun transparentSamplesByRow(bitmap: Bitmap): Pair<Int, Int> {
     val step = if (bitmap.width.toLong() * bitmap.height > 250_000L) 4 else 1
     val row = IntArray(bitmap.width)
-    var y = 0
-    while (y < bitmap.height) {
+    var transparent = 0
+    var samples = 0
+    for (y in 0 until bitmap.height step step) {
         bitmap.getPixels(row, 0, bitmap.width, 0, y, bitmap.width, 1)
-        var x = 0
-        while (x < bitmap.width) {
-            bounds.hit((row[x] ushr 24) and 0xFF)
-            x += step
+        for (x in 0 until bitmap.width step step) {
+            samples++
+            if (isTransparent(row[x])) transparent++
         }
-        y += step
     }
-    return bounds
+    return transparent to samples
 }

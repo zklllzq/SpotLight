@@ -1,6 +1,0 @@
-07-06 12:33:11.069 D/UniMenuFix(  705): publish owner=java.lang.Object@5e7d4f anchor=IntRect.fromLTRB(2377, 114, 2484, 221) chromeHaze=true align=BiasAlignment(horizontalBias=1.0, verticalBias=-1.0)
-07-06 12:33:11.089 D/UniMenuFix(  705): OverlaySurface chromeHaze=true resolvedHaze=true resolvedHazeHash=25122879 overlayChromeHost=false topBarHaze=true frostedBackdrop=true overlayHaze=false pageContentHaze=true pageContentHazeHash=10339351 shell=true
-07-06 12:33:11.089 D/UniMenuFix(  705): OverlaySurface -> UnifiedChromeGlassBackground
-07-06 12:33:11.103 D/UniMenuFix(  705): OverlaySurface chromeHaze=true resolvedHaze=true resolvedHazeHash=25122879 overlayChromeHost=false topBarHaze=true frostedBackdrop=true overlayHaze=false pageContentHaze=true pageContentHazeHash=10339351 shell=true
-07-06 12:33:11.103 D/UniMenuFix(  705): OverlaySurface -> UnifiedChromeGlassBackground
-07-06 12:33:11.812 D/UniMenuFix(  705): markExpanded(false) owner=java.lang.Object@5e7d4f anchorZero=false

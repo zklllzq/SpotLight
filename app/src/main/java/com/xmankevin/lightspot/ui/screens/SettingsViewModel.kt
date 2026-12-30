@@ -4,15 +4,17 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.xmankevin.lightspot.AppContainer
+import com.xmankevin.lightspot.core.graph.readingInsightMatchStores
 import com.xmankevin.lightspot.data.insight.profile.AiUserProfile
+import com.xmankevin.lightspot.data.insight.profile.ReadingInsightCentroidStore
+import com.xmankevin.lightspot.data.insight.profile.ReadingInsightMatchStores
 import com.xmankevin.lightspot.data.insight.profile.ReadingInsightPeriod
+import com.xmankevin.lightspot.data.insight.profile.deriveReadingInsight
 import com.xmankevin.lightspot.data.insight.profile.hasPersistedProfile
-import com.xmankevin.lightspot.data.insight.profile.readingInsightLiveBlindSpots
-import com.xmankevin.lightspot.data.insight.profile.readingInsightPeriodMetrics
+import com.xmankevin.lightspot.data.insight.profile.loadReadingInsightMatchInputs
 import com.xmankevin.lightspot.data.insight.profile.qualifyReadingInsightPhrases
-import com.xmankevin.lightspot.data.insight.profile.readingInsightShareTopics
+import com.xmankevin.lightspot.data.insight.profile.readingInsightFactsInComputeWindow
 import com.xmankevin.lightspot.data.insight.profile.readingInsightShortHeadline
-import com.xmankevin.lightspot.data.insight.profile.readingInsightTopicShares
 import com.xmankevin.lightspot.data.insight.profile.readingInsightWeekChangeLine
 import com.xmankevin.lightspot.data.insight.profile.snapshotLabel
 import com.xmankevin.lightspot.data.insight.store.ReadingInsightSnapshot
@@ -29,6 +31,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -48,9 +51,13 @@ data class SettingsHabitSummary(
     val legend: List<SettingsHabitLegendItem> = emptyList(),
 )
 
+private val NotGeneratedHabitSummary =
+    SettingsHabitSummary(generated = false, summary = "", readCount = 0, averageDepth = 0f)
+
 data class SettingsViewModelDependencies(
     val usageRuntime: AppUsageDurationRuntime,
     val profileStore: AiUserProfileDataStore,
+    val matchStores: ReadingInsightMatchStores,
 )
 
 class SettingsViewModel(
@@ -67,19 +74,12 @@ class SettingsViewModel(
         deps.profileStore.profileFlow,
         deps.profileStore.insightSnapshotsFlow,
         studyVisible,
-    ) { profile, snapshots, _ ->
+        ReadingInsightCentroidStore.centroids,
+    ) { profile, snapshots, _, _ -> profile to snapshots }
         // 回到书房时按当前时间重算，跨周后不停在上一周的数。
-        buildHabitSummary(profile, snapshots)
-    }.flowOn(computeDispatcher).stateIn(
-        viewModelScope,
-        SharingStarted.WhileSubscribed(5_000),
-        SettingsHabitSummary(
-            generated = false,
-            summary = "",
-            readCount = 0,
-            averageDepth = 0f,
-        ),
-    )
+        .map { (profile, snapshots) -> buildHabitSummary(profile, snapshots) }
+        .flowOn(computeDispatcher)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), NotGeneratedHabitSummary)
 
     init {
         viewModelScope.launch {
@@ -106,60 +106,43 @@ class SettingsViewModel(
         )
     }
 
-    private fun buildHabitSummary(
+    /** 固定算本周；本周还没读过也照本周写，不换成别的周期。习惯页选「本周」读的是同一份结果。 */
+    private suspend fun buildHabitSummary(
         profile: AiUserProfile?,
         snapshots: List<ReadingInsightSnapshot>,
     ): SettingsHabitSummary {
-        val generated = profile.hasPersistedProfile() && snapshots.isNotEmpty()
-        if (!generated) {
-            return SettingsHabitSummary(generated = false, summary = "", readCount = 0, averageDepth = 0f)
-        }
-        val now = System.currentTimeMillis()
+        if (!profile.hasPersistedProfile() || snapshots.isEmpty()) return NotGeneratedHabitSummary
+        val nowMs = System.currentTimeMillis()
         val facts = profile?.readingFacts.orEmpty()
-        val metrics = readingInsightPeriodMetrics(
-            facts = facts,
+        val week = deriveReadingInsight(
             period = ReadingInsightPeriod.THIS_WEEK,
-            nowMs = now,
-            generated = snapshots.hasPeriod(ReadingInsightPeriod.THIS_WEEK),
-        )
-        val lastWeek = readingInsightPeriodMetrics(
-            facts = facts,
-            period = ReadingInsightPeriod.LAST_WEEK,
-            nowMs = now,
-            generated = snapshots.hasPeriod(ReadingInsightPeriod.LAST_WEEK),
-        )
-        val week = snapshots.ofPeriod(ReadingInsightPeriod.THIS_WEEK) ?: snapshots.first()
-        val month = snapshots.ofPeriod(ReadingInsightPeriod.LAST_30_DAYS) ?: week
-        val liveBlindSpots = readingInsightLiveBlindSpots(
             facts = facts,
             profile = profile,
-            snapshot = week,
-            period = ReadingInsightPeriod.THIS_WEEK,
-            nowMs = now,
+            snapshots = snapshots,
+            nowMs = nowMs,
+            matchInputs = loadReadingInsightMatchInputs(
+                stores = deps.matchStores,
+                facts = readingInsightFactsInComputeWindow(facts, ReadingInsightPeriod.THIS_WEEK, nowMs),
+            ),
         )
-        val sourceTitles = facts.map { it.title }
-        val shareTopics = readingInsightShareTopics(week, profile, sourceTitles)
-        val shares = readingInsightTopicShares(
-            facts = facts,
-            topics = shareTopics,
-            period = ReadingInsightPeriod.THIS_WEEK,
-            nowMs = now,
-        )
+        val month = snapshots.ofPeriod(ReadingInsightPeriod.LAST_30_DAYS)
         return SettingsHabitSummary(
             generated = true,
             summary = readingInsightShortHeadline(
-                topics = shareTopics.ifEmpty { qualifyReadingInsightPhrases(month.focusTopics, sourceTitles) },
+                topics = week.shareTopics.ifEmpty {
+                    qualifyReadingInsightPhrases(month?.focusTopics.orEmpty(), facts.map { it.title })
+                },
             ),
-            readCount = metrics.readCount,
-            averageDepth = metrics.averageDepth,
+            readCount = week.metrics.readCount,
+            averageDepth = week.metrics.averageDepth,
             kicker = "本周我的习惯",
             changeLine = readingInsightWeekChangeLine(
-                thisWeekCount = metrics.readCount,
-                lastWeekCount = lastWeek.readCount,
-                drift = qualifyReadingInsightPhrases(week.driftTopics, sourceTitles).firstOrNull().orEmpty(),
+                thisWeekCount = week.metrics.readCount,
+                lastWeekCount = week.contrastMetrics.readCount,
+                drift = week.driftRows.firstOrNull()?.value.orEmpty(),
             ),
-            blindSpotCount = liveBlindSpots.size,
-            legend = shares.mapIndexed { index, share ->
+            blindSpotCount = week.blindSpots.size,
+            legend = week.topicShares.mapIndexed { index, share ->
                 SettingsHabitLegendItem("${share.topic} ${share.percent}%", index)
             },
         )
@@ -167,8 +150,6 @@ class SettingsViewModel(
 
     private fun List<ReadingInsightSnapshot>.ofPeriod(period: ReadingInsightPeriod) =
         firstOrNull { it.periodLabel == period.snapshotLabel }
-
-    private fun List<ReadingInsightSnapshot>.hasPeriod(period: ReadingInsightPeriod) = ofPeriod(period) != null
 
     companion object {
         fun Factory(): ViewModelProvider.Factory =
@@ -179,6 +160,7 @@ class SettingsViewModel(
                         SettingsViewModelDependencies(
                             usageRuntime = com.xmankevin.lightspot.core.graph.UsageDurationGraph.requireRuntime(),
                             profileStore = AppContainer.aiUserProfileDataStore,
+                            matchStores = readingInsightMatchStores(AppContainer),
                         ),
                     ) as T
             }

@@ -81,7 +81,6 @@ internal val ClassSuffixLegacyAllowlist: Set<String> = setOf(
     "data/article/ArticleFullscreenGalleryAnchorRegistry.kt#ArticleFullscreenGalleryAnchorRegistry",
     "data/article/ArticleFullscreenImageSeed.kt#ArticleFullscreenImageSeed",
     "data/article/ArticleImageBlockLayout.kt#ArticleImageBlockLayout",
-    "data/article/ArticlePngOpaqueBounds.kt#PixelBounds",
     "data/article/ArticlePresentationTab.kt#ArticlePresentationTab",
     "data/article/ArticleReloadUiMessages.kt#ArticleReloadUiMessages",
     "data/article/ArticleSnapshotBackfill.kt#ArticleSnapshotBackfill",

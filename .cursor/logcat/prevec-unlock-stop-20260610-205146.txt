@@ -1,3 +1,0 @@
-06-10 20:51:52.094 12868 12868 I LightSpot/VectorPrecompute: gateState[ensureRunning-app-init-start]: uiInteractive=false appForeground=false screenInteractive=true backgroundPaused=false pendingCount=0 hasFgTask=false runningFg=0 aiSummary=false aiInsightJob=false
-06-10 20:51:52.094 12868 12868 I LightSpot/VectorPrecompute: ensureRunning: app-init (starting job)
-06-10 20:51:52.095 12868 12868 I LightSpot/VectorPrecompute: screenInteractive=true powerInteractive=true keyguardLocked=false

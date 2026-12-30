@@ -2,10 +2,8 @@ package com.xmankevin.lightspot.ui.screens
 
 import com.xmankevin.lightspot.ui.business.feed.rememberForLink
 import android.widget.Toast
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -228,6 +226,7 @@ fun MyAiProfileScreen(
                                 factTitle = entry.fact.title,
                                 feedTitle = entry.feedItem.title,
                             ),
+                            liveLabel = uiState.triageLabelsByLink[entry.feedItem.link],
                             onClick = { viewModel.onReadingFactClick(entry.feedItem.link) },
                             modifier = insightItemMotion(),
                         )
@@ -370,9 +369,12 @@ internal fun resolveReadingFactFormattedTitle(
     return displayCopyForUi(raw, DisplayTextKind.Title)
 }
 
-internal fun buildReadingFactMetaPreview(fact: AiProfileReadingFactRecord): FeedCardMetaPreview {
+internal fun buildReadingFactMetaPreview(
+    fact: AiProfileReadingFactRecord,
+    liveLabel: InboxTriageLabelAtRead? = null,
+): FeedCardMetaPreview {
     return FeedCardMetaPreview(
-        label = triageLabelText(fact.triageLabel),
+        label = liveLabel?.let(::triageLabelText).orEmpty(),
         body = "阅读深度 ${(fact.engagementRatio * 100).toInt()}%",
         icon = Icons.AutoMirrored.Outlined.MenuBook,
     )
@@ -385,6 +387,7 @@ internal fun MyAiProfileReadingFeedRow(
     isRead: Boolean,
     isFavorited: Boolean,
     formattedTitle: String,
+    liveLabel: InboxTriageLabelAtRead? = null,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -400,7 +403,7 @@ internal fun MyAiProfileReadingFeedRow(
             isRead = isRead,
             isFavorited = isFavorited,
             formattedTitle = formattedTitle,
-            cardMetaPreview = buildReadingFactMetaPreview(entry.fact),
+            cardMetaPreview = buildReadingFactMetaPreview(entry.fact, liveLabel),
             onClick = onClick,
         )
     }
@@ -411,5 +414,5 @@ private fun triageLabelText(label: InboxTriageLabelAtRead): String = when (label
     InboxTriageLabelAtRead.NOW -> "立即读"
     InboxTriageLabelAtRead.LATER -> "稍后"
     InboxTriageLabelAtRead.SKIP -> "跳过"
-    InboxTriageLabelAtRead.UNKNOWN -> "未分流"
+    InboxTriageLabelAtRead.UNKNOWN -> ""
 }

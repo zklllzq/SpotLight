@@ -1,4 +1,8 @@
 package com.xmankevin.lightspot.data.llm.prevec
+
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
+
 /**
  * 向量存储抽象（可对接 sqlite-vec / SQLite-Vector 等）。
  * 用于本地缓存向量化与 KNN 检索、语义搜索。
@@ -42,6 +46,12 @@ interface VectorStore {
      * 用来判断收藏一句话 / 译文是不是在这条向量之后才出现。
      */
     suspend fun updatedAtByIds(ids: Set<String>): Map<String, Long> = emptyMap()
+
+    /**
+     * 已存向量增删改时递增。对照向量平均靠这个在后台重算，不在打开页面时现场编码。
+     * 默认实现不变化，占位库与测试替身可沿用。
+     */
+    fun contentRevisionFlow(): Flow<Long> = flowOf(0L)
 
     /**
      * 返回当前存储的全部向量 id；用于升级迁移（VectorStore → VectorizedLinksDataStore）。

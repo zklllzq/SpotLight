@@ -100,6 +100,7 @@ fun MyAiProfileReadingMoreScreen(
                         factTitle = entry.fact.title,
                         feedTitle = entry.feedItem.title,
                     ),
+                    liveLabel = uiState.triageLabelsByLink[entry.feedItem.link],
                     onClick = { viewModel.onReadingFactClick(entry.feedItem.link) },
                 )
             }

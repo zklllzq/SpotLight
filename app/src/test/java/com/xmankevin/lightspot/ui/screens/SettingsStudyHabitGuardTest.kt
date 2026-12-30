@@ -28,6 +28,7 @@ class SettingsStudyHabitGuardTest {
         assertTrue(habit >= 0 && llm >= 0 && habit < llm)
         assertTrue(src.hasCode("UnifiedHabitSummaryCard") || src.hasCode("habitSummary"))
         assertTrue(src.hasCode("UnifiedHabitSummaryCard("))
+        assertTrue(src.hasCode("unifiedAuroraLegendColor(item.colorIndex)"))
     }
 
     @Test

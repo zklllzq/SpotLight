@@ -51,6 +51,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.Image
 import androidx.compose.ui.graphics.graphicsLayer
@@ -58,16 +59,12 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.text.Placeholder
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.roundToIntRect
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.em
-import androidx.compose.ui.unit.sp
 import com.xmankevin.lightspot.data.model.ArticleBlock
 import com.xmankevin.lightspot.data.model.FeedItem
 import com.xmankevin.lightspot.BuildConfig
@@ -88,9 +85,7 @@ import com.xmankevin.lightspot.util.image.BitmapContentAnalyzer
 import com.xmankevin.lightspot.util.display.DisplayTextKind
 import com.xmankevin.lightspot.ui.business.media.ArticleImagePipeline
 import com.xmankevin.lightspot.ui.business.media.LocalArticleMedia
-import androidx.compose.material3.Surface
 import androidx.compose.runtime.setValue
-import kotlin.math.roundToInt
 
 
 
@@ -556,8 +551,7 @@ internal fun ImageBlockView(
                                 reportedWidth = width
                                 reportedHeight = height
                                 ArticleOpaqueCropCache.bitmap(block.url)?.let { hdBitmap = it }
-                                hidePngShadow = ArticleOpaqueCropCache.get(block.url)?.hasTransparency == true ||
-                                    ArticleOpaqueCropCache.bitmap(block.url) != null
+                                hidePngShadow = ArticleOpaqueCropCache.get(block.url)?.hasTransparency == true
                                 updateImageAspectRatioIfNeeded(
                                     block,
                                     resolvedAspectRatio,
@@ -585,6 +579,7 @@ internal fun ImageBlockView(
                                     contentDescription = block.caption,
                                     modifier = Modifier
                                         .fillMaxSize()
+                                        .then(if (plainImage) Modifier else Modifier.clip(imageShape))
                                         .graphicsLayer { alpha = svgRevealAlpha },
                                     contentScale = ContentScale.Fit,
                                 )

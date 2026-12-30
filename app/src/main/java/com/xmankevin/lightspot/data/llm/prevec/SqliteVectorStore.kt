@@ -6,6 +6,9 @@ import com.xmankevin.lightspot.BuildConfig
 import com.xmankevin.lightspot.data.llm.aisearch.PackedVectorIndex
 import com.xmankevin.lightspot.data.llm.aisearch.PackedVectorSnapshot
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.nio.ByteBuffer
@@ -47,6 +50,7 @@ class SqliteVectorStore(
     private var packedDirty: Boolean = false
     @Volatile
     private var packedPersistScheduled: Boolean = false
+    private val contentRevision = MutableStateFlow(0L)
     private val packedPersistExecutor: ScheduledExecutorService by lazy {
         Executors.newSingleThreadScheduledExecutor { r ->
             Thread(r, "VectorPackedPersist").apply { isDaemon = true }
@@ -396,6 +400,7 @@ class SqliteVectorStore(
                 packedIndex.insert(id, normalize(vector))
                 schedulePackedPersist()
             }
+            contentRevision.update { it + 1L }
         }
     }
 
@@ -465,6 +470,7 @@ class SqliteVectorStore(
                 packedIndex.removeIds(ids)
                 schedulePackedPersist()
             }
+            contentRevision.update { it + 1L }
         }
     }
 
@@ -539,8 +545,11 @@ class SqliteVectorStore(
             } finally {
                 d.endTransaction()
             }
+            contentRevision.update { it + 1L }
         }
     }
+
+    override fun contentRevisionFlow(): Flow<Long> = contentRevision
 
     private fun floatArrayToBlob(arr: FloatArray): ByteArray {
         val buf = ByteBuffer.allocate(4 * arr.size).order(ByteOrder.LITTLE_ENDIAN)

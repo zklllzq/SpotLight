@@ -71,12 +71,27 @@ internal val UnifiedAuroraBlobAmber = Color(0xFFFBBF24)
 internal val UnifiedAuroraBlobViolet = Color(0xFFA78BFA)
 internal val UnifiedAuroraBlobTeal = Color(0xFF2DD4BF)
 internal val UnifiedAuroraBlobBlue = Color(0xFF337EFF)
+internal val UnifiedAuroraLegendRed = Color(0xFFF87171)
+internal val UnifiedAuroraLegendOrange = Color(0xFFFB923C)
+internal val UnifiedAuroraLegendLime = Color(0xFF84CC16)
+internal val UnifiedAuroraLegendFuchsia = Color(0xFFE879F9)
+internal val UnifiedAuroraLegendIndigo = Color(0xFF818CF8)
+internal val UnifiedAuroraLegendSky = Color(0xFF38BDF8)
 internal val UnifiedAuroraLegendPalette = listOf(
     UnifiedAuroraBlobAmber,
     UnifiedAuroraBlobViolet,
     UnifiedAuroraBlobTeal,
     UnifiedAuroraBlobBlue,
+    UnifiedAuroraLegendRed,
+    UnifiedAuroraLegendOrange,
+    UnifiedAuroraLegendLime,
+    UnifiedAuroraLegendFuchsia,
+    UnifiedAuroraLegendIndigo,
+    UnifiedAuroraLegendSky,
 )
+
+internal fun unifiedAuroraLegendColor(colorIndex: Int): Color =
+    UnifiedAuroraLegendPalette[colorIndex.mod(UnifiedAuroraLegendPalette.size)]
 
 @Composable
 fun UnifiedAuroraHabitCard(

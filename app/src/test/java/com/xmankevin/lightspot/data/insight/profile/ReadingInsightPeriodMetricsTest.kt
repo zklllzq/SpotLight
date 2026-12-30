@@ -1,6 +1,7 @@
 package com.xmankevin.lightspot.data.insight.profile
 
 import com.xmankevin.lightspot.data.insight.store.ReadingInsightSnapshot
+import com.xmankevin.lightspot.data.model.FeedItem
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -97,15 +98,13 @@ class ReadingInsightPeriodMetricsTest {
     fun derived_conclusionFollowsLiveReadsNotStoredText() {
         val now = 1_700_000_000_000L
         val week = readingInsightPeriodStartMs(ReadingInsightPeriod.THIS_WEEK, now)
-        val derived = deriveReadingInsight(
+        val derived = deriveForHabitPage(
             requestedPeriod = ReadingInsightPeriod.THIS_WEEK,
             facts = listOf(fact("a", week + 1_000L, 0.4f), fact("b", week + 2_000L, 0.4f)),
             profile = null,
             snapshots = listOf(
                 ReadingInsightSnapshot(id = "s", periodLabel = "本周", suggestions = listOf("这一周读了 1 篇，平均深度 40%")),
             ),
-            cachedItems = emptyList(),
-            readLinks = emptySet(),
             nowMs = now,
         )
         assertEquals(2, derived.metrics.readCount)
@@ -116,18 +115,32 @@ class ReadingInsightPeriodMetricsTest {
     fun derived_fallsBackToAvailablePeriodAndKeepsFillOrder() {
         val now = 1_700_000_000_000L
         val lastWeek = readingInsightPeriodStartMs(ReadingInsightPeriod.LAST_WEEK, now)
-        val derived = deriveReadingInsight(
+        val derived = deriveForHabitPage(
             requestedPeriod = ReadingInsightPeriod.THIS_WEEK,
             facts = listOf(fact("端侧 AI 进展", lastWeek + 1_000L, 0.6f)),
             profile = null,
             snapshots = emptyList(),
-            cachedItems = emptyList(),
-            readLinks = emptySet(),
             nowMs = now,
         )
         assertEquals(ReadingInsightPeriod.LAST_WEEK, derived.period)
         assertEquals("还没有这个周期的洞察", derived.metrics.emptyLabel)
-        assertEquals(derived.blindSpots.size, derived.fillLinks.size)
+        assertEquals(
+            derived.blindSpots.size,
+            readingInsightBlindSpotFillLinks(derived.blindSpots, emptyList()).size,
+        )
+    }
+
+    @Test
+    fun computeWindow_dropsFactsOlderThanPeriodAndContrast() {
+        val now = 1_700_000_000_000L
+        val day = 24L * 60L * 60L * 1000L
+        val weekStart = readingInsightPeriodStartMs(ReadingInsightPeriod.THIS_WEEK, now)
+        val facts = listOf(
+            fact("in-week", weekStart + 1_000L, 0.5f),
+            fact("too-old", now - 20L * day, 0.5f),
+        )
+        val window = readingInsightFactsInComputeWindow(facts, ReadingInsightPeriod.THIS_WEEK, now)
+        assertEquals(listOf("in-week"), window.map { it.link })
     }
 
     @Test
@@ -274,6 +287,22 @@ class ReadingInsightPeriodMetricsTest {
     }
 
     @Test
+    fun fillArticle_skipsFavoriteEvenIfUnread() {
+        val links = readingInsightBlindSpotFillLinks(
+            blindSpots = listOf("芯片"),
+            candidates = readingInsightFillCandidateItems(
+                cachedItems = listOf(
+                    FeedItem(title = "芯片进展", link = "fav", description = "", pubDate = "", source = ""),
+                    FeedItem(title = "芯片路线", link = "unread", description = "", pubDate = "", source = ""),
+                ),
+                readLinks = emptySet(),
+                favoriteLinks = setOf("fav"),
+            ),
+        )
+        assertEquals(listOf("unread"), links)
+    }
+
+    @Test
     fun fillArticle_matchesDescriptionWhenTitleMisses() {
         val link = pickUnreadBlindSpotArticle(
             unreadLinks = listOf("unread-desc"),
@@ -304,38 +333,6 @@ class ReadingInsightPeriodMetricsTest {
         assertEquals("这一周你读得更深了", line)
     }
 
-    @Test
-    fun driftRows_splitWarmingAndCooling() {
-        val rows = readingInsightDriftRows(listOf("端侧 AI 升温", "折叠屏 退潮"))
-        assertEquals("在升温", rows[0].label)
-        assertEquals("端侧 AI", rows[0].value)
-        assertEquals("在退潮", rows[1].label)
-        assertEquals("折叠屏", rows[1].value)
-    }
-
-    @Test
-    fun snapshotDriftRows_capsWarmingAndCoolingSeparately() {
-        val rows = readingInsightDriftRows(
-            listOf(
-                "端侧 AI 升温",
-                "折叠屏 升温",
-                "开源工具 升温",
-                "功耗散热 升温",
-                "影像算法 升温",
-                "旧主题甲 退潮",
-                "旧主题乙 退潮",
-                "旧主题丙 退潮",
-                "旧主题丁 退潮",
-                "旧主题戊 退潮",
-            ),
-        )
-        assertEquals(4, rows.count { it.label == "在升温" })
-        assertEquals(4, rows.count { it.label == "在退潮" })
-        assertEquals(8, rows.size)
-        assertTrue(rows.none { it.value == "影像算法" })
-        assertTrue(rows.none { it.value == "旧主题戊" })
-    }
-
     private fun fact(link: String, at: Long, depth: Float) = AiProfileReadingFactRecord(
         link = link,
         title = link,
@@ -347,8 +344,36 @@ class ReadingInsightPeriodMetricsTest {
 
     @Test
     fun phrases_keepHyphenatedNamesWhole() {
-        assertEquals("GPT-5", readingInsightPhraseFromTitle("GPT-5 发布"))
+        assertEquals("GPT-5 发布", readingInsightPhraseFromTitle("GPT-5 发布"))
         assertEquals("华为新机", readingInsightPhraseFromTitle("华为新机 - 首发评测"))
+        assertEquals(null, readingInsightPhraseFromTitle("Why Apple released a new chip"))
+        assertEquals(null, qualifyReadingInsightPhrase("Why"))
+        assertEquals(null, qualifyReadingInsightPhrase("12.27）"))
+        assertEquals(null, qualifyReadingInsightPhrase("12.27"))
+        assertEquals(null, qualifyReadingInsightPhrase("2026-12-27"))
+        assertEquals(null, qualifyReadingInsightPhrase("早报 12.27"))
+    }
+
+    @Test
+    fun phrases_keepVersionedProductNames() {
+        listOf("GPT-5.5", "GPT 5.5", "iOS 26.2", "DeepSeek V4.1", "Claude 5.6 发布").forEach { name ->
+            assertEquals(name, qualifyReadingInsightPhrase(name))
+        }
+    }
+
+    @Test
+    fun fillArticle_usesSamePeerTextAsReadingFact() {
+        val description = "前言".repeat(120) + "折叠屏铰链"
+        val link = pickUnreadBlindSpotArticle(
+            unreadLinks = listOf("late-desc"),
+            readLinks = emptySet(),
+            blindSpots = listOf("折叠屏"),
+            titlesByLink = mapOf("late-desc" to "今日要闻"),
+            descriptionsByLink = mapOf("late-desc" to description),
+        )
+        assertNull(link)
+        val factPeer = buildPeerMatchTextForReadingFact("今日要闻", description)
+        assertTrue(factPeer.contains("折叠屏").not())
     }
 
     @Test

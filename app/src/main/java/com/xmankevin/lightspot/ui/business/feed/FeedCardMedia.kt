@@ -1,6 +1,5 @@
 package com.xmankevin.lightspot.ui.business.feed
 
-import androidx.compose.foundation.Image
 import com.xmankevin.lightspot.ui.unified.icon.UnifiedIcon
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -14,7 +13,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import com.xmankevin.lightspot.ui.unified.icon.AppIconStore as Icons
-import androidx.compose.material3.Card
 import com.xmankevin.lightspot.data.image.scheduleImageCachePersistFromCoil
 import com.xmankevin.lightspot.ui.unified.UnifiedCircleButton
 import androidx.compose.material3.MaterialTheme
@@ -29,7 +27,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -51,7 +48,6 @@ import com.xmankevin.lightspot.ui.screens.home.shouldDeferFeedCoverResolve
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -65,14 +61,12 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.xmankevin.lightspot.data.article.SummaryOnlyArticlePolicy
-import com.xmankevin.lightspot.R
 import com.xmankevin.lightspot.data.model.FeedItem
 import coil3.compose.AsyncImage
 import coil3.network.NetworkHeaders
 import coil3.network.httpHeaders
 import coil3.request.ImageRequest
 import coil3.request.bitmapConfig
-import com.xmankevin.lightspot.ui.unified.DisplayText
 import com.xmankevin.lightspot.ui.unified.display.displayCopyForUi
 import com.xmankevin.lightspot.util.display.DisplayTextKind
 import com.xmankevin.lightspot.util.network.UrlOriginUtil
@@ -443,10 +437,12 @@ internal fun FeedCardMetaPreviewLine(
         text = buildAnnotatedString {
             appendInlineContent("feedCardMetaIcon", "\uFFFC")
             append(" ")
-            withStyle(SpanStyle(color = labelColor, fontWeight = FontWeight.Bold)) {
-                append(preview.label)
+            if (preview.label.isNotBlank()) {
+                withStyle(SpanStyle(color = labelColor, fontWeight = FontWeight.Bold)) {
+                    append(preview.label)
+                }
+                append(" ")
             }
-            append(" ")
             withStyle(SpanStyle(color = bodyColor)) {
                 append(displayCopyForUi(preview.body, DisplayTextKind.Description))
             }

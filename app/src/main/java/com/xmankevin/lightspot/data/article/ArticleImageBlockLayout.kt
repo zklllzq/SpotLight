@@ -235,8 +235,8 @@ internal object ArticleImageBlockLayout {
     }
 
     /**
-     * 抽样里接近全透明的像素达到 2% 才去掉投影。
-     * 边缘抗锯齿（alpha 仍较高）不算，避免不透明 PNG 丢掉阴影。
+     * 接近全透明的像素达到 2% 才去掉圆角和投影。
+     * 1px 透明边、边缘抗锯齿都不算，避免普通内容图丢掉图片组件外观。
      */
     fun hidesImageElevationForTransparentSamples(transparentSamples: Int, sampled: Int): Boolean {
         if (sampled <= 0 || transparentSamples <= 0) return false
@@ -259,7 +259,8 @@ internal object ArticleImageBlockLayout {
 
 /**
  * 透明画布里真正有像素的那一块。布局跟这块走，绘制时也只露出这块。
- * [hasTransparency] 为真时正文不再给这块图加投影，避免透明像素后面露出两层大小不同的阴影矩形。
+ * [hasTransparency] 为真表示透明像素已达到去掉圆角和投影的比例，避免透明底后面露出阴影矩形。
+ * 仅有细透明边时仍可裁切，但 [hasTransparency] 为假，正文继续走图片组件的圆角和阴影。
  */
 internal data class ArticleOpaqueCrop(
     val left: Int,
@@ -278,7 +279,7 @@ internal data class ArticleOpaqueCrop(
             if (box == null || box.size < 4 || canvasWidth <= 0 || canvasHeight <= 0) return null
             val crop = ArticleOpaqueCrop(box[0], box[1], box[2], box[3], canvasWidth, canvasHeight)
             if (crop.width <= 0 || crop.height <= 0) return null
-            return crop.copy(hasTransparency = crop.isInset)
+            return crop
         }
     }
 }

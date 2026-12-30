@@ -19,6 +19,7 @@ import com.xmankevin.lightspot.data.insight.profile.isReadingFactsOnlyIncrementa
 import com.xmankevin.lightspot.data.insight.follow.resolveFollowLayerWriteMode
 import com.xmankevin.lightspot.data.insight.profile.resolveNiCountsForProfileRefresh
 import com.xmankevin.lightspot.data.insight.profile.resolveNiFeaturesForProfileRefresh
+import com.xmankevin.lightspot.data.insight.profile.writeKeepingLiveFacts
 import com.xmankevin.lightspot.data.llm.LlmTaskRouter.Companion.NO_THINK
 import com.xmankevin.lightspot.data.llm.LlmTaskRouter.TaskType
 import com.xmankevin.lightspot.data.prefs.AiCapability
@@ -150,14 +151,13 @@ class AiProfileRunner(
                 favoriteLinks,
                 factsAsOf,
             )
-            val readingFactsBlock = buildReadingFactsBlock(
-                filterRetainedReadingFacts(
-                    retainedReadingFacts,
-                    favoriteLinks,
-                    factsAsOf,
-                    retentionMs = READING_FACT_PROMPT_WINDOW_MS,
-                ),
+            val promptFacts = filterRetainedReadingFacts(
+                retainedReadingFacts,
+                favoriteLinks,
+                factsAsOf,
+                retentionMs = READING_FACT_PROMPT_WINDOW_MS,
             )
+            val readingFactsBlock = buildReadingFactsBlock(promptFacts, rt.insightMatchStores.liveTriageLabels())
             val diffHintForPrompt = when {
                 followWriteMode == FollowLayerWriteMode.SkipFollowLayer &&
                     (
@@ -248,8 +248,9 @@ class AiProfileRunner(
                     followLayerSyncedAtMillis = syncedAt,
                     followLayerDiffHint = "",
                 )
-                rt.aiUserProfileDataStore.setProfile(syncedOnly)
-                refreshReadingInsightLayer(syncedOnly)
+                refreshReadingInsightLayer(
+                    rt.aiUserProfileDataStore.writeKeepingLiveFacts(syncedOnly, favoriteLinks, factsAsOf),
+                )
                 Log.i(TAG, "profile run produced no visible change trigger=$trigger, sync metadata only")
                 return@withContext RunResult(
                     success = true,
@@ -264,9 +265,9 @@ class AiProfileRunner(
                     cloudPipelineDescription = cloudPipelineDescription,
                 )
             }
-            rt.aiUserProfileDataStore.setProfile(profile)
+            val written = rt.aiUserProfileDataStore.writeKeepingLiveFacts(profile, favoriteLinks, factsAsOf)
             FollowAttentionRank.refreshTopicSnapshot()
-            refreshReadingInsightLayer(profile)
+            refreshReadingInsightLayer(written)
 
             RunResult(
                 success = true,
@@ -299,6 +300,7 @@ class AiProfileRunner(
             generateReadingInsightLayer(
                 store = rt.aiUserProfileDataStore,
                 profile = profile,
+                stores = rt.insightMatchStores,
             )
         } catch (e: CancellationException) {
             throw e
@@ -336,19 +338,19 @@ class AiProfileRunner(
                         trigger == AiProfileRefreshTrigger.IncrementalFavoriteRemoval
                     )
             ) {
-                rt.aiUserProfileDataStore.setProfile(
-                    previous.copy(
+                val syncedAt = rt.topicClassificationDataStore
+                    .getFollowAttentionMatchSnapshot()
+                    ?.updatedAtMillis ?: System.currentTimeMillis()
+                rt.aiUserProfileDataStore.updateProfile { current ->
+                    (current ?: previous).copy(
                         topFollowTopics = topTopics,
                         topFollowTags = topTags,
                         followTopicCount = rankInputs.topicFollowCount,
                         followTagMappingCount = rankInputs.tagFollowCount,
                         followLayerDiffHint = hint,
-                        followLayerSyncedAtMillis =
-                            rt.topicClassificationDataStore
-                                .getFollowAttentionMatchSnapshot()
-                                ?.updatedAtMillis ?: System.currentTimeMillis(),
-                    ),
-                )
+                        followLayerSyncedAtMillis = syncedAt,
+                    )
+                }
             }
         }
         return FollowLayerFields(

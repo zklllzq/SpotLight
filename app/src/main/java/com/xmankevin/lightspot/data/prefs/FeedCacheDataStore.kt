@@ -184,25 +184,22 @@ class FeedCacheDataStore(
     fun cachedItemsFlow(): Flow<List<FeedItem>> = feedItems.observeAll().flowOn(Dispatchers.IO)
 
     /**
-     * 写入资讯缓存。会对单条字段截断并限制总条数，避免 JSON 编码在堆上生成超大字符串导致 OOM。
+     * 写入资讯缓存。收藏长期保留，未收藏由 7 天清理裁掉；这里不再按条数或体积丢掉资讯。
      *
-     * @param retentionLinks 必须尽量保留在条数上限内的 link（如收藏、配置导入批次）；超出上限时优先保留其中较新的条目。
      * @param sidecarPersistLinks `null` 表示按整表走展示文案 persist；空集合表示本次刷新源均未变，跳过文案流水线；
      * 非空则只 persist 这些 link（没变的源整段不进流水线）。
      */
     suspend fun saveItems(
         items: List<FeedItem>,
-        retentionLinks: Set<String> = emptySet(),
         sidecarPersistLinks: Set<String>? = null,
         allowEmptyOverwrite: Boolean = false,
     ): List<FeedItem> =
         withContext(Dispatchers.IO) {
-            val prepared = FeedCacheItemsPersistence.prepareForPreferences(items, retentionLinks)
+            val prepared = FeedCacheItemsPersistence.prepareForSave(items)
             Log.i(
                 TAG,
                 "saveItems: prepared count=${prepared.size} " +
-                    "estChars=${FeedCacheItemsPersistence.estimatedTotalCharWeight(prepared)} " +
-                    "retention=${retentionLinks.size}",
+                    "estChars=${FeedCacheItemsPersistence.estimatedTotalCharWeight(prepared)}",
             )
             val saved = feedItemsStorageMutex.withLock {
                 val now = System.currentTimeMillis()

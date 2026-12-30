@@ -1,4 +1,0 @@
-- [边界与禁区] 能力 disable batch 须 ForegroundCapabilityLifecycle + cancelWithProgress；禁止 evictTasksForDisabledCapability 裸 taskCancelled 清 snapshot | scene: capability-lifecycle-batch-stop | source: Phase5/6 | confidence: high
-- [边界与禁区] capability_disabled stub 不得 shouldReuse；re-enable 须 purge + markRescheduleBatchPending | scene: capability-insight-stub | source: Phase5 | confidence: high
-- [用户强调] userStopRequested 与 capability disable 分离；disable 不设 userStop 以便 re-enable 续跑 | scene: capability-userstop-separation | source: session | confidence: high
-- [测试与验证] Release toggle 验收须无 evictTasksForDisabledCapability；re-enable 见 startBatchWorker claimed=true | scene: manual-qa-capability-toggle | source: Phase6 | confidence: high

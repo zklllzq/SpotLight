@@ -5,17 +5,8 @@ data class ReadingInsightTopicShare(
     val percent: Int,
 )
 
-fun readingInsightTopicShares(
-    facts: List<AiProfileReadingFactRecord>,
-    topics: List<String>,
-    period: ReadingInsightPeriod,
-    nowMs: Long,
-): List<ReadingInsightTopicShare> = readingInsightTopicSharesInWindow(
-    facts = facts,
-    topics = topics,
-    startMs = readingInsightPeriodStartMs(period, nowMs),
-    endMs = readingInsightPeriodEndMs(period, nowMs),
-)
+/** 主题占比最多显示几条，书房标签和习惯页进度条同一个数，和配色数一致。 */
+internal const val ReadingInsightTopicShareMax = 10
 
 fun readingInsightContrastWindow(
     period: ReadingInsightPeriod,
@@ -40,41 +31,6 @@ fun readingInsightContrastWindow(
         val start = readingInsightPeriodStartMs(ReadingInsightPeriod.LAST_HALF_YEAR, nowMs)
         (start - 182L * 24L * 60L * 60L * 1000L) to start
     }
-}
-
-fun readingInsightTopicSharesInWindow(
-    facts: List<AiProfileReadingFactRecord>,
-    topics: List<String>,
-    startMs: Long,
-    endMs: Long,
-): List<ReadingInsightTopicShare> {
-    val inPeriod = facts.filter {
-        it.lastReadAtMillis in startMs until endMs && it.totalDwellMs >= READING_FACT_MIN_DWELL_MS
-    }
-    if (inPeriod.isEmpty()) return emptyList()
-    val named = topics.map { it.trim() }.filter { it.isNotEmpty() && it != "其它" && it != "其他" }.distinct()
-    val assigned = linkedMapOf<String, Int>()
-    named.forEach { assigned[it] = 0 }
-    inPeriod.forEach { fact ->
-        val haystack = fact.title + fact.peerMatchText
-        val hit = named.firstOrNull { topic -> haystack.contains(topic) }
-        if (hit != null) {
-            assigned[hit] = assigned.getValue(hit) + 1
-        } else {
-            val inferred = readingInsightPhraseFromTitle(fact.title)
-            if (inferred != null) {
-                assigned[inferred] = (assigned[inferred] ?: 0) + 1
-            }
-        }
-    }
-    val total = inPeriod.size.coerceAtLeast(1)
-    return assigned.entries
-        .filter { it.value > 0 }
-        .sortedByDescending { it.value }
-        .take(6)
-        .map { (topic, count) ->
-            ReadingInsightTopicShare(topic, ((count * 100f) / total).toInt().coerceAtLeast(1))
-        }
 }
 
 fun readingInsightShortHeadline(
@@ -184,39 +140,6 @@ internal fun capReadingInsightDriftRows(
             else -> true
         }
     }
-}
-
-fun readingInsightDriftRows(driftTopics: List<String>): List<ReadingInsightDriftRow> {
-    val cleaned = driftTopics.map { it.trim() }.filter { it.isNotEmpty() }
-    if (cleaned.isEmpty()) return emptyList()
-    val rows = mutableListOf<ReadingInsightDriftRow>()
-    cleaned.forEachIndexed { index, raw ->
-        val warming = raw.contains("升温") || raw.contains("上升") || raw.contains("更多")
-        val cooling = raw.contains("退潮") || raw.contains("下降") || raw.contains("减少") || raw.contains("更少")
-        val label = when {
-            warming && !cooling -> "在升温"
-            cooling && !warming -> "在退潮"
-            index == 0 -> "在升温"
-            index == 1 -> "在退潮"
-            else -> "兴趣漂移"
-        }
-        val value = qualifyReadingInsightPhrase(
-            raw
-                .replace("在升温", "")
-                .replace("在退潮", "")
-                .replace("升温", "")
-                .replace("退潮", "")
-                .trim(' ', '，', ',', '、', '：', ':')
-                .ifBlank { raw },
-        ) ?: return@forEachIndexed
-        val detail = when (label) {
-            "在升温" -> "比上周更常出现"
-            "在退潮" -> "比上周更少出现"
-            else -> raw
-        }
-        rows += ReadingInsightDriftRow(label = label, value = value, detail = detail)
-    }
-    return capReadingInsightDriftRows(rows)
 }
 
 fun readingInsightWeekChangeLine(

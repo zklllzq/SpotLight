@@ -160,7 +160,7 @@ class CoilCacheCleanerCleanOldImageCacheIntegrationTest {
             imageUrl = null,
             imageUrls = emptyList(),
         )
-        feedCacheDataStore.saveItems(listOf(favItem, staleItem), retentionLinks = setOf(favLink))
+        feedCacheDataStore.saveItems(listOf(favItem, staleItem))
 
         val favBlocks = listOf(ArticleBlock.ImageBlock(url = favBodyGifUrl))
         feedRepository.saveArticleBlockCache(

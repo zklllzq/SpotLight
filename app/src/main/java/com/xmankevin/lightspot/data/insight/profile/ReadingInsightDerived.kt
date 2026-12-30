@@ -13,17 +13,18 @@ val ReadingInsightPeriod.snapshotLabel: String
         ReadingInsightPeriod.LAST_HALF_YEAR -> "近半年"
     }
 
-/** 习惯页一个周期要展示的全部现算结果。 */
+/** 一个周期要展示的全部现算结果，书房和习惯页共用。补一篇跟着未读列表走，另算。 */
 data class ReadingInsightDerived(
     val period: ReadingInsightPeriod,
     val availablePeriods: List<ReadingInsightPeriod>,
     val metrics: ReadingInsightPeriodMetrics,
     val conclusion: String,
+    val shareTopics: List<String>,
     val topicShares: List<ReadingInsightTopicShare>,
     val driftRows: List<ReadingInsightDriftRow>,
     val blindSpots: List<String>,
-    /** 与 [blindSpots] 同序；没有可补的未读篇时为 null。 */
-    val fillLinks: List<String?>,
+    /** 对照周期（上一段同长时间）的有效阅读指标。 */
+    val contrastMetrics: ReadingInsightPeriodMetrics,
 )
 
 /** 关注主题加关注标签，去空去重；盲点只按这一份判断。 */
@@ -40,108 +41,166 @@ fun readingInsightShareTopics(
         qualifyReadingInsightPhrases(readingInsightFollowNeedles(profile)),
 )
 
-/** 对照周期（上一段同长时间）的有效阅读指标。 */
-fun readingInsightContrastMetrics(
+/** 请求的周期没有有效阅读时换成第一个有的；一个都没有就保持原样。习惯页切档位用。 */
+fun resolveReadingInsightPeriod(
     facts: List<AiProfileReadingFactRecord>,
-    period: ReadingInsightPeriod,
+    requested: ReadingInsightPeriod,
     nowMs: Long,
-): ReadingInsightPeriodMetrics {
-    val (start, end) = readingInsightContrastWindow(period, nowMs)
-    return readingInsightMetricsInWindow(facts, start, end)
+): ReadingInsightPeriod {
+    val available = readingInsightAvailablePeriods(facts, nowMs)
+    return if (available.isEmpty() || requested in available) requested else available.first()
 }
 
-/** 有阅读事实就现算盲点；还没有事实时才用快照里存的。 */
-fun readingInsightLiveBlindSpots(
-    facts: List<AiProfileReadingFactRecord>,
-    profile: AiUserProfile?,
-    snapshot: ReadingInsightSnapshot?,
-    period: ReadingInsightPeriod,
-    nowMs: Long,
-): List<String> = if (facts.isEmpty()) {
-    snapshot?.blindSpots.orEmpty().mapNotNull { readingInsightBlindSpotPhrase(it) }.take(ReadingInsightSignalCardMax)
-} else {
-    readingInsightBlindSpots(
-        facts = facts,
-        followTopics = qualifyReadingInsightPhrases(readingInsightFollowNeedles(profile)),
-        period = period,
-        nowMs = nowMs,
-    )
-}
-
-/** 要遍历整份资讯缓存，调用方须放在后台线程。 */
+/**
+ * 只算 [period] 这一个周期，不换周期。书房摘要卡固定传本周，习惯页先经 [resolveReadingInsightPeriod]。
+ * 输入没变时直接返回上次那份结果。要遍历阅读事实，调用方须放在后台线程。
+ */
 fun deriveReadingInsight(
-    requestedPeriod: ReadingInsightPeriod,
+    period: ReadingInsightPeriod,
     facts: List<AiProfileReadingFactRecord>,
     profile: AiUserProfile?,
     snapshots: List<ReadingInsightSnapshot>,
-    cachedItems: List<FeedItem>,
-    readLinks: Set<String>,
     nowMs: Long,
+    matchInputs: ReadingInsightMatchInputs = ReadingInsightMatchInputs(),
 ): ReadingInsightDerived {
-    val available = ReadingInsightPeriod.entries.filter { readingInsightPeriodHasValidReads(facts, it, nowMs) }
-    val period = if (available.isEmpty() || requestedPeriod in available) requestedPeriod else available.first()
+    // 两个页面交来的事实顺序不同；同票主题按出现先后排，先统一成从新到旧，名次和配色才一致。
+    val windowFacts = readingInsightFactsInComputeWindow(facts, period, nowMs)
+        .sortedByDescending { it.lastReadAtMillis }
     val snapshot = snapshots.firstOrNull { it.periodLabel == period.snapshotLabel }
-    val metrics = readingInsightPeriodMetrics(
-        facts = facts,
-        period = period,
-        nowMs = nowMs,
-        generated = snapshot != null,
-    )
-    val contrast = readingInsightContrastMetrics(facts, period, nowMs)
-    val sourceTitles = facts.map { it.title }
-    val shareTopics = readingInsightShareTopics(snapshot, profile, sourceTitles)
-    val shares = readingInsightTopicShares(facts, shareTopics, period, nowMs)
     val (contrastStart, contrastEnd) = readingInsightContrastWindow(period, nowMs)
-    val driftRows = if (facts.isEmpty()) {
-        readingInsightDriftRows(snapshot?.driftTopics.orEmpty())
-    } else {
-        readingInsightComputedDriftRows(
-            thisShares = shares,
-            previousShares = readingInsightTopicSharesInWindow(facts, shareTopics, contrastStart, contrastEnd),
-        )
-    }
-    val blindSpots = readingInsightLiveBlindSpots(facts, profile, snapshot, period, nowMs)
-    // 和旁边的「读过」「平均深度」同一次计算，不用生成画像时存下的旧结论。
-    val conclusion = readingInsightPeriodConclusion(
-        period = period,
-        readCount = metrics.readCount,
-        averageDepth = metrics.averageDepth,
-        previousReadCount = contrast.readCount,
-        previousAverageDepth = contrast.averageDepth,
-        topTopic = shareTopics.firstOrNull().orEmpty(),
-    )
-    return ReadingInsightDerived(
-        period = period,
-        availablePeriods = available,
-        metrics = metrics,
-        conclusion = conclusion,
-        topicShares = shares,
-        driftRows = driftRows,
-        blindSpots = blindSpots,
-        fillLinks = blindSpotFillLinks(blindSpots, cachedItems, readLinks),
+    return ReadingInsightComputeCache.getOrCompute(
+        ReadingInsightComputeKey(
+            period = period,
+            availablePeriods = readingInsightAvailablePeriods(facts, nowMs),
+            periodReads = readingInsightValidReadsInWindow(
+                windowFacts,
+                readingInsightPeriodStartMs(period, nowMs),
+                readingInsightPeriodEndMs(period, nowMs),
+            ),
+            contrastReads = readingInsightValidReadsInWindow(windowFacts, contrastStart, contrastEnd),
+            shareTopics = readingInsightShareTopics(snapshot, profile, windowFacts.map { it.title }),
+            followTopics = qualifyReadingInsightPhrases(readingInsightFollowNeedles(profile)),
+            generated = snapshot != null,
+            hasFacts = facts.isNotEmpty(),
+            matchInputs = matchInputs,
+        ),
+        ::computeReadingInsight,
     )
 }
 
-private fun blindSpotFillLinks(
-    blindSpots: List<String>,
+private fun computeReadingInsight(key: ReadingInsightComputeKey): ReadingInsightDerived {
+    val metrics = if (key.generated) {
+        readingInsightMetricsOfValidReads(key.periodReads)
+    } else {
+        ReadingInsightNotGeneratedMetrics
+    }
+    val contrast = readingInsightMetricsOfValidReads(key.contrastReads)
+    val periodMatches = key.periodReads.map { fact ->
+        matchReadingInsightFact(fact, key.shareTopics, key.followTopics, key.matchInputs)
+    }
+    val contrastMatches = key.contrastReads.map { fact ->
+        matchReadingInsightFact(fact, key.shareTopics, key.followTopics, key.matchInputs)
+    }
+    val shares = readingInsightTopicSharesOfMatches(periodMatches, key.shareTopics)
+    return ReadingInsightDerived(
+        period = key.period,
+        availablePeriods = key.availablePeriods,
+        metrics = metrics,
+        // 和旁边的「读过」「平均深度」同一次计算，不用生成画像时存下的旧结论。
+        conclusion = readingInsightPeriodConclusion(
+            period = key.period,
+            readCount = metrics.readCount,
+            averageDepth = metrics.averageDepth,
+            previousReadCount = contrast.readCount,
+            previousAverageDepth = contrast.averageDepth,
+            topTopic = key.shareTopics.firstOrNull().orEmpty(),
+        ),
+        shareTopics = key.shareTopics,
+        topicShares = shares,
+        driftRows = readingInsightComputedDriftRows(
+            thisShares = shares,
+            previousShares = readingInsightTopicSharesOfMatches(contrastMatches, key.shareTopics),
+        ),
+        // 还没有任何阅读事实时谈不上盲点。
+        blindSpots = if (key.hasFacts) {
+            readingInsightBlindSpotsOfMatches(periodMatches, key.followTopics)
+        } else {
+            emptyList()
+        },
+        contrastMetrics = contrast,
+    )
+}
+
+fun readingInsightTopicSharesOfMatches(
+    matches: List<ReadingInsightFactMatch>,
+    topics: List<String>,
+): List<ReadingInsightTopicShare> {
+    if (matches.isEmpty()) return emptyList()
+    val assigned = linkedMapOf<String, Int>()
+    topics.map { it.trim() }.filter { it.isNotEmpty() && it != "其它" && it != "其他" }.forEach { assigned[it] = 0 }
+    matches.forEach { match ->
+        val hit = match.shareName?.let { qualifyReadingInsightPhrase(it) }
+        if (hit != null) assigned[hit] = (assigned[hit] ?: 0) + 1
+    }
+    return assigned.entries
+        .filter { it.value > 0 }
+        .sortedByDescending { it.value }
+        .take(ReadingInsightTopicShareMax)
+        .map { (topic, count) ->
+            ReadingInsightTopicShare(topic, ((count * 100f) / matches.size).toInt().coerceAtLeast(1))
+        }
+}
+
+fun readingInsightBlindSpotsOfMatches(
+    matches: List<ReadingInsightFactMatch>,
+    followTopics: List<String>,
+): List<String> {
+    val hit = matches.flatMapTo(HashSet()) { it.followHits }
+    return followTopics.map { it.trim() }.filter { it.isNotEmpty() }.distinct().mapNotNull { raw ->
+        val topic = qualifyReadingInsightPhrase(raw) ?: return@mapNotNull null
+        topic.takeUnless { hit.any { it.equals(topic, ignoreCase = true) } }
+    }.take(ReadingInsightSignalCardMax)
+}
+
+/** 补一篇只从未收藏、还没读过的资讯里找。 */
+fun readingInsightFillCandidateItems(
     cachedItems: List<FeedItem>,
     readLinks: Set<String>,
-): List<String?> {
-    if (blindSpots.isEmpty()) return emptyList()
-    val unread = cachedItems.filter { it.link !in readLinks }
-    val unreadLinks = unread.map { it.link }
-    val titles = unread.associate { it.link to it.title }
-    val descriptions = unread.associate { it.link to it.description }
-    return blindSpots.map { spot ->
-        pickUnreadBlindSpotArticle(
-            unreadLinks = unreadLinks,
-            readLinks = readLinks,
-            blindSpots = listOf(spot),
-            titlesByLink = titles,
-            descriptionsByLink = descriptions,
-        )
-    }
+    favoriteLinks: Set<String>,
+): List<FeedItem> = cachedItems.filter { item ->
+    item.link !in readLinks && item.link !in favoriteLinks
 }
+
+/** 候选只过一遍：每篇按读完后会留下的标题和摘要匹配全部盲点，各盲点取最先对上的一篇。 */
+fun readingInsightBlindSpotFillLinks(
+    blindSpots: List<String>,
+    candidates: List<FeedItem>,
+    matchInputs: ReadingInsightMatchInputs = ReadingInsightMatchInputs(),
+): List<String?> {
+    val needles = blindSpotNeedles(blindSpots)
+    val firstByNeedle = HashMap<String, String>()
+    for (item in candidates) {
+        if (firstByNeedle.size == needles.size) break
+        val fact = AiProfileReadingFactRecord(
+            link = item.link,
+            title = item.title.trim().take(80),
+            peerMatchText = buildPeerMatchTextForReadingFact(item.title, item.description),
+            lastReadAtMillis = 0L,
+            totalDwellMs = 0L,
+            wordCount = 0,
+            engagementRatio = 0f,
+        )
+        matchReadingInsightFact(fact, needles, needles, matchInputs).followHits
+            .forEach { needle -> firstByNeedle.putIfAbsent(needle, item.link) }
+    }
+    return blindSpots.map { spot -> readingInsightBlindSpotPhrase(spot)?.let(firstByNeedle::get) }
+}
+
+private fun readingInsightAvailablePeriods(
+    facts: List<AiProfileReadingFactRecord>,
+    nowMs: Long,
+): List<ReadingInsightPeriod> =
+    ReadingInsightPeriod.entries.filter { readingInsightPeriodHasValidReads(facts, it, nowMs) }
 
 private fun cleanTopics(raw: List<String>): List<String> =
     raw.map { it.trim() }.filter { it.isNotEmpty() }.distinct()

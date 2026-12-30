@@ -51,35 +51,23 @@ fun readingInsightPeriodEndMs(
     -> nowMs + 1L
 }
 
-fun readingInsightPeriodMetrics(
-    facts: List<AiProfileReadingFactRecord>,
-    period: ReadingInsightPeriod,
-    nowMs: Long,
-    generated: Boolean = true,
-    zone: ZoneId = ZoneId.systemDefault(),
-): ReadingInsightPeriodMetrics {
-    if (!generated) {
-        return ReadingInsightPeriodMetrics(
-            readCount = 0,
-            averageDepth = 0f,
-            emptyLabel = "还没有这个周期的洞察",
-        )
-    }
-    return readingInsightMetricsInWindow(
-        facts = facts,
-        startMs = readingInsightPeriodStartMs(period, nowMs, zone),
-        endMs = readingInsightPeriodEndMs(period, nowMs, zone),
-    )
-}
+internal val ReadingInsightNotGeneratedMetrics = ReadingInsightPeriodMetrics(
+    readCount = 0,
+    averageDepth = 0f,
+    emptyLabel = "还没有这个周期的洞察",
+)
 
-internal fun readingInsightMetricsInWindow(
+fun readingInsightValidReadsInWindow(
     facts: List<AiProfileReadingFactRecord>,
     startMs: Long,
     endMs: Long,
+): List<AiProfileReadingFactRecord> = facts.filter {
+    it.lastReadAtMillis in startMs until endMs && it.totalDwellMs >= READING_FACT_MIN_DWELL_MS
+}
+
+internal fun readingInsightMetricsOfValidReads(
+    inWindow: List<AiProfileReadingFactRecord>,
 ): ReadingInsightPeriodMetrics {
-    val inWindow = facts.filter {
-        it.lastReadAtMillis in startMs until endMs && it.totalDwellMs >= READING_FACT_MIN_DWELL_MS
-    }
     val depth = if (inWindow.isEmpty()) 0f else inWindow.map { it.engagementRatio }.average().toFloat()
     return ReadingInsightPeriodMetrics(
         readCount = inWindow.size,
@@ -88,33 +76,22 @@ internal fun readingInsightMetricsInWindow(
     )
 }
 
+/** 画像任务落周期快照时用；页面展示走 [deriveReadingInsight]。 */
 fun readingInsightBlindSpots(
     facts: List<AiProfileReadingFactRecord>,
     followTopics: List<String>,
     period: ReadingInsightPeriod,
     nowMs: Long,
     zone: ZoneId = ZoneId.systemDefault(),
-): List<String> {
-    val start = readingInsightPeriodStartMs(period, nowMs, zone)
-    val end = readingInsightPeriodEndMs(period, nowMs, zone)
-    val inPeriod = facts.filter {
-        it.lastReadAtMillis in start until end && it.totalDwellMs >= READING_FACT_MIN_DWELL_MS
-    }
-    return followTopics.map { it.trim() }.filter { it.isNotEmpty() }.distinct().mapNotNull { raw ->
-        val topic = qualifyReadingInsightPhrase(raw) ?: return@mapNotNull null
-        val needle = topic.lowercase()
-        val hits = inPeriod.count { fact ->
-            fact.title.lowercase().contains(needle) ||
-                fact.peerMatchText.lowercase().contains(needle) ||
-                fact.source.lowercase().contains(needle)
-        }
-        if (hits > 0) {
-            null
-        } else {
-            topic
-        }
-    }.take(ReadingInsightSignalCardMax)
-}
+    matchInputs: ReadingInsightMatchInputs = ReadingInsightMatchInputs(),
+): List<String> = readingInsightBlindSpotsOfMatches(
+    matches = readingInsightValidReadsInWindow(
+        facts,
+        readingInsightPeriodStartMs(period, nowMs, zone),
+        readingInsightPeriodEndMs(period, nowMs, zone),
+    ).map { fact -> matchReadingInsightFact(fact, followTopics, followTopics, matchInputs) },
+    followTopics = followTopics,
+)
 
 fun readingInsightPeriodHasValidReads(
     facts: List<AiProfileReadingFactRecord>,
@@ -127,21 +104,32 @@ fun readingInsightPeriodHasValidReads(
     return facts.any { it.lastReadAtMillis in start until end && it.totalDwellMs >= READING_FACT_MIN_DWELL_MS }
 }
 
-fun pickUnreadBlindSpotArticle(
-    unreadLinks: List<String>,
-    readLinks: Set<String>,
-    blindSpots: List<String>,
-    titlesByLink: Map<String, String>,
-    descriptionsByLink: Map<String, String> = emptyMap(),
-): String? {
-    val needles = blindSpotNeedles(blindSpots)
-    if (needles.isEmpty()) return null
-    return unreadLinks.firstOrNull { link ->
-        if (link in readLinks) return@firstOrNull false
-        val haystack = titlesByLink[link].orEmpty() + descriptionsByLink[link].orEmpty()
-        needles.any { needle -> haystack.contains(needle, ignoreCase = true) }
-    }
+/** 当前周期加对照周期的回看窗口。更早的收藏事实继续存着，但不进这次现算。 */
+fun readingInsightFactsInComputeWindow(
+    facts: List<AiProfileReadingFactRecord>,
+    period: ReadingInsightPeriod,
+    nowMs: Long,
+    zone: ZoneId = ZoneId.systemDefault(),
+): List<AiProfileReadingFactRecord> {
+    val periodStart = readingInsightPeriodStartMs(period, nowMs, zone)
+    val periodEnd = readingInsightPeriodEndMs(period, nowMs, zone)
+    val (contrastStart, contrastEnd) = readingInsightContrastWindow(period, nowMs)
+    val start = minOf(periodStart, contrastStart)
+    val end = maxOf(periodEnd, contrastEnd)
+    return facts.filter { it.lastReadAtMillis in start until end }
 }
+
+/** 快照层要覆盖全部周期，回看近半年加对照，大约一年。 */
+fun readingInsightFactsInMaxComputeWindow(
+    facts: List<AiProfileReadingFactRecord>,
+    nowMs: Long,
+    zone: ZoneId = ZoneId.systemDefault(),
+): List<AiProfileReadingFactRecord> = readingInsightFactsInComputeWindow(
+    facts = facts,
+    period = ReadingInsightPeriod.LAST_HALF_YEAR,
+    nowMs = nowMs,
+    zone = zone,
+)
 
 /** 旧快照若仍是「你关注了「主题」……」整句，收成主题本身；已经是主题就原样留下。 */
 fun readingInsightBlindSpotPhrase(spot: String): String? {

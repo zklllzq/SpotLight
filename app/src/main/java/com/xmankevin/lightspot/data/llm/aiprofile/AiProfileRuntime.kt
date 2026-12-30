@@ -1,5 +1,6 @@
 package com.xmankevin.lightspot.data.llm.aiprofile
 import android.content.Context
+import com.xmankevin.lightspot.data.insight.profile.ReadingInsightMatchStores
 import com.xmankevin.lightspot.data.prefs.AiUserProfileDataStore
 import com.xmankevin.lightspot.data.prefs.FavoritesDataStore
 import com.xmankevin.lightspot.data.prefs.NotInterestedDataStore
@@ -31,4 +32,5 @@ class AiProfileRuntime(
     val notInterestedDataStore: NotInterestedDataStore,
     val favoritesDataStore: FavoritesDataStore,
     val notInterestedVectorStore: VectorStore,
+    val insightMatchStores: ReadingInsightMatchStores,
 )
