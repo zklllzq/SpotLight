@@ -364,11 +364,11 @@ internal fun formatEvidenceTimeLabel(raw: String, nowMillis: Long = System.curre
         val ms = evidenceTimeMillis(text, nowMillis) ?: parsePubDateForLabel(text).takeIf { it > 0L }
         return ms?.let { getDateLabelFromEpoch(it, nowMillis) }.orEmpty()
     }
-    if (parsePubDateForLabel(text) > 0L) return formatPubDateDisplay(text)
+    if (parsePubDateForLabel(text) > 0L) return formatPubDateDisplay(text, nowMillis)
     val ms = evidenceTimeMillis(text, nowMillis) ?: return ""
     val asRfc = epochMillisToRfc822PubDate(ms)
     if (asRfc.isBlank()) return ""
-    return formatPubDateDisplay(asRfc)
+    return formatPubDateDisplay(asRfc, nowMillis)
 }
 
 private val ChineseDateOnly = Regex("""^(?:\d{4}\s*年\s*)?\d{1,2}\s*月\s*\d{1,2}\s*日$""")

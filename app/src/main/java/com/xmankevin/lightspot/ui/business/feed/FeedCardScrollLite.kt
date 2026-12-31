@@ -56,6 +56,7 @@ internal fun FeedCardScrollLite(
         modifier = modifier.testTag("feed_item").feedCardTitleNode(anchorKey ?: cliId.orEmpty().removePrefix("article.card."), title),
         cliId = cliId,
         anchorKey = anchorKey,
+        animateContentSize = false,
     ) {
         Row(
             modifier = Modifier

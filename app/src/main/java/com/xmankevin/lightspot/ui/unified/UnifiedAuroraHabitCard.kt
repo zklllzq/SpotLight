@@ -116,6 +116,7 @@ fun UnifiedAuroraHabitCard(
         groupPosition = UnifiedCardGroupPosition.Single,
         containerColor = UnifiedAuroraTransitionFill,
         anchorKey = anchorKey,
+        animateContentSize = false,
     ) {
         Box(modifier = Modifier.fillMaxWidth()) {
             UnifiedAuroraBackdrop(

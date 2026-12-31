@@ -169,6 +169,7 @@ internal enum class HomePullCloseKind {
     Cancelled,
     Cooldown,
     Failed,
+    PartialSuccess,
     TriageDone,
     TriageFailed,
     TriageCancelled,
@@ -189,10 +190,12 @@ internal fun homePullCloseKind(
     cancelled: Boolean,
     blocked: Boolean,
     failed: Boolean = false,
+    partial: Boolean = false,
 ): HomePullCloseKind = when {
     cancelled -> HomePullCloseKind.Cancelled
     blocked -> HomePullCloseKind.Cooldown
     failed -> HomePullCloseKind.Failed
+    partial -> HomePullCloseKind.PartialSuccess
     else -> HomePullCloseKind.Success
 }
 
@@ -235,6 +238,7 @@ internal class HomePullRefreshStore {
     var showCancelled by mutableStateOf(false)
     var showCooldown by mutableStateOf(false)
     var showRefreshFailed by mutableStateOf(false)
+    var showPartialSuccess by mutableStateOf(false)
     var awaitingTriage by mutableStateOf(false)
     var triageLabel by mutableStateOf<String?>(null)
     var showTriageSettled by mutableStateOf(false)
@@ -255,6 +259,7 @@ internal fun rememberHomePullRefresh(
     cancelled: Boolean,
     blocked: Boolean,
     failed: Boolean,
+    partial: Boolean,
     dryRun: Boolean,
     pullPreview: DebugPullTriagePreview,
     autoPreview: DebugPullTriagePreview,
@@ -263,6 +268,7 @@ internal fun rememberHomePullRefresh(
     onCancelConsumed: () -> Unit,
     onBlockedConsumed: () -> Unit,
     onFailedConsumed: () -> Unit,
+    onPartialConsumed: () -> Unit,
     triageFollowPending: Boolean,
     triageFollow: Boolean,
     triageRunning: Boolean,
@@ -283,6 +289,7 @@ internal fun rememberHomePullRefresh(
     val latestCancelled by rememberUpdatedState(cancelled)
     val latestBlocked by rememberUpdatedState(blocked)
     val latestFailed by rememberUpdatedState(failed)
+    val latestPartial by rememberUpdatedState(partial)
     val latestDryRun by rememberUpdatedState(dryRun)
     val latestPullPreview by rememberUpdatedState(pullPreview)
     val latestAutoPreview by rememberUpdatedState(autoPreview)
@@ -290,6 +297,7 @@ internal fun rememberHomePullRefresh(
     val latestCancelConsumed by rememberUpdatedState(onCancelConsumed)
     val latestBlockedConsumed by rememberUpdatedState(onBlockedConsumed)
     val latestFailedConsumed by rememberUpdatedState(onFailedConsumed)
+    val latestPartialConsumed by rememberUpdatedState(onPartialConsumed)
     val latestTriageFollowPending by rememberUpdatedState(triageFollowPending)
     val latestTriageFollow by rememberUpdatedState(triageFollow)
     val latestTriageRunning by rememberUpdatedState(triageRunning)
@@ -303,10 +311,17 @@ internal fun rememberHomePullRefresh(
     var successHoldDone by remember { mutableStateOf(false) }
     LaunchedEffect(successHoldToken) {
         if (successHoldToken == 0) return@LaunchedEffect
-        state.succeeded = true
+        if (latestPartial || state.showPartialSuccess) {
+            state.showPartialSuccess = true
+            state.succeeded = false
+        } else {
+            state.succeeded = true
+            state.showPartialSuccess = false
+        }
         state.awaitingTriage = false
         delay(HomePullSuccessHoldMs)
         state.succeeded = false
+        state.showPartialSuccess = false
         successHoldDone = true
     }
     var rawPx by remember { mutableFloatStateOf(0f) }
@@ -333,6 +348,7 @@ internal fun rememberHomePullRefresh(
             state.pastThreshold = false
             when (kind) {
                 HomePullCloseKind.Success -> state.succeeded = true
+                HomePullCloseKind.PartialSuccess -> state.showPartialSuccess = true
                 HomePullCloseKind.Cancelled -> state.showCancelled = true
                 HomePullCloseKind.Cooldown -> state.showCooldown = true
                 HomePullCloseKind.Failed -> state.showRefreshFailed = true
@@ -366,6 +382,7 @@ internal fun rememberHomePullRefresh(
         } finally {
             // 被新一轮刷新取消时保留 holding 与位移，交给下一轮收起；只清终态文案与淡出，避免新刷新显示旧结果。
             state.succeeded = false
+            state.showPartialSuccess = false
             state.showCancelled = false
             state.showCooldown = false
             state.showRefreshFailed = false
@@ -552,7 +569,7 @@ internal fun rememberHomePullRefresh(
         }
         latestTriageCancelConsumed()
     }
-    LaunchedEffect(refreshing, blocked, failed, triageFollowPending, triageFollow, triageRunning, triageTip, triageFailed, triageCancelled, successHoldDone, motionSettled) {
+    LaunchedEffect(refreshing, blocked, failed, partial, triageFollowPending, triageFollow, triageRunning, triageTip, triageFailed, triageCancelled, successHoldDone, motionSettled) {
         if (refreshing) {
             if (closing) {
                 // 新一轮刷新接手：收起让位，保留按住；收起结束后判定重跑，按住却没停到位的补停开。
@@ -636,21 +653,30 @@ internal fun rememberHomePullRefresh(
         val blockedNow = latestBlocked
         val cancelledNow = latestCancelled
         val failedNow = latestFailed
+        val partialNow = latestPartial
         if (latestTriageCancelled) return@LaunchedEffect
         val canClose = state.holding && !state.previewing && !state.pulling && rawPx <= 0f && !closing
         if (!canClose) {
             if (cancelledNow) latestCancelConsumed()
             if (blockedNow) latestBlockedConsumed()
-            if (failedNow) latestFailedConsumed()
+            // 上一轮还没收住时留着这一轮的结果；根本没有胶囊可收时丢掉，免得下一次胶囊报旧结果。
+            if (!state.holding && !closing) {
+                if (failedNow) latestFailedConsumed()
+                if (partialNow) latestPartialConsumed()
+            }
             return@LaunchedEffect
         }
-        val kind = homePullCloseKind(cancelledNow, blockedNow, failedNow)
-        if (kind != HomePullCloseKind.Success) {
+        val kind = homePullCloseKind(cancelledNow, blockedNow, failedNow, partialNow)
+        if (kind != HomePullCloseKind.Success && kind != HomePullCloseKind.PartialSuccess) {
             launchClose(kind)
             if (cancelledNow) latestCancelConsumed()
             if (blockedNow) latestBlockedConsumed()
             if (failedNow) latestFailedConsumed()
+            if (partialNow) latestPartialConsumed()
             return@LaunchedEffect
+        }
+        if (kind == HomePullCloseKind.PartialSuccess && !successHoldDone) {
+            state.showPartialSuccess = true
         }
         if (latestTriageRunning) sawTriageRunning = true
         val tip = latestTriageTip
@@ -663,7 +689,15 @@ internal fun rememberHomePullRefresh(
             if (idleClose == HomePullCloseKind.TriageDone) {
                 state.triageLabel = com.xmankevin.lightspot.data.insight.triage.InboxTriageRefreshTipPolicy.SUCCEEDED
             }
-            launchClose(idleClose)
+            val settledClose = if (
+                idleClose == HomePullCloseKind.Success && (partialNow || state.showPartialSuccess)
+            ) {
+                HomePullCloseKind.PartialSuccess
+            } else {
+                idleClose
+            }
+            launchClose(settledClose)
+            if (partialNow) latestPartialConsumed()
             return@LaunchedEffect
         }
         if (!successHoldDone) {
@@ -674,16 +708,26 @@ internal fun rememberHomePullRefresh(
             return@LaunchedEffect
         }
         if (!latestTriageFollow && !sawTriageRunning && tip == null && !latestTriageFailed) {
-            launchClose(HomePullCloseKind.Success, skipHold = true)
+            launchClose(
+                if (partialNow || state.showPartialSuccess) {
+                    HomePullCloseKind.PartialSuccess
+                } else {
+                    HomePullCloseKind.Success
+                },
+                skipHold = true,
+            )
+            if (partialNow) latestPartialConsumed()
             return@LaunchedEffect
         }
         state.succeeded = false
+        state.showPartialSuccess = false
         state.awaitingTriage = true
         if (latestTriageFailed) {
             state.triageLabel = com.xmankevin.lightspot.data.insight.triage.InboxTriageRefreshTipPolicy.FAILED
             launchClose(HomePullCloseKind.TriageFailed)
             sawTriageRunning = false
             latestTriageFailureConsumed()
+            if (partialNow) latestPartialConsumed()
             return@LaunchedEffect
         }
         if (tip != null || (latestTriageFollow && !sawTriageRunning)) {
@@ -693,6 +737,7 @@ internal fun rememberHomePullRefresh(
             state.triageLabel = com.xmankevin.lightspot.data.insight.triage.InboxTriageRefreshTipPolicy.SUCCEEDED
             launchClose(HomePullCloseKind.TriageDone)
             sawTriageRunning = false
+            if (partialNow) latestPartialConsumed()
             return@LaunchedEffect
         }
     }
@@ -779,7 +824,8 @@ internal fun HomePullStatusRow(
 ) {
     val density = LocalDensity.current
     val thresholdPx = with(density) { HomePullThreshold.toPx() }
-    val settled = state.succeeded || state.showCancelled || state.showCooldown ||
+    val settled = ((state.succeeded || state.showPartialSuccess) && !state.awaitingTriage) ||
+        state.showCancelled || state.showCooldown ||
         state.showRefreshFailed || state.showTriageSettled || state.showTriageFailed ||
         state.showTriageCancelled
     val waitingForPriorTask = state.awaitingTriage &&
@@ -803,9 +849,10 @@ internal fun HomePullStatusRow(
         state.showTriageCancelled -> com.xmankevin.lightspot.data.insight.triage.InboxTriageRefreshTipPolicy.CANCELLED
         state.showTriageFailed -> state.triageLabel ?: "分流失败"
         state.showRefreshFailed -> "刷新失败"
+        state.awaitingTriage -> state.triageLabel ?: "正在刷新分流"
+        state.showPartialSuccess -> "部分刷新成功"
         state.succeeded -> "刷新成功"
         state.showTriageSettled -> state.triageLabel ?: "分流刷新成功"
-        state.awaitingTriage -> state.triageLabel ?: "正在刷新分流"
         state.showCancelled -> "刷新已取消"
         state.showCooldown -> "已在 1 分钟内刷新"
         state.holding && state.manualRefresh -> "正在刷新"
@@ -843,6 +890,7 @@ internal fun HomePullStatusRow(
                     state.showCancelled || state.showTriageCancelled ||
                         state.showRefreshFailed || state.showTriageFailed -> Icons.Default.Close
                     state.showCooldown -> Icons.Default.Schedule
+                    state.showPartialSuccess && !state.awaitingTriage -> Icons.Default.SyncProblem
                     state.succeeded || state.showTriageSettled -> Icons.Default.Check
                     waitingForPriorTask -> Icons.Filled.HourglassTop
                     else -> Icons.Default.Refresh

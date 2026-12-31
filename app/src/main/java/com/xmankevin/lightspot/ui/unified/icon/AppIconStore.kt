@@ -111,6 +111,7 @@ import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.SubdirectoryArrowLeft
 import androidx.compose.material.icons.filled.Summarize
+import androidx.compose.material.icons.filled.SyncProblem
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.Tag
@@ -279,6 +280,7 @@ object AppIconStore {
         val Summarize = Icons.Filled.Summarize
         val SwapHoriz = Icons.Filled.SwapHoriz
         val Sync = Icons.Filled.Sync
+        val SyncProblem = Icons.Filled.SyncProblem
         val Tag = Icons.Filled.Tag
         val Title = Icons.Filled.Title
         val Translate = Icons.Filled.Translate

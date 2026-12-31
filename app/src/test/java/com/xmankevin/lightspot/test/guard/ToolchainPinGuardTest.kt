@@ -95,7 +95,11 @@ class ToolchainPinGuardTest {
     @Test
         fun upgradeAndReadme_followOpenSourceLayout() {
             val upgrade = locate("UPGRADE.md").readCode()
-            assertTrue(upgrade.contains("**当前版本**：`1.5.1.06`（versionCode `15106`）"))
+            assertTrue(upgrade.contains("**当前版本**：`1.5.1.07`（versionCode `15107`）"))
+            val current107 = upgrade.substringAfter("## 1.5.1.07").substringBefore("## 1.5.1.06")
+            assertTrue("1.5.1.07 须写刷新失败", current107.contains("刷新失败") && current107.contains("部分刷新成功"))
+            assertTrue("1.5.1.07 须写卡片高度一次到位", current107.contains("高度跟着内容一次到位"))
+            assertTrue("1.5.1.07 须写覆盖安装不搬数据", current107.contains("15106→15107") && current107.contains("不搬数据"))
             val current106 = upgrade.substringAfter("## 1.5.1.06").substringBefore("## 1.5.1.05")
             assertTrue("1.5.1.06 须写组名匹配", current106.contains("组名") && current106.contains("主题占比"))
             assertTrue("1.5.1.06 须写缺档位不占位", current106.contains("阅读深度") && current106.contains("未分流"))
@@ -150,7 +154,7 @@ class ToolchainPinGuardTest {
             assertFalse("禁止一句「优化动画」", upgrade.contains("优化动画"))
             assertFalse(upgrade.contains("sk-"))
             val readme = locate("README.md").readCode()
-            assertTrue(readme.contains("当前版本：1.5.1.06"))
+            assertTrue(readme.contains("当前版本：1.5.1.07"))
             assertTrue(readme.contains("聚光灯"))
             assertTrue("README 须说明私人字段没有内置默认", readme.contains("没有内置默认"))
             assertTrue(readme.contains("UPGRADE.md"))
@@ -281,10 +285,10 @@ class ToolchainPinGuardTest {
         }
 
     @Test
-        fun currentPackage_pins15106() {
+        fun currentPackage_pins15107() {
             val app = locate("app/build.gradle.kts").readCode()
-            assertTrue(app.contains("versionCode = 15106"))
-            assertTrue(app.contains("""versionName = "1.5.1.06""""))
+            assertTrue(app.contains("versionCode = 15107"))
+            assertTrue(app.contains("""versionName = "1.5.1.07""""))
             assertFalse(app.contains("versionCode = 14914"))
             assertTrue(app.contains("JavaVersion.VERSION_25"))
             assertTrue(app.contains("ndkVersion = ndkVer") || app.contains("30.0.16248370"))

@@ -20,6 +20,11 @@ class UnifiedSectionLabelMenuTest {
         assertFalse(src.hasCode("Icons.Default.ExpandMore"))
         assertFalse(src.hasCode("rememberLayerBackdrop"))
         assertFalse(src.hasCode("popupAlignment"))
+        assertTrue(src.hasCode("trailingMenuLoading"))
+        assertTrue(src.hasCode("Icons.Default.Refresh"))
+        assertTrue(src.hasCode("rememberPullRefreshSpinDegrees"))
+        assertTrue(src.hasCode("AppIconStore as Icons"))
+        assertFalse(src.hasCode("import androidx.compose.material.icons"))
     }
 
     @Test

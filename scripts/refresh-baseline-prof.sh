@@ -161,10 +161,12 @@ scroll_home_pages() {
 
 # 打开设置子页前，先把这一行整页滑进可点空档。
 # 行中心落在应用底栏上时，打开命令仍会去点，结果点进底栏。
+# 横屏视口矮，半程甩一次只走过两三行；「清理数据」「更多设置」在列表底部，
+# 6 次到不了。竖屏同样走这个上限，多出来的次数在行已经可点时不会再用。
 place_settings_row() {
   local page="$1" row="nav.settings.$1" state
   lsctl_run nav.tab.settings
-  for _ in 1 2 3 4 5 6; do
+  for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16; do
     lsctl_run observe.ui
     state="$(python3 - "$ROOT" "$row" "$SETTINGS_LIST_ORDER" <<'PY'
 import json, pathlib, sys

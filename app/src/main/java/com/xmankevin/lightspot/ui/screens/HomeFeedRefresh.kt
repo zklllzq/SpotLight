@@ -31,7 +31,9 @@ fun HomeViewModel.refreshImpl() {
     refreshJob?.cancel()
     refreshJob = null
     // 点击后立即显示刷新状态，避免「点完无反应」的体感延迟
-    _state.update { it.copy(feed = it.feed.copy(isRefreshing = true, refreshFailed = false)) }
+    _state.update {
+        it.copy(feed = it.feed.copy(isRefreshing = true, refreshFailed = false, refreshPartialSuccess = false))
+    }
     refreshJob = viewModelScope.launch(exceptionHandler) {
         syncLastRefreshFromPersisted()
         val skipCooldown = consumeCleanupSkipCooldownIfNeeded()
@@ -88,6 +90,10 @@ fun HomeViewModel.clearRefreshBlockedByCooldown() {
 
 fun HomeViewModel.clearRefreshFailed() {
     _state.update { it.copy(feed = it.feed.copy(refreshFailed = false)) }
+}
+
+fun HomeViewModel.clearRefreshPartialSuccess() {
+    _state.update { it.copy(feed = it.feed.copy(refreshPartialSuccess = false)) }
 }
 
 fun HomeViewModel.clearInboxTriageCapsuleFailure() {
@@ -171,9 +177,7 @@ fun HomeViewModel.autoRefreshOnLaunch() {
                 }
                 if (_state.value.feed.items.isEmpty()) {
                     Log.w("LightSpot/Feed", "autoRefreshOnLaunch: cache empty, forcing network refresh")
-                    withTimeoutOrNull(45_000L) {
-                        refreshFeeds(incremental = true)
-                    }
+                    refreshFeeds(incremental = true)
                 }
                 scheduleYesterdaySummaryCheckIfNeeded("launch-within-30min")
                 return@launch
@@ -189,9 +193,7 @@ fun HomeViewModel.autoRefreshOnLaunch() {
                     "LightSpot/Feed",
                     "autoRefreshOnLaunch: start network refresh (list replace may defer until feed stable window ends)",
                 )
-                withTimeoutOrNull(45_000L) {
-                    refreshFeeds(incremental = true)
-                }
+                refreshFeeds(incremental = true)
                 // 刷新超时也检查昨日简报，临时未获准入时可在下次恢复时补查。
                 scheduleYesterdaySummaryCheckIfNeeded("launch-after-network")
             } finally {
@@ -236,9 +238,7 @@ fun HomeViewModel.autoRefreshOnResume() {
             if (_state.value.feed.items.isEmpty()) {
                 Log.w("LightSpot/Feed", "autoRefreshOnResume: cache empty, forcing network refresh")
                 runSharedNetworkRefresh("autoRefreshOnResume-empty") {
-                    withTimeoutOrNull(45_000L) {
-                        refreshFeeds(incremental = true)
-                    }
+                    refreshFeeds(incremental = true)
                 }
             }
             // 未走网络刷新时 feedState.items 引用可能不变，LaunchedEffect 不会重跑；仍尝试排队批量 AI 速览（例如正文已缓存、待升级全文速览）
@@ -254,9 +254,7 @@ fun HomeViewModel.autoRefreshOnResume() {
         runSharedNetworkRefresh("autoRefreshOnResume") {
             hasAutoRefreshed = true
             try {
-                withTimeoutOrNull(45_000L) {
-                    refreshFeeds(incremental = true)
-                }
+                refreshFeeds(incremental = true)
                 scheduleYesterdaySummaryCheckIfNeeded("resume-after-network")
             } finally {
                 _state.update { it.copy(feed = it.feed.copy(isRefreshing = false)) }

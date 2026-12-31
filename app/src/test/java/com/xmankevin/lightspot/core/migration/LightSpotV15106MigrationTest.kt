@@ -48,6 +48,10 @@ class LightSpotV15106MigrationTest {
         val codes = LightSpotMigrationManifest.declarations().map { it.versionCode }
         assertTrue("清单必须登记 15106", 15106 in codes)
         assertEquals("15106 必须接在 15105 后面", 15105, codes[codes.indexOf(15106) - 1])
+        assertTrue("清单必须登记 15107", 15107 in codes)
+        assertEquals("15107 必须接在 15106 后面", 15106, codes[codes.indexOf(15107) - 1])
+        val decl107 = LightSpotMigrationManifest.declarations().first { it.versionCode == 15107 }
+        assertTrue(decl107.noStorageChanges)
 
         val decl = LightSpotV15106Migration.declaration()
         assertFalse(decl.noStorageChanges)

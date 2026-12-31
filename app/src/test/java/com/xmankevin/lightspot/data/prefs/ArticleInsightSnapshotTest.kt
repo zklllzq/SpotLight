@@ -18,6 +18,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.io.File
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.CoroutineContext
 
@@ -50,10 +51,11 @@ class ArticleInsightSnapshotTest {
         val afterLoad = ioDispatches.get()
         assertTrue("首次加载须在注入的后台调度器上读分片", afterLoad > 0)
 
-        repeat(20) { store.observe("https://a").first() }
-        store.allEntriesFlow.first()
-        store.getAll()
-        assertEquals("已加载后订阅不得再读分片", afterLoad, ioDispatches.get())
+        // 把磁盘分片删掉：之后还读得到，才说明订阅方用的是内存快照，没有再读盘。
+        assertTrue(File(app.filesDir, "app_ai_data/article_insight_shards").deleteRecursively())
+        repeat(20) { assertEquals("https://a", store.observe("https://a").first()?.link) }
+        assertEquals("已加载后订阅不得再读分片", setOf("https://a", "https://b"), store.allEntriesFlow.first().keys)
+        assertEquals(setOf("https://a", "https://b"), store.getAll().keys)
     }
 
     @Test
@@ -99,10 +101,23 @@ class ArticleInsightSnapshotTest {
     }
 
     @Test
+    fun clearAll_duringFirstLoad_doesNotBringEntriesBack() = runBlocking {
+        repeat(30) {
+            ArticleInsightDataStore(app).upsert(insight("https://a"))
+            val store = ArticleInsightDataStore(app, countingIo)
+            val load = launch(Dispatchers.IO) { store.getAll() }
+            store.clearAll()
+            load.join()
+            assertTrue("清空后不得留着旧速览", store.getAll().isEmpty())
+        }
+    }
+
+    @Test
     fun source_shardsReadOnlyInsideIoDispatcher() {
         val code = SourceGuard.read("data/prefs/ArticleInsightDataStore.kt")
         assertEquals(1, Regex("""shards\.getAll\(\)""").findAll(code).count())
         assertTrue(code.hasCode("withContext(ioDispatcher) { shards.getAll() }"))
-        assertTrue(code.hasCode("val allEntriesFlow: Flow<Map<String, ArticleInsight>> = revision.map { snapshotOrLoad() }"))
+        assertTrue(code.hasCode("revision.map { snapshotOrLoad() }.flowOn(ioDispatcher)"))
+        assertTrue(code.hasCode("snapshotCache?.let { return it }"))
     }
 }

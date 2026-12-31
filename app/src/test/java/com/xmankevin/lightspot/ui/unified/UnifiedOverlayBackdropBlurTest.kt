@@ -22,7 +22,8 @@ class UnifiedOverlayBackdropBlurTest {
     @Test
     fun windowDim_tailStillCommitsDownToZero() {
         assertTrue(shouldCommitWindowDim(Float.NaN, 0.5f))
-        assertFalse(shouldCommitWindowDim(0.40f, 0.39f))
+        assertFalse(shouldCommitWindowDim(0.40f, 0.399f))
+        assertTrue(shouldCommitWindowDim(0.40f, 0.39f))
         assertTrue(shouldCommitWindowDim(0.05f, 0.03f))
         assertTrue(shouldCommitWindowDim(0f, 0.01f))
         assertTrue(shouldCommitWindowDim(0.02f, 0f))

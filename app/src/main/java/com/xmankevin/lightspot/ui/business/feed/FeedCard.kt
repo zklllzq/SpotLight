@@ -169,6 +169,7 @@ internal fun FeedCard(
         containerColor = cardContainerColor,
         cliId = "article.card.${item.link}",
         anchorKey = item.link,
+        animateContentSize = false,
     ) {
         Box(
             modifier = Modifier

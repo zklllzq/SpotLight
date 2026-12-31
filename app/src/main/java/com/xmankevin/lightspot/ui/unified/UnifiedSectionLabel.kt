@@ -34,12 +34,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import com.xmankevin.lightspot.ui.unified.display.displayCopyForUi
 import com.xmankevin.lightspot.util.display.DisplayTextKind
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.xmankevin.lightspot.ui.unified.observe.screenControl
 import com.xmankevin.lightspot.ui.unified.observe.unifiedHitIf
 
 /** 组标签与组内第一张卡片之间的垂直间距，与规范一致。 */
@@ -95,6 +98,7 @@ internal val SectionLabelSpacerHeightInList = 12.dp
  * @param leadingIconTint 可选；[leadingIcon] 颜色，缺省跟随组标签字色
  * @param countText 可选；标题旁篇数等说明，不是按钮。有值时与标题、跳转箭头同一段左对齐，中间用「 · 」分隔；禁止当成右侧 trailing
  * @param titleShowsJumpAffordance 为 true 时在标题文字后（同一段内）显示跳转箭头，示意标题可点
+ * @param trailingMenuLoading 为 true 时右侧显示转动的刷新图标 + [trailingMenuLabel]，不打开菜单
  * 右侧文案切换（如「刷新」↔「搜索中...」）使用 [TrailingLabelTextTransitionDurationMs] 淡入淡出过渡，纳入统一组件标准。
  */
 @Composable
@@ -130,6 +134,7 @@ fun UnifiedSectionLabelItem(
     trailingMenuExpanded: Boolean? = null,
     onTrailingMenuExpandedChange: ((Boolean) -> Unit)? = null,
     trailingMenuCliId: String? = null,
+    trailingMenuLoading: Boolean = false,
 ) {
     val titleTrigger = rememberDialogTriggerCenterHolder()
     val labelStyle = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
@@ -205,6 +210,7 @@ fun UnifiedSectionLabelItem(
                             expanded = trailingMenuExpanded,
                             onExpandedChange = onTrailingMenuExpandedChange,
                             cliId = trailingMenuCliId,
+                            loading = trailingMenuLoading,
                         )
                     }
                 }
@@ -263,12 +269,41 @@ private fun UnifiedSectionLabelMenuTrailing(
     expanded: Boolean?,
     onExpandedChange: ((Boolean) -> Unit)?,
     cliId: String?,
+    loading: Boolean,
 ) {
     var internalExpanded by remember { mutableStateOf(false) }
     val menuExpanded = expanded ?: internalExpanded
     fun setExpanded(next: Boolean) {
         if (expanded == null) internalExpanded = next
         onExpandedChange?.invoke(next)
+    }
+    if (loading) {
+        val spin by rememberPullRefreshSpinDegrees()
+        val color = MaterialTheme.colorScheme.primary
+        Row(
+            modifier = Modifier
+                .screenControl(cliId, label, label)
+                .unifiedHitIf(cliId)
+                .padding(start = 4.dp, top = 4.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Default.Refresh,
+                contentDescription = null,
+                tint = color,
+                modifier = Modifier
+                    .size(16.dp)
+                    .graphicsLayer { rotationZ = spin },
+            )
+            DisplayText(
+                text = label,
+                kind = DisplayTextKind.Button,
+                style = MaterialTheme.typography.labelMedium,
+                color = color,
+            )
+        }
+        return
     }
     Box {
         UnifiedTextActionButton(

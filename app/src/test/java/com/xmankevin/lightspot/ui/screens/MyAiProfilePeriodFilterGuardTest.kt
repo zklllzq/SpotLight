@@ -15,9 +15,21 @@ class MyAiProfilePeriodFilterGuardTest {
     fun insightPeriod_usesSectionTrailingMenu_notLargeTagRow() {
         val insight = SourceGuard.read("ui/screens/MyAiProfileInsightItems.kt")
         assertTrue(insight.hasCode("trailingMenuLabel"))
+        assertTrue(insight.hasCode("trailingMenuLoading"))
+        assertTrue(insight.hasCode("insightPeriodRefreshing"))
+        assertTrue(insight.hasText("刷新中"))
         assertFalse(insight.hasCode("UnifiedSelectableLargeTag"))
         assertFalse(insight.hasText("insight_period_tabs"))
         assertFalse(insight.hasText("insight_period_gap"))
+        val vm = SourceGuard.read("ui/screens/MyAiProfileViewModel.kt")
+        val select = KotlinAst.functionTail(vm, "selectInsightPeriod")
+        assertTrue(select.hasCode("insightPeriodRefreshing = true"))
+        assertFalse(select.hasCode("selectedInsightPeriod ="))
+        val refresh = KotlinAst.functionTail(vm, "refreshInsightDerived")
+        assertTrue(refresh.hasCode("deriveReadingInsight("))
+        assertTrue(refresh.hasCode("loadReadingInsightFillLinks("))
+        assertTrue(refresh.hasCode("insightPeriodRefreshing = false"))
+        assertTrue(refresh.hasCode("insightJob?.cancel()"))
     }
 
     @Test

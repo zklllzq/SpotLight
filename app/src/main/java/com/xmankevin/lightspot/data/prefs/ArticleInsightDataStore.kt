@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
@@ -47,28 +48,38 @@ class ArticleInsightDataStore(
         valueSerializer = ArticleInsight.serializer(),
     )
 
+    /** 只保护「首次读分片 → 填快照」。快照已在内存时订阅方不拿它。 */
     private val snapshotMutex = Mutex()
+    /** 改分片的操作互斥。两把锁都要时先拿这把，再拿 [snapshotMutex]。 */
+    private val writeMutex = Mutex()
+    @Volatile
     private var snapshotCache: Map<String, ArticleInsight>? = null
     private val revision = MutableStateFlow(0L)
 
     private suspend fun invalidateSnapshot() {
-        snapshotMutex.withLock { snapshotCache = null }
+        writeMutex.withLock { snapshotMutex.withLock { snapshotCache = null } }
         revision.update { it + 1L }
     }
 
-    /** 在已加载的快照上执行 [write]（分片写入 + 返回新快照，同一把锁内、[ioDispatcher] 上完成），再通知订阅方。 */
+    /**
+     * 在已加载的快照上执行 [write]。分片写入在 [ioDispatcher] 上完成，写盘期间不占着订阅方要拿的锁。
+     * 写完再换内存快照并通知订阅方。
+     */
     private suspend fun updateSnapshot(
         write: (Map<String, ArticleInsight>) -> Map<String, ArticleInsight>,
     ) {
-        snapshotMutex.withLock {
-            val current = loadUnlocked()
-            snapshotCache = withContext(ioDispatcher) { write(current) }
+        writeMutex.withLock {
+            val current = snapshotOrLoad()
+            val next = withContext(ioDispatcher) { write(current) }
+            snapshotCache = next
         }
         revision.update { it + 1L }
     }
 
     suspend fun migrateWholeMapToShardsIfNeeded() {
-        val migrated = snapshotMutex.withLock { migrateWholeMapToShardsIfNeededUnlocked() }
+        val migrated = writeMutex.withLock {
+            snapshotMutex.withLock { migrateWholeMapToShardsIfNeededUnlocked() }
+        }
         if (migrated) invalidateSnapshot()
     }
 
@@ -77,7 +88,10 @@ class ArticleInsightDataStore(
         return !raw.isNullOrBlank() && raw != "{}"
     }
 
-    private suspend fun snapshotOrLoad(): Map<String, ArticleInsight> = snapshotMutex.withLock { loadUnlocked() }
+    private suspend fun snapshotOrLoad(): Map<String, ArticleInsight> {
+        snapshotCache?.let { return it }
+        return snapshotMutex.withLock { loadUnlocked() }
+    }
 
     private suspend fun loadUnlocked(): Map<String, ArticleInsight> {
         snapshotCache?.let { return it }
@@ -128,10 +142,12 @@ class ArticleInsightDataStore(
         .map { prefs -> prefs[KEY_BATCH_RUN_PENDING] == true }
         .distinctUntilChanged()
 
-    val allEntriesFlow: Flow<Map<String, ArticleInsight>> = revision.map { snapshotOrLoad() }
+    val allEntriesFlow: Flow<Map<String, ArticleInsight>> =
+        revision.map { snapshotOrLoad() }.flowOn(ioDispatcher)
 
     /** 单条订阅：只在这一条变化时下发（其它条目写入不打扰本订阅方）。 */
-    fun observe(link: String): Flow<ArticleInsight?> = allEntriesFlow.map { it[link] }.distinctUntilChanged()
+    fun observe(link: String): Flow<ArticleInsight?> =
+        allEntriesFlow.map { it[link] }.distinctUntilChanged().flowOn(ioDispatcher)
 
     suspend fun getAll(): Map<String, ArticleInsight> = snapshotOrLoad()
 
@@ -158,9 +174,12 @@ class ArticleInsightDataStore(
     }
 
     suspend fun clearAll() {
-        snapshotMutex.withLock {
-            withContext(ioDispatcher) { shards.clear() }
-            snapshotCache = emptyMap()
+        // 首次加载可能正读着分片：一起锁住，免得它读完把清掉的速览写回快照。
+        writeMutex.withLock {
+            snapshotMutex.withLock {
+                withContext(ioDispatcher) { shards.clear() }
+                snapshotCache = emptyMap()
+            }
         }
         context.articleInsightDataStore.edit { prefs ->
             prefs.remove(KEY)

@@ -37,6 +37,13 @@ class V15008DetailOptimizationsGuardTest {
         assertTrue(pull.hasText("自动刷新中"))
         assertTrue(pull.hasText("刷新成功"))
         assertTrue(pull.hasText("刷新失败"))
+        assertTrue(pull.hasText("部分刷新成功"))
+        assertTrue(pull.hasCode("Icons.Default.SyncProblem"))
+        assertTrue(pull.hasCode("kind == HomePullCloseKind.PartialSuccess && !successHoldDone"))
+        assertTrue(pull.hasCode("state.showPartialSuccess = false"))
+        assertTrue("没有胶囊可收时旧结果要丢掉", pull.hasCode("if (!state.holding && !closing)"))
+        val label = pull.substringAfter("val label = when {").substringBefore("val scheme")
+        assertTrue(label.indexOf("state.awaitingTriage") < label.indexOf("state.showPartialSuccess"))
         assertTrue(pull.hasText("刷新已取消"))
         assertTrue(pull.hasCode("InboxTriageRefreshTipPolicy.CANCELLED"))
         assertTrue(
@@ -48,6 +55,10 @@ class V15008DetailOptimizationsGuardTest {
         assertEquals(HomePullCloseKind.Cooldown, homePullCloseKind(cancelled = false, blocked = true))
         assertEquals(HomePullCloseKind.Success, homePullCloseKind(cancelled = false, blocked = false))
         assertEquals(HomePullCloseKind.Failed, homePullCloseKind(cancelled = false, blocked = false, failed = true))
+        assertEquals(
+            HomePullCloseKind.PartialSuccess,
+            homePullCloseKind(cancelled = false, blocked = false, partial = true),
+        )
         assertEquals(HomePullCloseKind.Cancelled, homePullCloseKind(cancelled = true, blocked = true))
         assertFalse(homePullReboundShouldSkip(0, 20, 56f))
         assertTrue(homePullReboundShouldSkip(0, 56, 56f))
@@ -131,5 +142,16 @@ class V15008DetailOptimizationsGuardTest {
                 text.hasCode("BuildConfig.SERPER_API_KEY")
         }
         assertTrue(hits.toString(), hits.isEmpty())
+    }
+
+    @Test
+    fun feedAndHabitCards_heightFollowsContentWithoutMorph() {
+        for (rel in listOf(
+            "ui/business/feed/FeedCard.kt",
+            "ui/business/feed/FeedCardScrollLite.kt",
+            "ui/unified/UnifiedAuroraHabitCard.kt",
+        )) {
+            assertTrue("$rel 高度须一次到位", SourceGuard.read(rel).hasCode("animateContentSize = false"))
+        }
     }
 }

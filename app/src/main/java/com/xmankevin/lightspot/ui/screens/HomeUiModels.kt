@@ -25,6 +25,8 @@ data class FeedState(
     val refreshBlockedByCooldown: Boolean = false,
     /** 这次资讯刷新失败。胶囊按成功的方式收完之前保持为真。 */
     val refreshFailed: Boolean = false,
+    /** 这次资讯刷新只有部分源成功。胶囊按成功的方式收完之前保持为真。 */
+    val refreshPartialSuccess: Boolean = false,
     /** 本次刷新结束且 link 集合未变；HomeScreen 据此跳过「刷新完成」Toast。 */
     val refreshCompletedWithoutItemChanges: Boolean = false,
     val error: String? = null,

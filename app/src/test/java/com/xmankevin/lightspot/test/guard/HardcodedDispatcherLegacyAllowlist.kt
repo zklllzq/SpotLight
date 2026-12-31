@@ -82,7 +82,7 @@ internal val HardcodedDispatcherLegacyAllowlist: Set<String> = setOf(
     "data/prefs/ImageCacheDataStore.kt IO=12 Default=0 Unconfined=0",
     "data/prefs/core/JsonPreferenceStore.kt IO=1 Default=0 Unconfined=0",
     "data/prefs/sql/ListSqlStore.kt IO=3 Default=0 Unconfined=0",
-    "data/source/FeedRepository.kt IO=20 Default=0 Unconfined=0",
+    "data/source/FeedRepository.kt IO=19 Default=0 Unconfined=0",
     "ui/adaptive/SettingsL2Content.kt IO=1 Default=0 Unconfined=0",
     "ui/article/ArticleBodyImage.kt IO=1 Default=0 Unconfined=0",
     "ui/article/ArticleSessionViewModel.kt IO=11 Default=3 Unconfined=0",

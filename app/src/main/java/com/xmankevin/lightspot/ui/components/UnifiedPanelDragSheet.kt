@@ -4,7 +4,6 @@ import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
 import android.graphics.RenderEffect
 import android.graphics.Shader
-import android.os.SystemClock
 import android.util.Log
 import android.view.View
 import android.view.ViewTreeObserver
@@ -195,15 +194,14 @@ internal class UnifiedPanelOffsetRangeTracker {
 internal fun unifiedPanelDecorReadyToShow(width: Int, height: Int, smallestScreenWidthDp: Int): Boolean =
     width > 0 && height > 0 && smallestScreenWidthDp > 0
 
-/** 收起尾段必须继续写到 0。0.02 门槛会把最后一截暗色停住，卸窗口时再跳成 0。 */
+/**
+ * 窗口暗色遮罩跟面板展开比例走。中间段也按约 1/255 提交，避免 0.02 一档看起来像跳档。
+ * 收到 0 仍须写出，卸窗口时不能从半档跳没。
+ */
 internal fun shouldCommitWindowDim(lastApplied: Float, next: Float): Boolean {
     if (lastApplied.isNaN()) return true
-    if (next <= 0.001f || lastApplied <= 0.001f) {
-        return kotlin.math.abs(lastApplied - next) > 1e-4f
-    }
-    val risingFromQuiet = lastApplied < 0.08f && next > lastApplied
-    val fallingTail = next < 0.08f && next < lastApplied
-    val threshold = if (risingFromQuiet || fallingTail) 0.004f else 0.02f
+    val edge = next <= 0.001f || lastApplied <= 0.001f
+    val threshold = if (edge) 1e-4f else 1f / 255f
     return kotlin.math.abs(lastApplied - next) > threshold
 }
 
@@ -245,7 +243,6 @@ internal class UnifiedPanelWindowDimApplier {
     /** 弹窗把面板沉到已有模糊/暗色下的进度（window 未就绪时也缓存）。 */
     private var pendingSinkProgress: Float = 0f
     private var lastSinkProgress: Float = Float.NaN
-    private var lastDimCommitUptimeMs: Long = 0L
     private var suppressFirstDraw: ViewTreeObserver.OnPreDrawListener? = null
 
     private fun watchDecorLayout(w: Window) {
@@ -340,13 +337,8 @@ internal class UnifiedPanelWindowDimApplier {
     private fun applyToWindow(w: Window, a: Float, force: Boolean) {
         // 0×0 时写 dim 会把页面窗口按错误配置重排，出现闪一下。
         if (w.decorView.width <= 0 || w.decorView.height <= 0) return
-        val edge = a <= 0.001f || a >= 0.999f
-        val now = SystemClock.uptimeMillis()
-        // 每一档遮罩都 setAttributes，ColorOS 会整窗 relayout。拉起中途密写就是把手顿一下。
-        if (!force && !edge && now - lastDimCommitUptimeMs < 64L) return
         if (!force && !shouldCommitWindowDim(lastAppliedAlpha, a)) return
         lastAppliedAlpha = a
-        lastDimCommitUptimeMs = now
         w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
         w.attributes = w.attributes.apply { dimAmount = a }
     }

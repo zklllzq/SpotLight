@@ -89,6 +89,7 @@ data class MyAiProfileUiState(
     val insightBlindSpots: List<String> = emptyList(),
     val availableInsightPeriods: List<ReadingInsightPeriod> = emptyList(),
     val insightPeriodMenuExpanded: Boolean = false,
+    val insightPeriodRefreshing: Boolean = false,
     val insightRelationGraph: ReadingInsightRelationGraph? = null,
     val triageLabelsByLink: Map<String, InboxTriageLabelAtRead> = emptyMap(),
 )
@@ -230,7 +231,12 @@ class MyAiProfileViewModel(
 
     fun selectInsightPeriod(period: ReadingInsightPeriod) {
         requestedInsightPeriod = period
-        _uiState.update { it.copy(insightPeriodMenuExpanded = false) }
+        _uiState.update {
+            it.copy(
+                insightPeriodMenuExpanded = false,
+                insightPeriodRefreshing = true,
+            )
+        }
         refreshInsightDerived()
     }
 
@@ -286,6 +292,7 @@ class MyAiProfileViewModel(
                     insightTopicShares = derived.topicShares,
                     insightDriftRows = derived.driftRows,
                     insightBlindSpots = derived.blindSpots,
+                    insightPeriodRefreshing = false,
                 )
             }
         }

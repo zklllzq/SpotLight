@@ -31,9 +31,6 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.flow.Flow
@@ -47,7 +44,7 @@ import com.xmankevin.lightspot.data.article.ArticleDetailSnapshotRepository
 class FeedRepository(
     internal val feedCache: FeedCacheDataStore,
     internal val favoritesDataStore: FavoritesDataStore,
-    private val rssSourceDataStore: RssSourceDataStore,
+    internal val rssSourceDataStore: RssSourceDataStore,
     private val articleDetailSnapshotRepository: ArticleDetailSnapshotRepository,
     rssConditionalGetStore: RssConditionalGetStore? = null,
     private val runtime: FeedRepositoryRuntime? = null,
@@ -64,13 +61,13 @@ class FeedRepository(
     private val blockCacheUpgradeScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val blockCacheUpgradeMutex = java.util.concurrent.ConcurrentHashMap<String, Mutex>()
 
-    private val fetchSemaphore = Semaphore(8)
+    internal val fetchSemaphore = Semaphore(8)
 
     /** 列表 read-modify-write 单锁：prune / purge / merge / 刷新提交不得交错覆盖。 */
     private val feedListMutationMutex = Mutex()
 
     /** 全表 RSS 刷新单飞：冷启动 launch+resume 并发时加入同一轮，不另开网络+写盘。 */
-    private val fetchAndMergeSingleFlight = JoinableSingleFlight<List<FeedItem>>()
+    internal val fetchAndMergeSingleFlight = JoinableSingleFlight<FeedFetchRoundResult>()
 
     internal suspend fun <T> withFeedListMutation(block: suspend () -> T): T =
         feedListMutationMutex.withLock { block() }
@@ -83,73 +80,6 @@ class FeedRepository(
          */
         @Volatile
         internal var rssFeedFetcherForTest: (suspend (FeedSource) -> List<FeedItem>)? = null
-    }
-
-    /**
-     * 增量更新：网络拉取在锁外；提交时对最新磁盘缓存合并后写盘。
-     * 并发调用加入同一轮（[fetchAndMergeSingleFlight]），禁止用开拉前的旧快照盖新列表。
-     */
-    suspend fun fetchAndMergeFeeds(): List<FeedItem> = withContext(Dispatchers.IO) {
-        fetchAndMergeSingleFlight.joinOrRun(
-            onJoin = { Log.i(TAG, "fetchAndMergeFeeds: join in-flight") },
-        ) {
-            recoverMissingFavoriteFeedItemsFromSideCaches()
-            reconcileUnsubscribedFeedCache()
-            val fromDataStore = rssSourceDataStore.getSources()
-            val sources = fromDataStore.ifEmpty { FeedSources.FIXED_SOURCES }
-            val results = coroutineScope {
-                val tasks = sources.map { src ->
-                    async {
-                        fetchSemaphore.withPermit {
-                            val feedUrlForRss = if (fromDataStore.isNotEmpty()) src.url else null
-                            val testFetcher = rssFeedFetcherForTest
-                            if (testFetcher != null) {
-                                testFetcher(src)
-                            } else {
-                                runCatching { fetchFeed(src.url, src.name, feedUrlForRss) }
-                                    .onFailure { e ->
-                                        Log.w(
-                                            TAG,
-                                            "fetchFeed failed: source=${src.name}, url=${src.url}, " +
-                                                "type=${e.javaClass.simpleName}, message=${e.message}",
-                                            e,
-                                        )
-                                    }
-                                    .getOrElse { emptyList() }
-                            }
-                        }
-                    }
-                }
-                tasks.awaitAll()
-            }
-            val favorites = favoritesDataStore.getFavoriteLinks()
-            withFeedListMutation {
-                val latest = feedCache.getCachedItems()
-                val merged = FeedFetchMergePolicy.mergeFetchedIntoLatestCache(
-                    latestCache = latest,
-                    sources = sources,
-                    fetchedBySource = results,
-                    favoriteLinks = favorites,
-                    parsePubDate = ::parsePubDate,
-                    storedHtmlFingerprints = feedCache.getDescriptionHtmlFingerprints(),
-                    admitCutoffMs = feedCache.refreshAdmitCutoffMs(),
-                )
-                val sidecarPersistItems = FeedSidecarRefreshPolicy.itemsNeedingPersist(
-                    mergedResult = merged.items,
-                    cachedByLink = latest.associateBy { it.link },
-                    updatedSourceNames = merged.updatedSourceNames,
-                )
-                Log.i(
-                    TAG,
-                    "fetchAndMergeFeeds: commit latest=${latest.size} merged=${merged.items.size} " +
-                        "updatedSources=${merged.updatedSourceNames.size}",
-                )
-                feedCache.saveItems(
-                    merged.items,
-                    sidecarPersistLinks = sidecarPersistItems.map { it.link }.toSet(),
-                )
-            }
-        }
     }
 
     /**
@@ -447,7 +377,10 @@ class FeedRepository(
     }
 
     private suspend fun fetchFeed(url: String, source: String, feedUrlForRss: String? = null): List<FeedItem> {
-        return fetchFeedKotlin(url, source, feedUrlForRss)
+        return when (val outcome = fetchFeedKotlin(url, source, feedUrlForRss)) {
+            is FeedSourceFetchOutcome.Ok -> outcome.items
+            FeedSourceFetchOutcome.Failed -> emptyList()
+        }
     }
 
     /** 与首页资讯列表、[parsePubDateForLabel] 一致，避免 Unix 时间戳等格式在缓存排序中被当成 0。 */

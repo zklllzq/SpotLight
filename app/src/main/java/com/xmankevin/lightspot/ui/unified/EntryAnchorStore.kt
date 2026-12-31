@@ -2,6 +2,7 @@ package com.xmankevin.lightspot.ui.unified
 
 import android.view.Choreographer
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInWindow
 import com.xmankevin.lightspot.core.motion.OffscreenSide
@@ -58,6 +59,8 @@ object EntryAnchorStore {
     private val centerYByKey = HashMap<String, Float>()
     private val rectByKey = HashMap<String, Rect>()
     private val radiiByKey = HashMap<String, FloatArray>()
+    /** 这张卡此刻的入口底色。主题切换后卡片重画，收回要用新色，不能停在点开那一帧。 */
+    private val fillByKey = HashMap<String, Color>()
     private val anchorByKey = HashMap<String, java.lang.ref.WeakReference<LayoutCoordinates>>()
     private val exitSideByKey = HashMap<String, OffscreenSide>()
     private val attachedKeys = HashSet<String>()
@@ -418,6 +421,16 @@ object EntryAnchorStore {
 
     /** 左上、右上、右下、左下，单位 px。没有记过时为 null。 */
     fun radii(key: String): FloatArray? = radiiByKey[key]
+
+    fun reportFill(key: String, fill: Color) {
+        if (fill == Color.Unspecified) return
+        fillByKey[key] = fill
+        for ((alias, source) in aliasSourceByKey) {
+            if (source == key) fillByKey[alias] = fill
+        }
+    }
+
+    fun fill(key: String): Color? = fillByKey[key]?.takeUnless { it == Color.Unspecified }
 }
 
 fun Modifier.reportEntryListViewport(listId: Int = EntryAnchorStore.LIST_UNSPECIFIED): Modifier = onGloballyPositioned {

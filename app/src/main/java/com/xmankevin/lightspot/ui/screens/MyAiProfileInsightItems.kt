@@ -62,7 +62,12 @@ internal fun LazyListScope.myAiProfileInsightItems(
         UnifiedSectionLabelItem(
             text = "阅读洞察",
             modifier = insightItemMotion().fillMaxWidth(),
-            trailingMenuLabel = uiState.selectedInsightPeriod.snapshotLabel,
+            trailingMenuLabel = if (uiState.insightPeriodRefreshing) {
+                "刷新中"
+            } else {
+                uiState.selectedInsightPeriod.snapshotLabel
+            },
+            trailingMenuLoading = uiState.insightPeriodRefreshing,
             trailingMenuItems = visiblePeriods.map { period ->
                 when (period) {
                     ReadingInsightPeriod.THIS_WEEK -> UnifiedSectionLabelMenuItem(

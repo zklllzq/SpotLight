@@ -46,6 +46,7 @@ internal fun rememberHomeScreenPullRefresh(
         cancelled = feedState.refreshJustCancelled,
         blocked = feedState.refreshBlockedByCooldown,
         failed = feedState.refreshFailed,
+        partial = feedState.refreshPartialSuccess,
         dryRun = script.dryRun,
         pullPreview = script.pull,
         autoPreview = script.auto,
@@ -54,6 +55,7 @@ internal fun rememberHomeScreenPullRefresh(
         onCancelConsumed = { viewModel.clearRefreshJustCancelled() },
         onBlockedConsumed = { viewModel.clearRefreshBlockedByCooldown() },
         onFailedConsumed = { viewModel.clearRefreshFailed() },
+        onPartialConsumed = { viewModel.clearRefreshPartialSuccess() },
         triageFollowPending = triageFollowPending,
         triageFollow = triageFollow,
         triageRunning = inboxTriageUi.running,
@@ -129,9 +131,11 @@ internal fun BoxScope.HomePullCapsuleBehindChrome(
                 state.pulling ||
                     state.holding ||
                     state.succeeded ||
+                    state.showPartialSuccess ||
                     state.showCancelled ||
                     state.showTriageCancelled ||
                     state.showCooldown ||
+                    state.showRefreshFailed ||
                     state.contentOffsetPx > 1f
                 )
         }

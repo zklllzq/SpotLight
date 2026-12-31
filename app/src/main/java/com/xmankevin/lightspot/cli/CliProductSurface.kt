@@ -339,7 +339,7 @@ object CliProductSurface {
     fun viewModelAnchors(): List<CliSurfaceCommand> = commands.filter { it.vmFile != null && it.vmFunction != null }
 
     private fun homeUserActions(): List<CliSurfaceCommand> = listOf(
-        cmd("home.refresh", "首页先回顶（回顶钮或慢拖）再下拉刷新，核对刷新已发起", "首页左栏先回顶（回顶钮或慢拖）再下拉刷新，核对刷新已发起", vmFile = "HomeViewModel.kt", vmFunction = "refresh"),
+        cmd("home.refresh", "首页先回顶（回顶钮或慢拖）再下拉刷新，核对刷新已发起。结束时胶囊为刷新成功、部分刷新成功或刷新失败", "首页左栏先回顶（回顶钮或慢拖）再下拉刷新，核对刷新已发起。结束时胶囊为刷新成功、部分刷新成功或刷新失败", vmFile = "HomeViewModel.kt", vmFunction = "refresh"),
         cmd("home.refresh.cancel", "点状态条取消首页刷新；等分流或分流中时取消这次 AI 分流", "点状态条取消首页刷新；等分流或分流中时取消这次 AI 分流", vmFile = "HomeViewModel.kt", vmFunction = "cancelRefresh"),
         cmd("home.search", "首页搜索", "首页搜索", vmFile = "HomeSearchViewModel.kt", vmFunction = "search"),
         cmd("home.search.tags", "首页搜索选标签", "首页搜索选标签"),

@@ -262,7 +262,7 @@ class FeedRepositoryReloadTest {
             }
         }
         val repo = repository()
-        val merged = repo.fetchAndMergeFeeds()
+        val merged = repo.fetchAndMergeFeedRound().items
         val got = merged.single { it.link == link }
         assertEquals(firstPub, got.pubDate)
         assertEquals(firstSeen, got.firstSeenAt)

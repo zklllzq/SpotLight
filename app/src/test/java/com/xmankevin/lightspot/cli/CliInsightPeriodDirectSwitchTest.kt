@@ -30,5 +30,7 @@ class CliInsightPeriodDirectSwitchTest {
         assertTrue(vm.hasCode("selectInsightPeriod"))
         val insight = SourceGuard.read("ui/screens/MyAiProfileInsightItems.kt")
         assertTrue(insight.hasCode("trailingMenuExpanded"))
+        assertTrue(insight.hasCode("trailingMenuLoading"))
+        assertTrue(vm.hasCode("insightPeriodRefreshing"))
     }
 }

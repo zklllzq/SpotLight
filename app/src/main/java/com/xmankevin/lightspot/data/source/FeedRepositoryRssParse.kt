@@ -3,50 +3,92 @@ package com.xmankevin.lightspot.data.source
 import com.xmankevin.lightspot.data.model.FeedItem
 import android.util.Log
 import androidx.core.text.HtmlCompat
+import kotlinx.coroutines.suspendCancellableCoroutine
+import okhttp3.Call
+import okhttp3.Callback
 import okhttp3.Request
+import okhttp3.Response
 import org.xmlpull.v1.XmlPullParser
 import org.xmlpull.v1.XmlPullParserFactory
+import java.io.IOException
 import java.io.StringReader
 import java.nio.charset.Charset
 import kotlin.coroutines.cancellation.CancellationException
 
-internal suspend fun FeedRepository.fetchFeedKotlin(url: String, source: String, feedUrlForRss: String? = null): List<FeedItem> {
+internal suspend fun FeedRepository.fetchFeedKotlin(
+    url: String,
+    source: String,
+    feedUrlForRss: String? = null,
+): FeedSourceFetchOutcome {
         val reqBuilder = Request.Builder().url(url)
             .addHeader("User-Agent", "LightSpot/1.0 (Android; Tech News Aggregator)")
         RssConditionalGetPolicy.applyTo(reqBuilder, rssConditionalGetStore.get(url))
         val req = reqBuilder.build()
-        client.newCall(req).execute().use { response ->
-            if (RssConditionalGetPolicy.isNotModified(response.code)) {
-                Log.i(FeedRepository.TAG, "fetchFeed not modified: source=$source, url=$url")
-                return emptyList()
-            }
-            if (!response.isSuccessful) {
-                Log.w(FeedRepository.TAG, "fetchFeed HTTP ${response.code}: source=$source, url=$url")
-                return emptyList()
-            }
-            val body = response.body
-            val bytes = body.bytes()
-            val charsetFromContentType = body.contentType()?.charset(Charsets.UTF_8)
-            val xml = decodeRssBytes(bytes, charsetFromContentType) ?: return emptyList()
-            // JSON Feed 里的裸 & 是合法字符，只有 XML 才清洗。
-            val sanitized = if (xml.trimStart().startsWith("{")) xml else sanitizeRssXmlBareAmpersands(xml)
-            if (sanitized != xml) {
-                Log.w(FeedRepository.TAG, "fetchFeed: sanitized bare '&' in RSS XML, source=$source, url=$url")
-            }
-            val items = try {
-                parseRss(sanitized, source, feedUrlForRss)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.w(FeedRepository.TAG, "parseRss failed: source=$source, url=$url, type=${e.javaClass.simpleName}, message=${e.message}", e)
-                return emptyList()
-            }
-            RssConditionalGetPolicy.validatorsFromResponse(
-                response.header("ETag"),
-                response.header("Last-Modified"),
-            )?.let { rssConditionalGetStore.put(url, it) }
-            return items
+        val payload = client.newCall(req).awaitRead { response ->
+            RssHttpPayload(
+                code = response.code,
+                bytes = if (response.isSuccessful) response.body.bytes() else null,
+                charset = response.body.contentType()?.charset(Charsets.UTF_8),
+                validators = RssConditionalGetPolicy.validatorsFromResponse(
+                    response.header("ETag"),
+                    response.header("Last-Modified"),
+                ),
+            )
         }
+        if (RssConditionalGetPolicy.isNotModified(payload.code)) {
+            Log.i(FeedRepository.TAG, "fetchFeed not modified: source=$source, url=$url")
+            return FeedSourceFetchOutcome.Ok(emptyList())
+        }
+        if (payload.bytes == null) {
+            Log.w(FeedRepository.TAG, "fetchFeed HTTP ${payload.code}: source=$source, url=$url")
+            return FeedSourceFetchOutcome.Failed
+        }
+        val xml = decodeRssBytes(payload.bytes, payload.charset)
+            ?: return FeedSourceFetchOutcome.Failed
+        // JSON Feed 里的裸 & 是合法字符，只有 XML 才清洗。
+        val sanitized = if (xml.trimStart().startsWith("{")) xml else sanitizeRssXmlBareAmpersands(xml)
+        if (sanitized != xml) {
+            Log.w(FeedRepository.TAG, "fetchFeed: sanitized bare '&' in RSS XML, source=$source, url=$url")
+        }
+        val items = try {
+            parseRss(sanitized, source, feedUrlForRss)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(FeedRepository.TAG, "parseRss failed: source=$source, url=$url, type=${e.javaClass.simpleName}, message=${e.message}", e)
+            return FeedSourceFetchOutcome.Failed
+        }
+        payload.validators?.let { rssConditionalGetStore.put(url, it) }
+        return FeedSourceFetchOutcome.Ok(items)
+    }
+
+/** 一次 RSS 响应里要用到的内容。HTTP 不成功时 [bytes] 为 null。 */
+private data class RssHttpPayload(
+    val code: Int,
+    val bytes: ByteArray?,
+    val charset: Charset?,
+    val validators: RssConditionalValidators?,
+)
+
+/**
+ * 发请求并在 OkHttp 回调线程里用 [read] 读完响应，读完即关。
+ * 取消覆盖到响应体读取：等响应头或读正文途中被取消，都会立刻断开连接。
+ */
+internal suspend fun <T> Call.awaitRead(read: (Response) -> T): T =
+    suspendCancellableCoroutine { cont ->
+        cont.invokeOnCancellation { cancel() }
+        enqueue(
+            object : Callback {
+                override fun onFailure(call: Call, e: IOException) {
+                    if (cont.isActive) cont.resumeWith(Result.failure(e))
+                }
+
+                override fun onResponse(call: Call, response: Response) {
+                    val result = runCatching { response.use(read) }
+                    if (cont.isActive) cont.resumeWith(result)
+                }
+            },
+        )
     }
 
     /** 按 Content-Type → XML 声明 encoding → UTF-8 → GBK 顺序解码 RSS 字节，兼容中文站 GBK/GB2312。 */

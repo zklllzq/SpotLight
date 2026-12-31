@@ -17,8 +17,12 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -60,9 +64,9 @@ class FeedRepositoryFetchMergeConcurrencyTest {
                 emptyList()
             }
         }
-        val first = async { repo.fetchAndMergeFeeds() }
+        val first = async { repo.fetchAndMergeFeedRound().items }
         yieldUntil("fetcher started") { fetchCalls.get() >= 1 }
-        val second = async { repo.fetchAndMergeFeeds() }
+        val second = async { repo.fetchAndMergeFeedRound().items }
         delay(50)
         gate.complete(Unit)
         val a = first.await()
@@ -70,6 +74,71 @@ class FeedRepositoryFetchMergeConcurrencyTest {
         assertEquals(a.map { it.link }.toSet(), b.map { it.link }.toSet())
         assertTrue(a.any { it.link == "https://example.com/new-ithome-concurrency" })
         assertEquals(FeedSources.FIXED_SOURCES.size, fetchCalls.get())
+    }
+
+    @Test
+    fun roundTimeout_keepsFinishedSources_andCountsRestAsFailed() = runBlocking {
+        FeedRepository.rssFeedFetcherForTest = { src ->
+            if (src.name != "IT之家") awaitCancellation()
+            listOf(
+                FeedItem(
+                    title = "done",
+                    link = "https://example.com/done-before-timeout",
+                    description = "",
+                    pubDate = com.xmankevin.lightspot.util.time.epochMillisToRfc822PubDate(
+                        System.currentTimeMillis() - 60L * 60 * 1000,
+                    ),
+                    source = src.name,
+                ),
+            )
+        }
+        // 只放得下一部分源同时拉：没排上的源也要在到点后记失败，不能把这一轮拖住。
+        val round = withTimeout(20_000) { repository().fetchAndMergeFeedRound(roundTimeoutMs = 500L) }
+        assertTrue(round.failedSourceCount > 0)
+        assertEquals(FeedSources.FIXED_SOURCES.size, round.succeededSourceCount + round.failedSourceCount)
+        assertEquals(
+            round.succeededSourceCount == 1,
+            round.items.any { it.link == "https://example.com/done-before-timeout" },
+        )
+    }
+
+    @Test
+    fun everySourceThrows_reportsAllFailed() = runBlocking {
+        FeedRepository.rssFeedFetcherForTest = { throw java.io.IOException("offline") }
+        val round = repository().fetchAndMergeFeedRound()
+        assertTrue(round.allSourcesFailed)
+        assertEquals(FeedSources.FIXED_SOURCES.size, round.failedSourceCount)
+    }
+
+    /** 服务器发完响应头就停住：取消必须立刻断开，不能等读超时。 */
+    @Test
+    fun awaitRead_cancelsWhileBodyIsStalled() = runBlocking {
+        java.net.ServerSocket(0, 1, java.net.InetAddress.getByName("127.0.0.1")).use { server ->
+            val headersSent = CompletableDeferred<Unit>()
+            val serverJob = launch(Dispatchers.IO) {
+                server.accept().use { socket ->
+                    socket.getInputStream().read()
+                    socket.getOutputStream().apply {
+                        write("HTTP/1.1 200 OK\r\nContent-Length: 1000\r\n\r\npart".toByteArray())
+                        flush()
+                    }
+                    headersSent.complete(Unit)
+                    // 客户端断开后读到结尾或抛异常，两种都算断开。
+                    runCatching { socket.getInputStream().readBytes() }
+                }
+            }
+            val client = okhttp3.OkHttpClient.Builder()
+                .readTimeout(60, java.util.concurrent.TimeUnit.SECONDS)
+                .build()
+            val request = okhttp3.Request.Builder().url("http://127.0.0.1:${server.localPort}/").build()
+            val read = async(Dispatchers.IO) { client.newCall(request).awaitRead { it.body.bytes() } }
+            withTimeout(10_000) {
+                headersSent.await()
+                read.cancelAndJoin()
+                serverJob.join()
+            }
+            assertTrue(read.isCancelled)
+        }
     }
 
     private suspend fun yieldUntil(label: String, predicate: () -> Boolean) {

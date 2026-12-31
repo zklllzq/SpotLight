@@ -231,11 +231,13 @@ fun parsePubDateForLabelWithFallback(s: String, anchorNowMs: Long = System.curre
 }
 
 /** 卡片展示用：如 "今天 09:30"、"昨天 14:00"、"2天前 10:00"、"2025-01-28" */
-fun formatPubDateDisplay(pubDate: String): String {
+fun formatPubDateDisplay(pubDate: String): String = formatPubDateDisplay(pubDate, System.currentTimeMillis())
+
+internal fun formatPubDateDisplay(pubDate: String, nowMs: Long): String {
     val time = parsePubDateForLabel(pubDate)
     if (time <= 0) return pubDate.take(19).replace("T", " ")
     val cal = Calendar.getInstance().apply { timeInMillis = time }
-    val label = getDateLabel(pubDate)
+    val label = getDateLabelFromEpoch(time, nowMs)
     val timeStr = String.format(
         Locale.US,
         "%02d:%02d",

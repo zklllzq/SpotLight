@@ -38,6 +38,7 @@ import com.xmankevin.lightspot.data.remote.SummaryCloudModelDisplayLabels
 import com.xmankevin.lightspot.core.startup.ColdStartFeedGate
 import com.xmankevin.lightspot.core.startup.ColdStartWorkPolicy
 import com.xmankevin.lightspot.data.article.autocache.ArticleAutoCacheRuntimeScheduler
+import com.xmankevin.lightspot.data.source.fetchAndMergeFeedRound
 import com.xmankevin.lightspot.data.source.feedLinkSetsEqual
 import com.xmankevin.lightspot.data.source.isFeedUnchangedForRefresh
 import com.xmankevin.lightspot.data.source.shouldDeferFeedCacheReplaceDuringRefresh
@@ -186,6 +187,8 @@ internal suspend fun HomeViewModel.refreshFeeds(incremental: Boolean, forceImmed
                 isRefreshing = true,
                 isLoading = !hadItems,
                 error = null,
+                refreshFailed = false,
+                refreshPartialSuccess = false,
                 refreshCompletedWithoutItemChanges = false,
             ))
         }
@@ -202,13 +205,36 @@ internal suspend fun HomeViewModel.refreshFeeds(incremental: Boolean, forceImmed
     }
     var itemsUpdated = false
     try {
-        val items = feedRepo.fetchAndMergeFeeds()
+        val round = feedRepo.fetchAndMergeFeedRound()
+        if (round.allSourcesFailed) {
+            val cached = withContext(ioDispatcher) { feedRepo.getCachedOnly() }
+            Log.w(
+                "LightSpot/Feed",
+                "refreshFeeds all sources failed: ok=${round.succeededSourceCount} fail=${round.failedSourceCount}",
+            )
+            if (_state.value.feed.items.isEmpty()) notifyFeedCoverRefreshCompleted()
+            _state.update {
+                it.copy(feed = it.feed.copy(
+                    items = if (it.feed.items.isEmpty()) cached else it.feed.items,
+                    isLoading = false,
+                    error = if (cached.isEmpty() && it.feed.items.isEmpty()) "加载失败" else null,
+                    refreshFailed = true,
+                    refreshPartialSuccess = false,
+                    refreshCompletedWithoutItemChanges = false,
+                ))
+            }
+            return
+        }
+        val items = round.items
         val filtered = items.ifEmpty {
             withContext(Dispatchers.IO) { feedRepo.getCachedOnly() }
         }
         lastRefreshCompletedAt = System.currentTimeMillis()
         feedRepo.setLastRefreshCompletedAt(lastRefreshCompletedAt)
         feedRepo.setPendingManualRefreshAfterCleanup(false)
+        _state.update {
+            it.copy(feed = it.feed.copy(refreshPartialSuccess = round.partialSourcesFailed))
+        }
 
         if (hadItems && isFeedUnchangedForRefresh(previousItems, filtered)) {
             syncFeedCacheTracking(filtered)
@@ -300,6 +326,7 @@ internal suspend fun HomeViewModel.refreshFeeds(incremental: Boolean, forceImmed
                 isLoading = false,
                 error = if (cached.isEmpty()) (e.message ?: "加载失败") else null,
                 refreshFailed = true,
+                refreshPartialSuccess = false,
                 refreshCompletedWithoutItemChanges = false,
             ))
         }

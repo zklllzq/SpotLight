@@ -16,12 +16,13 @@ class FeedRefreshArchitectureGuardTest {
 
     @Test
     fun fetchAndMergeFeeds_joinsInFlight_andCommitsAgainstLatestCache() {
-        val repo = locate("data/source/FeedRepository.kt")
-        val block = repo.let { KotlinAst.functionTail(it, "fetchAndMergeFeeds") }
+        val round = locate("data/source/FeedRepositoryFetchRound.kt")
+        val block = round.let { KotlinAst.functionTail(it, "fetchAndMergeFeedRound") }
         assertTrue(block.hasCode("fetchAndMergeSingleFlight.joinOrRun"))
         assertTrue(block.hasCode("mergeFetchedIntoLatestCache"))
         assertTrue(block.hasCode("withFeedListMutation"))
         assertTrue(block.hasCode("getCachedItems()"))
+        assertTrue("一轮刷新须有总时限", block.hasCode("withTimeoutOrNull(roundTimeoutMs)"))
         val latestRead = block.substringAfter("withFeedListMutation")
         assertTrue(latestRead.hasCode("getCachedItems()"))
     }

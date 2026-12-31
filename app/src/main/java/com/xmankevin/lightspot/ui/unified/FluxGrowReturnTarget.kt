@@ -257,7 +257,7 @@ internal fun restingGrowSource(
         topRight = radii?.getOrNull(1) ?: current?.topRight ?: -1f,
         bottomRight = radii?.getOrNull(2) ?: current?.bottomRight ?: -1f,
         bottomLeft = radii?.getOrNull(3) ?: current?.bottomLeft ?: -1f,
-        fill = current?.fill ?: Color.Unspecified,
+        fill = key?.let { EntryAnchorStore.fill(it) } ?: current?.fill ?: Color.Unspecified,
         shadowElevation = current?.shadowElevation ?: CardRestingShadowElevation,
         shadowAmbient = current?.shadowAmbient ?: CardShadowAmbientColor,
         shadowSpot = current?.shadowSpot ?: CardShadowSpotColor,

@@ -377,6 +377,8 @@ fun UnifiedCard(
     val cardOrientation = LocalConfiguration.current.orientation
     val entryListId = LocalEntryListId.current
     SideEffect {
+        // 底色不等布局：卡片换主题后重新滑进来，首次组合就要登记新色，不能留着上次的旧色。
+        if (entryAnchorKey != null) EntryAnchorStore.reportFill(entryAnchorKey, latestEntryFill.value)
         val coords = growSlot.coordinates
         if (entryAnchorKey != null && coords != null && coords.isAttached && cardOrientation != 0) {
             reportCardAnchor(entryAnchorKey, coords, shape, anchorDensity, anchorRadii, entryListId)

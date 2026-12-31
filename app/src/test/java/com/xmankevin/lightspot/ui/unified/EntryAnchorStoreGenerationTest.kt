@@ -1,6 +1,7 @@
 package com.xmankevin.lightspot.ui.unified
 
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
 import com.xmankevin.lightspot.core.motion.OffscreenSide
 import com.xmankevin.lightspot.test.guard.KotlinAst
 import com.xmankevin.lightspot.test.guard.SourceGuard
@@ -14,6 +15,16 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class EntryAnchorStoreGenerationTest {
+    @Test
+    fun reportFill_keepsLatestCardColorForReturn() {
+        val key = "fill-${System.nanoTime()}"
+        EntryAnchorStore.report(key, Rect(10f, 20f, 40f, 80f))
+        EntryAnchorStore.reportFill(key, Color(0xFF112233))
+        assertEquals(Color(0xFF112233), EntryAnchorStore.fill(key))
+        EntryAnchorStore.reportFill(key, Color(0xFF445566))
+        assertEquals(Color(0xFF445566), EntryAnchorStore.fill(key))
+    }
+
     @Test
     fun staleReleaseAfterRotationDoesNotDetachTheNewCard() {
         val key = "anchor-gen-${System.nanoTime()}"

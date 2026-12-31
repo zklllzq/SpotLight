@@ -357,6 +357,11 @@ class FluxGrowCoordinator internal constructor(open: Boolean) {
                 source = restingGrowSource(seen, source, key, node)
             }
         }
+        boundKey?.let { key ->
+            EntryAnchorStore.fill(key)?.let { live ->
+                source = source?.copy(fill = live)
+            }
+        }
         FluxGrowOriginStore.currentFillOrNull()?.let { live ->
             source = source?.copy(fill = live)
         }
